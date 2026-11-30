@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.9.5
+
+- **Copilot usage**: Doctor's Copilot CLI line now says it counts AI credits, as Copilot itself does.
+
 ## v0.9.4
 
 - **Fable usage**: Doctor shows Claude Code's Fable weekly limit as soon as it runs, without a Fable turn first.

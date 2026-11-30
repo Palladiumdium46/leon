@@ -495,9 +495,8 @@ flow**: one item in the left pane (D5).
   Code and Codex also when Doctor runs (at launch, "Run again"); a window
   past its reset shows empty. A model's own window shows too when the CLI
   has one (Claude Code's Fable week), kept until it resets as a turn tells
-  it only on that model's turns. Copilot CLI does not say it (its plan budget and limits show
-  only in its own `/usage`): its line says so, and that it counts premium
-  requests, each model costing its own share of one.
+  it only on that model's turns. Copilot CLI does not say it: its line
+  reads "No time windows: Copilot counts AI credits".
 - **DOCTOR-3** Updates: Leon checks for a newer release at launch and once a
   day. Doctor then shows that it is available (which version, which one runs,
   a link to its release notes), and its icon in the left pane carries a blue

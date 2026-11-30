@@ -66,12 +66,12 @@ impl Workspace {
                 .text_size(theme::rem(12.5))
                 .text_color(theme::fg_faint())
                 .child(
-                    "A CLI says how much of your plan is used: Codex when Doctor runs, \
-                     Claude Code during a turn.",
+                    "A CLI says how much of your plan is used: Claude Code and Codex \
+                     when Doctor runs, and during a turn.",
                 )
         });
-        // Why Copilot CLI has no bars: it counts requests, and does not say
-        // how many are left (USE-1).
+        // Why Copilot CLI has no bars: it counts AI credits, and does not
+        // say its plan or how many are used (USE-1).
         let copilot = div()
             .px_4()
             .py(theme::rem(8.))
@@ -93,11 +93,7 @@ impl Workspace {
                     .min_w_0()
                     .text_size(theme::rem(12.5))
                     .text_color(theme::fg_faint())
-                    .child(
-                        "No time windows: Copilot counts premium requests, each model \
-                         costing its own share of one (0.33× to 15×). Copilot CLI does not \
-                         tell Leon how many are left: its own /usage shows them.",
-                    ),
+                    .child("No time windows: Copilot counts AI credits"),
             );
         div()
             .rounded_xl()
