@@ -79,15 +79,16 @@ impl Workspace {
             .child(section(
                 "New flows",
                 "What the new-flow form starts with.",
+                // One line of five, each its name above its picker.
                 div()
-                    .flex()
-                    .flex_col()
+                    .grid()
+                    .grid_cols(5)
                     .gap_3()
-                    .child(field("Agent", self.default_agent_picker(&settings, cx)))
-                    .child(field("CLI", cli))
-                    .child(field("Model", model))
-                    .child(field("Effort", effort))
-                    .child(field("Permission", permission)),
+                    .child(stacked("Agent", self.default_agent_picker(&settings, cx)))
+                    .child(stacked("CLI", cli))
+                    .child(stacked("Model", model))
+                    .child(stacked("Effort", effort))
+                    .child(stacked("Permission", permission)),
             ))
             .child(section(
                 "Diffs",
@@ -264,6 +265,23 @@ fn section(title: &'static str, about: &'static str, content: impl IntoElement) 
 }
 
 /// A label on the left, its control on the right.
+/// A setting with its name above it, for a row of short ones.
+fn stacked(name: &'static str, control: AnyElement) -> AnyElement {
+    div()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(
+            div()
+                .text_size(crate::theme::rem(12.))
+                .text_color(theme::fg_muted())
+                .child(name),
+        )
+        .child(control)
+        .into_any_element()
+}
+
 fn field(name: &'static str, control: AnyElement) -> AnyElement {
     div()
         .flex()
