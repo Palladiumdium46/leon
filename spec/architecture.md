@@ -172,8 +172,9 @@ In code: `Flow` (`FlowId`, SQLite table `flows`) and `Conversation`
    (`EdgeKind::HandOff`, no label) that pulls in place of "started" and of
    the arrows between it and its starter, which are drawn faint
    (`FlowModel::loose`); the start layout uses the same springs, so chains
-   come out as arms. A hovered box lights up what `FlowModel::lit` returns
-   (its chain and whom it talks to), the rest fades (`Line::strength`).
+   come out as arms. A hovered box of a chain of hand-offs lights up what
+   `FlowModel::lit` returns (its chain and whom it talks to), the rest fades
+   (`Line::strength`); a box in no chain changes nothing.
    When boxes come or go, `Sim::update` runs one step so
    the forces keep moving them until still.
 

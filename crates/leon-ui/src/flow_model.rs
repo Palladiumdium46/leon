@@ -104,9 +104,14 @@ impl FlowModel {
     }
 
     /// What hovering `node` lights up: it, the boxes of its chain of
-    /// hand-offs, and the boxes it has arrows with. Nothing for "You".
+    /// hand-offs, and the boxes it has arrows with. Nothing for a box in no
+    /// chain, "You" included: the diagram stays as it is.
     pub(crate) fn lit(&self, node: Node) -> Option<HashSet<Node>> {
-        if node == Node::You {
+        if !self
+            .continues
+            .iter()
+            .any(|(me, other)| *me == node || *other == node)
+        {
             return None;
         }
         let mut lit = HashSet::from([node]);

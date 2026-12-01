@@ -248,9 +248,9 @@ flow**: one item in the left pane (D5).
   started it hangs from that one: their hand-off line pulls; the arrows
   between it and the one that started it do not pull and show faint, still
   counted. So each chain of hand-offs comes out as an arm. Hovering a box
-  lights up the boxes of its chain of hand-offs and those it exchanged
+  of a chain of hand-offs lights up the chain and the boxes it exchanged
   messages with, and the lines between them, faint ones in full; every
-  other box and line fades. So the boxes a conversation talks to
+  other box and line fades. Hovering a box in no chain changes nothing. So the boxes a conversation talks to
   spread all around it, every arrow about the same length (measured between
   the boxes' borders, as boxes are wide). The forces are CS Academy's own: their
   rules and strengths, scaled to Leon's boxes, no momentum, boxes pushing

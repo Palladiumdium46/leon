@@ -206,19 +206,20 @@ fn a_box_added_later_moves_to_its_place() {
     }
 }
 
-/// Hovering a box lights up its chain of hand-offs, both ways, and the
-/// boxes it has arrows with; nothing for "You".
+/// Hovering a box of a chain of hand-offs lights up the chain, both ways,
+/// and the boxes it has arrows with; a box in no chain, nothing.
 #[test]
 fn a_hovered_box_lights_up_its_chain_and_whom_it_talks_to() {
     let m = flow();
     let cases: &[(i64, Option<&[i64]>)] = &[
         (0, None),
-        (1, Some(&[1, 2, 3, 4, 5, 6])),
+        (1, None),
         (2, Some(&[1, 2, 3, 4])),
         (3, Some(&[1, 2, 3, 4])),
         (4, Some(&[1, 2, 3, 4])),
-        (5, Some(&[1, 5])),
-        (6, Some(&[1, 6])),
+        // Carrying on the work of the one that started it: no chain.
+        (5, None),
+        (6, None),
     ];
     for (hovered, expected) in cases {
         let expected: Option<HashSet<Node>> =
@@ -259,9 +260,12 @@ fn lines_show_as_strongly_as_the_hovered_box_says() {
         (1, 4, EdgeKind::Prompt, Some(3), 1.),
         (3, 4, EdgeKind::HandOff, Some(3), 1.),
         (1, 5, EdgeKind::Prompt, Some(3), DIM),
-        (2, 3, EdgeKind::HandOff, Some(5), DIM),
-        (1, 3, EdgeKind::Prompt, Some(5), DIM),
-        // Hovering "You" lights nothing up.
+        (1, 2, EdgeKind::Prompt, Some(4), 1.),
+        (1, 6, EdgeKind::Prompt, Some(4), DIM),
+        // A box in no chain, or "You", lights nothing up: nothing fades.
+        (2, 3, EdgeKind::HandOff, Some(5), 1.),
+        (1, 3, EdgeKind::Prompt, Some(5), FAINT),
+        (1, 3, EdgeKind::Prompt, Some(1), FAINT),
         (1, 3, EdgeKind::Prompt, Some(0), FAINT),
     ];
     for (from, to, kind, hovered, expected) in cases {
