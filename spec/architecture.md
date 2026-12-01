@@ -354,6 +354,10 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   themselves (`set_submit_on_enter`). Once a comment is added, the pending
   review takes the focus, so Send review's key (context `PendingReview`)
   sends it.
+- A click stays a click (`crates/leon-ui/src/click_slop.rs`): first to hear
+  the mouse, the window's root holds back moves under 4 px while the button
+  is down, which the text views took for a selection, so a link in an answer
+  needed two clicks; drags past that go through.
 - Drawers (diffs, issue/PR details): `crates/leon-ui/src/drawer.rs`, over the
   window on a backdrop that blocks the mouse to everything behind.
 - Every pane's top row is 48 px (`widgets::HEADER_HEIGHT`) so the dividers

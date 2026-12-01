@@ -12,6 +12,7 @@
 
 mod agent_color;
 mod attach;
+mod click_slop;
 mod clipboard;
 mod composer;
 mod diff_drawer;

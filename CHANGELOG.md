@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.10.1
+
+- **Links**: a link in an agent's answer opens with one click, not two.
+
 ## v0.10.0
 
 - **Hand-offs**: the flow diagram shows which conversation carries on whose work; hovering a box lights up its chain.

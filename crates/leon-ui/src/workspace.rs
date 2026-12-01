@@ -132,6 +132,8 @@ pub struct Workspace {
     pub(crate) applied_shortcuts: crate::keys::Applied,
     /// The action whose key Settings waits for, after a click on it.
     pub(crate) recording: Option<leon_domain::Shortcut>,
+    /// Where the button went down, while a click may still be a click.
+    press: crate::click_slop::Press,
     started: Option<Instant>,
     _updates: Task<()>,
     _subscriptions: Vec<Subscription>,
@@ -267,6 +269,7 @@ impl Workspace {
             shown_notifications: 0,
             applied_shortcuts: None,
             recording: None,
+            press: crate::click_slop::Press::default(),
             started: Some(started),
             _updates: updates,
             _subscriptions: subscriptions,
@@ -485,6 +488,8 @@ impl Render for Workspace {
             .bg(theme::window())
             .text_color(theme::fg())
             .text_size(crate::theme::rem(13.))
+            // First to hear the mouse: a click's small moves are not a drag.
+            .child(crate::click_slop::guard(&self.press))
             .on_mouse_move(cx.listener(|this, e, window, cx| this.resize_panes(e, window, cx)))
             .on_mouse_up(
                 gpui::MouseButton::Left,
