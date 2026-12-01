@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.10.2
+
+- **Diffs**: scrolling down a long file keeps its header, with its Reviewed box, at the top of the drawer.
+
 ## v0.10.1
 
 - **Links**: a link in an agent's answer opens with one click, not two.

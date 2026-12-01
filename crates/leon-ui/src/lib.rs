@@ -18,6 +18,7 @@ mod composer;
 mod diff_drawer;
 mod diff_rows;
 mod diff_split;
+mod diff_sticky;
 mod diff_view;
 mod doctor;
 mod drafts;

@@ -22,7 +22,7 @@ use crate::workspace::Workspace;
 
 /// One row of the virtualised diff.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Row {
+pub(crate) enum Row {
     File(usize),
     Hunk(usize, usize),
     Line(usize, usize, usize),
@@ -91,7 +91,7 @@ fn draft_for(file: &FileDiff, selecting: &Selecting) -> Option<DraftAt> {
 /// Scroll state of one diff and the rows it was laid out for.
 pub(crate) struct DiffList {
     state: ListState,
-    rows: Arc<Vec<Row>>,
+    rows: crate::diff_sticky::SharedRows,
 }
 
 /// Everything a row needs to render, shared by the list's rows.
@@ -214,7 +214,8 @@ impl Workspace {
             .collect();
         let rows = build_rows(&files, &opened, source, &review, draft.as_ref(), split);
         let area = std::rc::Rc::clone(&self.right.split_area);
-        let (state, rows) = self.diff_list((id, source), rows);
+        let view = cx.entity().downgrade();
+        let (state, rows) = self.diff_list((id, source), rows, view);
         let target = scroll_to.and_then(|path| {
             let f = files.iter().position(|file| file.path == path)?;
             rows.iter().position(|r| *r == Row::File(f))
@@ -257,6 +258,18 @@ impl Workspace {
             open_in,
             add_key: self.key_label(leon_domain::Shortcut::AddComment, cx),
         });
+        let sticky = crate::diff_sticky::sticky_file(&rows, state.logical_scroll_top()).map(|f| {
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .px_4()
+                .pt_2()
+                .pb_1()
+                .bg(theme::window())
+                .child(file_header(&data, f, true))
+        });
         let rows = list(state, move |ix, _window, cx| {
             let row = match data.rows.get(ix) {
                 Some(row) => render_row(&data, *row, cx),
@@ -285,8 +298,10 @@ impl Workspace {
             .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, _, cx| {
                 this.drag_split(e, cx);
             }))
+            .relative()
             .child(crate::widgets::probe(area))
             .child(rows)
+            .children(sticky)
             .into_any_element()
     }
 
@@ -296,18 +311,21 @@ impl Workspace {
         &mut self,
         key: (FlowId, DiffSource),
         rows: Vec<Row>,
+        view: gpui::WeakEntity<Self>,
     ) -> (ListState, Arc<Vec<Row>>) {
-        let list = self.right.lists.entry(key).or_insert_with(|| DiffList {
-            state: ListState::new(0, ListAlignment::Top, gpui::px(200.)),
-            rows: Arc::new(Vec::new()),
+        let list = self.right.lists.entry(key).or_insert_with(|| {
+            let state = ListState::new(0, ListAlignment::Top, gpui::px(200.));
+            let rows = crate::diff_sticky::SharedRows::default();
+            crate::diff_sticky::follow(&state, &rows, view);
+            DiffList { state, rows }
         });
-        if *list.rows != rows {
+        if **list.rows.borrow() != rows {
             let top = list.state.logical_scroll_top();
             list.state.reset(rows.len());
             list.state.scroll_to(top);
-            list.rows = Arc::new(rows);
+            *list.rows.borrow_mut() = Arc::new(rows);
         }
-        (list.state.clone(), Arc::clone(&list.rows))
+        (list.state.clone(), Arc::clone(&list.rows.borrow()))
     }
 
     /// A file's syntax colours, worked out once per content (I21).
@@ -453,7 +471,7 @@ fn line_number(line: &DiffLine) -> u32 {
 
 fn render_row(data: &Rc<Data>, row: Row, cx: &mut App) -> AnyElement {
     match row {
-        Row::File(f) => file_header(data, f),
+        Row::File(f) => file_header(data, f, false),
         Row::Hunk(f, h) => {
             let header = data.files[f].hunks[h].header.clone();
             mono(
@@ -522,7 +540,9 @@ pub(crate) fn path_text(path: &str) -> gpui::Div {
     .child(path.to_owned())
 }
 
-fn file_header(data: &Rc<Data>, f: usize) -> AnyElement {
+/// File `f`'s header: in the list, or `sticky` at the drawer's top while
+/// its rows are read (`diff_sticky`).
+pub(crate) fn file_header(data: &Rc<Data>, f: usize, sticky: bool) -> AnyElement {
     let file = &data.files[f];
     let open = data.opened[f];
     let (id, source, path, view) = (data.flow, data.source, file.path.clone(), data.view.clone());
@@ -537,8 +557,15 @@ fn file_header(data: &Rc<Data>, f: usize) -> AnyElement {
             .child(text)
     };
     div()
-        .id(("diff-file", f))
-        .mt_2()
+        .id((
+            if sticky {
+                "diff-file-sticky"
+            } else {
+                "diff-file"
+            },
+            f,
+        ))
+        .when(!sticky, Styled::mt_2)
         .flex()
         .items_center()
         .gap(crate::theme::rem(7.))

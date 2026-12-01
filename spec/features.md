@@ -341,7 +341,8 @@ flow**: one item in the left pane (D5).
   over the middle of the window with every file's diff, at the one clicked,
   and the same list of files down its side to go to another, unified or
   side by side; side by side, the divider between the sides is dragged
-  left or right.
+  left or right. Scrolled into a file, its header stays at the drawer's top
+  (its name, lines, Reviewed box) until the next file's comes.
 - **GIT-3** Whole diff of the worktree against its starting branch/commit, as a
   PR shows it. That base is fetched from the remote in the background when
   the flow is opened, at most every five minutes.

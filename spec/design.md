@@ -59,7 +59,10 @@ maintainer first.
   columns fit its file's widest number (a digit 7, plus 8); a comment, being
   written or pending, starts where the code starts and runs to its end,
   side by side too, its box one line high at first with Cancel and "Add to
-  review" at its right, centred on its height.
+  review" at its right, centred on its height. Scrolled into a file, a copy of its header
+  stays at the top of the diffs, on the window's colour with 8 above and 4
+  below, without the header's top gap, until the next file's header comes
+  (`diff_sticky`).
 - **The left pane's bottom row** (Settings, Doctor, Connectors): each its
   icon 14 and name 11.5 on one line, centred, 4 above and below.
 - **Drawers** (a PR or issue, a diff) open over everything: 84 % of the
