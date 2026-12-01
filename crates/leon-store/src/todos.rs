@@ -128,6 +128,7 @@ mod tests {
             .create_conversation(&NewConversation {
                 flow: flow.id,
                 started_by: None,
+                continues: None,
                 settings: ConversationSettings {
                     backend: BackendKind::Codex,
                     agent: Some("planner".into()),

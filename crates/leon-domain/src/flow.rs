@@ -144,6 +144,9 @@ pub struct Conversation {
     pub flow: FlowId,
     /// Conversation that started it; `None` when the user did.
     pub started_by: Option<ConversationId>,
+    /// Conversation whose work it carries on, as the agent that started it
+    /// said (FLOW-1, FLOW-4).
+    pub continues: Option<ConversationId>,
     /// Backend, agent, model, effort, permission.
     pub settings: ConversationSettings,
     /// Where the CLI runs.

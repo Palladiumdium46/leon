@@ -415,3 +415,13 @@ before. Proposed first as reading each transcript's end at every start;
 chosen by the maintainer on 2026-11-27: "can't we just store the status of
 the conversation when it is set the first time? it is important that
 startup time remain short and very quick".
+
+**I33 — Who carries on whose work is declared (FLOW-1, FLOW-4).**
+`start_agent` takes an optional `continues`: the conversation of the flow
+whose work the new one picks up, named the way `message_agent` names one.
+Stored with the conversation in SQLite `conversations.continues` (migration
+21). Flows from before show no hand-off. Proposed as "declared" by the
+starting agent or "guessed from the data" (the worktree a coder and a
+reviewer share); chosen by the maintainer on 2026-11-30: "Declared", and for
+the diagram, "I want to keep the same dynamic graph option", then "Let's go
+with B".

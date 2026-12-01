@@ -95,7 +95,7 @@ fn flow_row(row: &Row<'_>) -> rusqlite::Result<Flow> {
     })
 }
 
-const CONVERSATION_COLUMNS: &str = "id, flow_id, started_by, backend, agent, model, effort, permission, working_dir, cli_session, unread, folder, tab_closed, failed";
+const CONVERSATION_COLUMNS: &str = "id, flow_id, started_by, backend, agent, model, effort, permission, working_dir, cli_session, unread, folder, tab_closed, failed, continues";
 
 fn conversation_row(row: &Row<'_>) -> rusqlite::Result<Conversation> {
     let backend: String = row.get(3)?;
@@ -116,6 +116,7 @@ fn conversation_row(row: &Row<'_>) -> rusqlite::Result<Conversation> {
         folder: row.get::<_, Option<String>>(11)?.map(PathBuf::from),
         tab_closed: row.get(12)?,
         failed: row.get(13)?,
+        continues: row.get::<_, Option<i64>>(14)?.map(ConversationId),
     })
 }
 
@@ -365,11 +366,12 @@ impl Storage for Store {
         let conn = self.lock();
         let s = &new.settings;
         conn.execute(
-            "INSERT INTO conversations (flow_id, started_by, backend, agent, model, effort, permission, working_dir)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO conversations (flow_id, started_by, continues, backend, agent, model, effort, permission, working_dir)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 new.flow.0,
                 new.started_by.map(|id| id.0),
+                new.continues.map(|id| id.0),
                 s.backend.id(),
                 s.agent,
                 s.model,
@@ -383,6 +385,7 @@ impl Storage for Store {
             id: ConversationId(conn.last_insert_rowid()),
             flow: new.flow,
             started_by: new.started_by,
+            continues: new.continues,
             settings: new.settings.clone(),
             working_dir: new.working_dir.clone(),
             cli_session: None,
@@ -560,6 +563,7 @@ mod tests {
             .create_conversation(&NewConversation {
                 flow: conv.id,
                 started_by: None,
+                continues: None,
                 settings: settings(),
                 working_dir: PathBuf::from("/code/api"),
             })
@@ -651,6 +655,34 @@ mod tests {
         assert_eq!(store.entries(conversation.id).unwrap(), Vec::new());
     }
 
+    /// Who started a conversation and whose work it carries on are saved
+    /// with it (FLOW-4).
+    #[test]
+    fn a_conversation_keeps_whose_work_it_carries_on() {
+        let store = Store::open_in_memory().unwrap();
+        let project = store.add_project("api", Path::new("/code/api"), 1).unwrap();
+        let flow = store.create_flow(project.id, "Fix", 2).unwrap();
+        let new = |started_by, continues| NewConversation {
+            flow: flow.id,
+            started_by,
+            continues,
+            settings: settings(),
+            working_dir: PathBuf::from("/code/api"),
+        };
+        let planner = store.create_conversation(&new(None, None)).unwrap();
+        let helper = store
+            .create_conversation(&new(Some(planner.id), None))
+            .unwrap();
+        let coder = store
+            .create_conversation(&new(Some(planner.id), Some(helper.id)))
+            .unwrap();
+        assert_eq!(coder.continues, Some(helper.id));
+        assert_eq!(
+            store.list_conversations().unwrap(),
+            vec![planner, helper, coder]
+        );
+    }
+
     #[test]
     fn removing_a_project_removes_its_flows_not_others() {
         let store = Store::open_in_memory().unwrap();
@@ -662,6 +694,7 @@ mod tests {
             .create_conversation(&NewConversation {
                 flow: gone.id,
                 started_by: None,
+                continues: None,
                 settings: settings(),
                 working_dir: PathBuf::from("/code/api"),
             })

@@ -3,16 +3,18 @@
 //! prompts one way, the reports back — runs alongside the others as one
 //! bundle under one label, put where it covers no box and no other label.
 //! Arrows of one kind going both ways — two agents that asked each other —
-//! share one line, with a head at each end.
+//! share one line, with a head at each end. A hand-off line carries no
+//! message: it has no label. The arrows between a box and the one that
+//! started it, when it carries on a third one's work, are faint.
 //! A box sitting on a bundle pushes it into a curve that goes round it, on
 //! the other side, as CS Academy's graph editor bends an edge a node sits
 //! on (a quadratic curve, its middle moved sideways; `getPathString` and
 //! `getEdgeBendingTransitions` in its `bundle.js` v742, read 2026-11-18).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::layout::{Pt, Rect, distance};
-use super::{EdgeKind, FlowModel, Node};
+use super::{DIM, EdgeKind, FAINT, FlowModel, Node};
 
 /// Room between the arrows of one bundle.
 const SPACING: f32 = 8.;
@@ -24,7 +26,7 @@ const ROUND: f32 = 24.;
 const SAMPLES: usize = 20;
 
 /// What to draw, in the diagram's units: each line, and each bundle's
-/// label with its lines (by their index in `lines`).
+/// label with its lines that carry messages (by their index in `lines`).
 pub(crate) struct Drawing {
     pub lines: Vec<Line>,
     pub labels: Vec<(Pt, Vec<usize>)>,
@@ -37,12 +39,28 @@ pub(crate) struct Line {
     /// start is where `points` start.
     pub edges: Vec<usize>,
     pub points: Vec<Pt>,
+    /// Between a box and the one that started it, when it carries on a
+    /// third one's work: drawn faint, its label too.
+    pub faint: bool,
 }
 
 impl Line {
     /// It goes both ways: a head at each end.
     pub(crate) fn both(&self) -> bool {
         self.edges.len() > 1
+    }
+
+    /// How strongly it shows, `lit` being what a hovered box lights up:
+    /// in full between two lit boxes, faint ones too; dimmed when either
+    /// end is not lit; with no box hovered, faint when it is.
+    pub(crate) fn strength(&self, model: &FlowModel, lit: Option<&HashSet<Node>>) -> f32 {
+        let edge = &model.edges[self.edges[0]];
+        match lit {
+            Some(lit) if lit.contains(&edge.from) && lit.contains(&edge.to) => 1.,
+            Some(_) => DIM,
+            None if self.faint => FAINT,
+            None => 1.,
+        }
     }
 }
 
@@ -84,7 +102,8 @@ pub(crate) fn draw(model: &FlowModel, rects: &HashMap<Node, Rect>) -> Drawing {
             .map(|(_, r)| *r)
             .collect();
         let bend = bulge(*a, *b, &others);
-        let first = drawing.lines.len();
+        let faint = model.loose(bundle.from, bundle.to);
+        let mut labelled = Vec::new();
         let mut width = 0.;
         for (k, edges) in kinds.into_iter().enumerate() {
             let shift = (k as f32 - (n - 1.) / 2.) * SPACING;
@@ -92,15 +111,23 @@ pub(crate) fn draw(model: &FlowModel, rects: &HashMap<Node, Rect>) -> Drawing {
             if model.edges[edges[0]].from != bundle.from {
                 points.reverse();
             }
-            let carried: Vec<&super::Edge> = edges.iter().map(|e| &model.edges[*e]).collect();
-            width += super::count(&carried).to_string().len() as f32 * 6. + 12.;
-            drawing.lines.push(Line { edges, points });
+            if model.edges[edges[0]].kind != EdgeKind::HandOff {
+                let carried: Vec<&super::Edge> = edges.iter().map(|e| &model.edges[*e]).collect();
+                width += super::count(&carried).to_string().len() as f32 * 6. + 12.;
+                labelled.push(drawing.lines.len());
+            }
+            drawing.lines.push(Line {
+                edges,
+                points,
+                faint,
+            });
+        }
+        if labelled.is_empty() {
+            continue;
         }
         let spot = label_spot(&path(*a, *b, 0., bend), width, &taken);
         taken.push(label_rect(spot, width));
-        drawing
-            .labels
-            .push((spot, (first..drawing.lines.len()).collect()));
+        drawing.labels.push((spot, labelled));
     }
     drawing
 }
@@ -279,12 +306,13 @@ fn label_spot(line: &[Pt], width: f32, taken: &[Rect]) -> Pt {
 }
 
 /// The arrows grouped by the two boxes they join, prompts before reports
-/// before a question.
+/// before a question before a hand-off.
 fn bundles(model: &FlowModel) -> Vec<Bundle> {
     let rank = |k: EdgeKind| match k {
         EdgeKind::Prompt => 0,
         EdgeKind::Report => 1,
         EdgeKind::Question => 2,
+        EdgeKind::HandOff => 3,
     };
     let mut order: Vec<usize> = (0..model.edges.len()).collect();
     order.sort_by_key(|&i| rank(model.edges[i].kind));

@@ -153,6 +153,8 @@ pub struct NewConversation {
     pub flow: FlowId,
     /// Conversation that started it; `None` for the user.
     pub started_by: Option<ConversationId>,
+    /// Conversation whose work it carries on (FLOW-1, FLOW-4).
+    pub continues: Option<ConversationId>,
     /// Backend, agent, model, effort, permission.
     pub settings: ConversationSettings,
     /// Where the CLI runs.
@@ -751,6 +753,9 @@ pub enum AppToolCall {
         /// Started for the user: its answers go to the user, who reviews
         /// and continues it, not back to the caller.
         for_user: bool,
+        /// The conversation of the flow whose work it carries on, named as
+        /// for `MessageAgent` (FLOW-4).
+        continues: Option<String>,
     },
     /// Send a follow-up to another conversation of the flow
     /// (FLOW-2). Returns at once; the answer comes back as a message.

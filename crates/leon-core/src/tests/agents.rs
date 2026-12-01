@@ -74,6 +74,7 @@ async fn a_started_agent_answers_back_to_the_agent_that_asked() {
         prompt: "Implement step 1".into(),
         working_directory: None,
         for_user: false,
+        continues: None,
     };
     let reply = call(&h, planner, start).await.unwrap();
     assert!(
@@ -131,6 +132,7 @@ async fn an_agent_starts_one_without_an_agent_file() {
         prompt: "Look into it".into(),
         working_directory: None,
         for_user: false,
+        continues: None,
     };
     let reply = call(&h, planner, start).await.unwrap();
     assert!(
@@ -157,6 +159,7 @@ async fn a_turn_the_cli_starts_itself_answers_the_agent_that_asked() {
         prompt: "Implement step 1".into(),
         working_directory: None,
         for_user: false,
+        continues: None,
     };
     call(&h, planner, start).await.unwrap();
     started(&h, 2).await;
@@ -200,6 +203,7 @@ async fn bad_tool_calls_explain_what_is_wrong() {
                 prompt: "Review".into(),
                 working_directory: None,
                 for_user: false,
+                continues: None,
             },
             "No agent named \"reviewer\". Agents: planner, coder; or leave `agent` out to \
              start the CLI's own agent, without an agent file.",
@@ -210,6 +214,7 @@ async fn bad_tool_calls_explain_what_is_wrong() {
                 prompt: "Go".into(),
                 working_directory: Some(PathBuf::from("relative/dir")),
                 for_user: false,
+                continues: None,
             },
             "relative/dir is not an absolute path.",
         ),
@@ -232,6 +237,57 @@ async fn bad_tool_calls_explain_what_is_wrong() {
     for (tool, expected) in cases {
         assert_eq!(call(&h, planner, tool).await, Err(expected.to_owned()));
     }
+}
+
+/// An agent says whose work the conversation it starts carries on, named
+/// as for `message_agent`; it is saved with the conversation. A name no
+/// conversation of the flow has starts nothing (FLOW-1, FLOW-4).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_started_agent_carries_on_the_conversation_named() {
+    let h = harness();
+    let planner = new_flow(&h, BackendKind::ClaudeCode).await;
+    next_command(&h, 0).await;
+    let start = |continues: Option<&str>| AppToolCall::StartAgent {
+        agent: Some("coder".into()),
+        prompt: "Go on".into(),
+        working_directory: None,
+        for_user: false,
+        continues: continues.map(ToOwned::to_owned),
+    };
+    let cases: &[(Option<&str>, Option<i64>)] = &[
+        (None, None),
+        // Its name, any case: conversation 2 is the only coder yet.
+        (Some("Coder"), Some(2)),
+        (Some("conversation 3"), Some(3)),
+        (Some("1"), Some(1)),
+    ];
+    for (k, (continues, expected)) in (2..).zip(cases) {
+        call(&h, planner, start(*continues)).await.unwrap();
+        let id = ConversationId(k);
+        let s = until(&h.core, "the new conversation", |s| {
+            s.conversations.contains_key(&id)
+        })
+        .await;
+        let conversation = &s.conversations[&id].conversation;
+        assert_eq!(conversation.started_by, Some(planner), "{continues:?}");
+        assert_eq!(
+            conversation.continues,
+            expected.map(ConversationId),
+            "{continues:?}"
+        );
+        let saved =
+            h.storage.conversations.lock().unwrap()[usize::try_from(k - 1).unwrap()].continues;
+        assert_eq!(saved, expected.map(ConversationId), "{continues:?}");
+    }
+    assert_eq!(
+        call(&h, planner, start(Some("reviewer"))).await,
+        Err(
+            "No conversation of this flow is called \"reviewer\". Its conversations: \
+             planner (1), coder 1 (2), coder 2 (3), coder 3 (4), coder 4 (5)."
+                .to_owned()
+        )
+    );
+    assert_eq!(h.storage.conversations.lock().unwrap().len(), 5);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -262,6 +318,7 @@ async fn only_the_agent_that_answered_you_is_to_review() {
         prompt: "Implement step 1".into(),
         working_directory: None,
         for_user: false,
+        continues: None,
     };
     call(&h, planner, start).await.unwrap();
     started(&h, 2).await;
@@ -309,6 +366,7 @@ async fn an_agent_is_to_review_once_every_report_is_back() {
             prompt: prompt.into(),
             working_directory: None,
             for_user: false,
+            continues: None,
         };
         call(&h, planner, start).await.unwrap();
         started(&h, count).await;
@@ -370,6 +428,7 @@ async fn agents_use_the_names_the_user_sees() {
         prompt: "Implement a step".into(),
         working_directory: None,
         for_user: false,
+        continues: None,
     };
     call(&h, planner, start()).await.unwrap();
     started(&h, 2).await;
@@ -408,6 +467,7 @@ async fn an_agent_started_for_the_user_answers_the_user() {
         prompt: "Plan task B".into(),
         working_directory: None,
         for_user: true,
+        continues: None,
     };
     let reply = call(&h, planner, start).await.unwrap();
     assert!(

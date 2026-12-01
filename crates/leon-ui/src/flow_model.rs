@@ -2,7 +2,7 @@
 //! conversations actually did: boxes, arrows with their messages, and where each
 //! box sits. No rendering here.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use leon_core::{ConversationView, TranscriptView};
@@ -24,6 +24,9 @@ pub(crate) enum EdgeKind {
     Report,
     /// A question waiting for you.
     Question,
+    /// A conversation carries on the other's work, as the agent that
+    /// started it said: no message, no label.
+    HandOff,
 }
 
 /// One message on an arrow.
@@ -58,6 +61,7 @@ pub(crate) fn label(edges: &[&Edge]) -> String {
     let n = count(edges);
     let (one, many) = match (first.kind, first.from, first.to) {
         (EdgeKind::Question, _, _) => return "question".to_owned(),
+        (EdgeKind::HandOff, _, _) => return "hands off to".to_owned(),
         (EdgeKind::Prompt, Node::You, _) => ("your message", "messages"),
         (EdgeKind::Prompt, _, _) => ("prompt", "prompts"),
         (EdgeKind::Report, _, Node::You) => ("answer", "answers"),
@@ -70,13 +74,22 @@ pub(crate) fn label(edges: &[&Edge]) -> String {
     }
 }
 
-/// Boxes, arrows, and who started each conversation.
+/// How see-through the arrows between a box and the one that started it
+/// are, when it carries on a third one's work (FLOW-4).
+pub(crate) const FAINT: f32 = 0.22;
+/// How see-through what a hovered box does not light up is.
+pub(crate) const DIM: f32 = 0.13;
+
+/// Boxes, arrows, who started each conversation and whose work it carries on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FlowModel {
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
     /// The box that started each conversation's box: "You" or another conversation.
     pub parent: HashMap<Node, Node>,
+    /// The box whose work a conversation's box carries on, when that is
+    /// another box of the flow than its parent.
+    pub continues: HashMap<Node, Node>,
     /// Each conversation's agent (its CLI's name without one): the layout keeps
     /// an agent's conversations together.
     pub agent: HashMap<Node, String>,
@@ -88,6 +101,42 @@ impl FlowModel {
         self.edges
             .iter()
             .any(|e| e.from == Node::You && e.to == node && e.kind == EdgeKind::Prompt)
+    }
+
+    /// What hovering `node` lights up: it, the boxes of its chain of
+    /// hand-offs, and the boxes it has arrows with. Nothing for "You".
+    pub(crate) fn lit(&self, node: Node) -> Option<HashSet<Node>> {
+        if node == Node::You {
+            return None;
+        }
+        let mut lit = HashSet::from([node]);
+        let mut todo = vec![node];
+        while let Some(here) = todo.pop() {
+            for (me, other) in &self.continues {
+                let next = match (*me == here, *other == here) {
+                    (true, _) => *other,
+                    (_, true) => *me,
+                    _ => continue,
+                };
+                if lit.insert(next) {
+                    todo.push(next);
+                }
+            }
+        }
+        for e in &self.edges {
+            if e.from == node || e.to == node {
+                lit.extend([e.from, e.to]);
+            }
+        }
+        Some(lit)
+    }
+
+    /// One of `a` and `b` started the other, which carries on a third
+    /// box's work: they do not pull each other, their arrows are faint.
+    pub(crate) fn loose(&self, a: Node, b: Node) -> bool {
+        [(a, b), (b, a)].into_iter().any(|(starter, other)| {
+            self.continues.contains_key(&other) && self.parent.get(&other) == Some(&starter)
+        })
     }
 }
 
@@ -118,6 +167,14 @@ pub(crate) fn build(
         );
         nodes.push(me);
     }
+    let continues: HashMap<Node, Node> = conversations
+        .iter()
+        .filter_map(|s| {
+            let me = Node::Conversation(s.conversation.id);
+            let other = Node::Conversation(s.conversation.continues?);
+            (nodes.contains(&other) && parent.get(&me) != Some(&other)).then_some((me, other))
+        })
+        .collect();
     let mut edges: Vec<Edge> = Vec::new();
     let mut add = |from: Node, to: Node, kind: EdgeKind, item: Item| match edges
         .iter_mut()
@@ -199,10 +256,20 @@ pub(crate) fn build(
             );
         }
     }
+    // In the boxes' order, the same way each time.
+    edges.extend(nodes.iter().filter_map(|me| {
+        continues.get(me).map(|other| Edge {
+            from: *other,
+            to: *me,
+            kind: EdgeKind::HandOff,
+            items: Vec::new(),
+        })
+    }));
     FlowModel {
         nodes,
         edges,
         parent,
+        continues,
         agent,
     }
 }

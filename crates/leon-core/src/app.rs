@@ -649,6 +649,7 @@ impl Core {
         let new = NewConversation {
             flow: flow.id,
             started_by: None,
+            continues: None,
             settings,
             working_dir: dir,
         };
@@ -676,6 +677,7 @@ impl Core {
         let new = NewConversation {
             flow,
             started_by: None,
+            continues: None,
             settings: self.explicit(settings),
             working_dir,
         };

@@ -199,6 +199,15 @@ fn start_agent_tool() -> Value {
                         conversation themselves: its answers go to the user, never back \
                         to you. Defaults to false: its answer comes back to you.",
                 },
+                "continues": {
+                    "type": "string",
+                    "description": "The conversation of this flow whose work the new one \
+                        carries on, if any: its name as Leon shows it (`coder 2`) or its id, \
+                        as for message_agent. Set it when the new conversation picks up \
+                        what another one did: reviews, tests, fixes or continues its \
+                        changes. Leon's flow diagram then shows the new conversation \
+                        following it.",
+                },
             },
             "required": ["prompt"],
         },
@@ -218,13 +227,11 @@ pub(crate) fn parse(name: &str, arguments: &Value) -> Result<AppToolCall, ToolEr
                 .get("for_user")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            continues: optional_conversation(arguments, "continues")?,
         },
         MESSAGE_AGENT => AppToolCall::MessageAgent {
-            // An id given as a number is taken too.
-            conversation: match arguments.get("conversation").and_then(Value::as_i64) {
-                Some(id) => id.to_string(),
-                None => text(arguments, "conversation")?,
-            },
+            conversation: optional_conversation(arguments, "conversation")?
+                .ok_or_else(|| required("conversation"))?,
             text: text(arguments, "text")?,
         },
         RENAME_FLOW => AppToolCall::RenameFlow {
@@ -249,9 +256,20 @@ pub(crate) fn parse(name: &str, arguments: &Value) -> Result<AppToolCall, ToolEr
 fn text(arguments: &Value, key: &str) -> Result<String, ToolError> {
     match arguments.get(key).and_then(Value::as_str) {
         Some(value) if !value.trim().is_empty() => Ok(value.to_owned()),
-        _ => Err(ToolError::Arguments(format!(
-            "`{key}` is required: a non-empty string"
-        ))),
+        _ => Err(required(key)),
+    }
+}
+
+fn required(key: &str) -> ToolError {
+    ToolError::Arguments(format!("`{key}` is required: a non-empty string"))
+}
+
+/// A conversation named as the user sees it, or its id, also given as a
+/// number; left out, null or blank is `None`.
+fn optional_conversation(arguments: &Value, key: &str) -> Result<Option<String>, ToolError> {
+    match arguments.get(key).and_then(Value::as_i64) {
+        Some(id) => Ok(Some(id.to_string())),
+        None => optional_text(arguments, key),
     }
 }
 
@@ -352,12 +370,13 @@ mod tests {
     }
 
     #[test]
-    fn a_left_out_null_or_blank_agent_or_working_directory_means_none() {
+    fn a_left_out_null_or_blank_agent_working_directory_or_continues_means_none() {
         for value in [None, Some(Value::Null), Some(json!("")), Some(json!(" "))] {
             let mut arguments = json!({ "prompt": "p" });
             if let Some(value) = value {
                 arguments["agent"] = value.clone();
-                arguments["working_directory"] = value;
+                arguments["working_directory"] = value.clone();
+                arguments["continues"] = value;
             }
             assert_eq!(
                 parse("start_agent", &arguments),
@@ -366,9 +385,34 @@ mod tests {
                     prompt: "p".to_owned(),
                     working_directory: None,
                     for_user: false,
+                    continues: None,
                 }),
                 "{arguments}"
             );
+        }
+    }
+
+    /// The conversation a new one carries on is named as for
+    /// `message_agent`: its name, or its id as text or as a number.
+    #[test]
+    fn continues_takes_a_name_or_an_id() {
+        let cases: &[(Value, Result<Option<&str>, &str>)] = &[
+            (json!("coder 2"), Ok(Some("coder 2"))),
+            (json!("14"), Ok(Some("14"))),
+            (json!(14), Ok(Some("14"))),
+            (json!(true), Err("`continues` must be a string")),
+        ];
+        for (value, expected) in cases {
+            let parsed = parse("start_agent", &json!({ "prompt": "p", "continues": value }));
+            match (parsed, expected) {
+                (Ok(leon_core::ports::AppToolCall::StartAgent { continues, .. }), Ok(name)) => {
+                    assert_eq!(continues.as_deref(), *name, "{value}");
+                }
+                (Err(ToolError::Arguments(message)), Err(wanted)) => {
+                    assert!(message.contains(wanted), "{value}: {message}");
+                }
+                (other, _) => panic!("{value}: {other:?}"),
+            }
         }
     }
 

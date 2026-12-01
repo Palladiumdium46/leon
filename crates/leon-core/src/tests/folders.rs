@@ -114,6 +114,7 @@ async fn each_agent_has_the_folder_it_works_in() {
         prompt: "Fix it in the worktree".into(),
         working_directory: None,
         for_user: false,
+        continues: None,
     };
     agents::call(&h, planner, start).await.unwrap();
     started(&h, 2).await;
@@ -175,6 +176,7 @@ async fn a_main_checkout_shows_once_an_agent_works_in_it() {
         prompt: "Look at the web app".into(),
         working_directory: Some(web.clone()),
         for_user: false,
+        continues: None,
     };
     agents::call(&h, planner, start).await.unwrap();
     started(&h, 2).await;

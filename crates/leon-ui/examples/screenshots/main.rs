@@ -106,6 +106,7 @@ fn conversation(
                 2 | 4 | 5 | 6 => Some(ConversationId(1)),
                 _ => None,
             },
+            continues: None,
             settings: ConversationSettings {
                 backend,
                 agent: Some(agent.to_owned()),

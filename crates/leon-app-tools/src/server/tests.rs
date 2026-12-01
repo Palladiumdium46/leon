@@ -85,13 +85,14 @@ async fn each_tool_call_reaches_the_core_with_the_conversation() {
             "start_agent",
             json!({
                 "agent": "coder", "prompt": "Fix it", "working_directory": "/w/tree",
-                "for_user": true,
+                "for_user": true, "continues": "planner 2",
             }),
             AppToolCall::StartAgent {
                 agent: Some("coder".to_owned()),
                 prompt: "Fix it".to_owned(),
                 working_directory: Some(PathBuf::from("/w/tree")),
                 for_user: true,
+                continues: Some("planner 2".to_owned()),
             },
         ),
         (

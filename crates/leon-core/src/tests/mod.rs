@@ -214,6 +214,7 @@ impl Storage for FakeStorage {
             id: ConversationId(i64::try_from(list.len()).unwrap() + 1),
             flow: new.flow,
             started_by: new.started_by,
+            continues: new.continues,
             settings: new.settings.clone(),
             working_dir: new.working_dir.clone(),
             cli_session: None,

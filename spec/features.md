@@ -215,6 +215,8 @@ flow**: one item in the left pane (D5).
   answers go to the user. The Flow tab's arrows follow the same rule. Or, when the user asks, it starts one
   for the user: that conversation's answers go to the user, who reviews and
   continues it, and nothing goes back to the agent that started it.
+  Starting one, the agent may name the conversation of the flow whose work
+  the new one carries on, the way FLOW-2 names them (FLOW-4).
 - **FLOW-2** An agent can send a follow-up to a conversation it started (e.g.
   the same coder fixes the reviewer's findings). Agents name the flow's
   conversations as the user sees them (planner, coder 1, coder 2…), so
@@ -228,7 +230,9 @@ flow**: one item in the left pane (D5).
   (plus a "You" box), each box saying the repository and branch its agent
   works in (CTX-2), a green "You" at the bottom right of the boxes of the
   conversations the user wrote to, so they stand out from those only agents
-  talk to, arrows for the prompts sent and the reports returned, a
+  talk to, arrows for the prompts sent and the reports returned, a dashed
+  "hands off to" line from a conversation to the one that carries on its
+  work (FLOW-1), a
   highlighted arrow for a question waiting for you, and live status on each
   box, with "To review" or "Needs you" on the agent whose answer or question
   waits for you; while an agent works, its colour goes round its box's
@@ -239,7 +243,14 @@ flow**: one item in the left pane (D5).
   conversation; click an arrow to read its prompts or reports. Each agent has
   its own colour, the same in the right pane. Laid out by forces, after the
   "force" mode of CS Academy's graph editor: boxes push each other away, the
-  arrows between them pull like springs, and boxes never overlap. So the boxes a conversation talks to
+  arrows between them pull like springs, and boxes never overlap. A
+  conversation that carries on the work of another than the one that
+  started it hangs from that one: their hand-off line pulls; the arrows
+  between it and the one that started it do not pull and show faint, still
+  counted. So each chain of hand-offs comes out as an arm. Hovering a box
+  lights up the boxes of its chain of hand-offs and those it exchanged
+  messages with, and the lines between them, faint ones in full; every
+  other box and line fades. So the boxes a conversation talks to
   spread all around it, every arrow about the same length (measured between
   the boxes' borders, as boxes are wide). The forces are CS Academy's own: their
   rules and strengths, scaled to Leon's boxes, no momentum, boxes pushing
@@ -602,11 +613,12 @@ flow**: one item in the left pane (D5).
   closed across restarts, and comes back when its conversation is opened
   again (its box, a notification).
   A flow opens on its Flow tab, or on its main conversation (SETTINGS-3).
-- **Flow diagram** (FLOW-4, FLOW-6): laid out by forces from columns of who
-  started whom; straight arrows, bundled by pair of boxes. One line per kind between two boxes, both ways sharing it,
+- **Flow diagram** (FLOW-4, FLOW-6): laid out by forces from who started
+  whom and who carries on whose work; straight arrows, bundled by pair of boxes. One line per kind between two boxes, both ways sharing it,
   labelled with its count ("2"); the arrow panel lists each message with its
   time and, on a line going both ways, who sent it. Prompt arrows are
-  solid, report arrows dashed, a question to you is amber, a prompt still being
+  solid, report arrows dashed, a hand-off line dashed in white, without a
+  label, the arrows a hand-off sets loose faint, a question to you is amber, a prompt still being
   worked on is animated. The view refits on its own until you pan, zoom or move
   a box.
 - **Branch diff** (GIT-3): `merge-base(base, HEAD)..HEAD`, like a PR;

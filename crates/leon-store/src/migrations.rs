@@ -150,6 +150,10 @@ const MIGRATIONS: &[&str] = &[
         AND json_extract(e.entry, '$.kind') IN ('user', 'from_agent', 'for_you', 'error')
       ORDER BY e.seq DESC LIMIT 1
     ) = 'error';",
+    // 21: the conversation whose work a conversation carries on, as the
+    // agent that started it said (I33); none for those saved before.
+    "ALTER TABLE conversations ADD COLUMN continues INTEGER
+        REFERENCES conversations(id) ON DELETE SET NULL;",
 ];
 
 /// Latest schema version this build knows.
@@ -337,6 +341,45 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(failed, [1]);
+    }
+
+    /// Conversations saved before continue none; a conversation that
+    /// continues another one forgets it when that one goes, and stays.
+    #[test]
+    fn conversations_saved_before_continue_none() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        for sql in &MIGRATIONS[..20] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 20).unwrap();
+        conn.execute_batch(
+            "INSERT INTO projects (id, name, path, added_at) VALUES (1, 'api', '/code/api', 0);
+            INSERT INTO flows (id, project_id, title, updated_at) VALUES (1, 1, 'Fix', 0);
+            INSERT INTO conversations (id, flow_id, started_by, backend, permission, working_dir)
+              VALUES (1, 1, NULL, 'claude', 'auto', '/code/api'),
+                     (2, 1, 1, 'claude', 'auto', '/code/api');",
+        )
+        .unwrap();
+        run(&mut conn).unwrap();
+        let continues = |conn: &Connection| -> Vec<(i64, Option<i64>)> {
+            conn.prepare("SELECT id, continues FROM conversations ORDER BY id")
+                .unwrap()
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        assert_eq!(continues(&conn), [(1, None), (2, None)]);
+        conn.execute_batch(
+            "INSERT INTO conversations (id, flow_id, started_by, continues, backend, permission, working_dir)
+              VALUES (3, 1, 1, 2, 'claude', 'auto', '/code/api');",
+        )
+        .unwrap();
+        assert_eq!(continues(&conn), [(1, None), (2, None), (3, Some(2))]);
+        conn.execute("DELETE FROM conversations WHERE id = 2", [])
+            .unwrap();
+        assert_eq!(continues(&conn), [(1, None), (3, None)]);
     }
 
     /// Projects keep the order they showed in, by name, as their place.

@@ -37,6 +37,8 @@ pub(crate) struct FlowState {
     held: Option<(FlowId, Node, Pt)>,
     /// The line whose messages are shown.
     selected: Option<LineKey>,
+    /// The box under the mouse: it lights up its own (FLOW-4).
+    hovered: Option<(FlowId, Node)>,
     drag: Option<Drag>,
     /// Where the canvas was last painted, in window coordinates.
     area: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -68,6 +70,10 @@ pub(crate) fn color(kind: EdgeKind) -> Rgba {
         EdgeKind::Prompt => theme::accent(),
         EdgeKind::Report => theme::fg_muted(),
         EdgeKind::Question => theme::warn(),
+        EdgeKind::HandOff => Rgba {
+            a: 0.85,
+            ..theme::fg()
+        },
     }
 }
 
@@ -133,6 +139,12 @@ impl Workspace {
         // The arrows between two boxes go as one bundle, under one label;
         // those of one kind going both ways share one line.
         let drawing = flow_model::draw(&model, &rects);
+        // What the box under the mouse lights up; the rest fades.
+        let lit = self
+            .flow
+            .hovered
+            .filter(|(flow, _)| *flow == id)
+            .and_then(|(_, node)| model.lit(node));
         let carried = |line: &flow_model::Line| -> Vec<&Edge> {
             line.edges.iter().map(|e| &model.edges[*e]).collect()
         };
@@ -141,12 +153,18 @@ impl Workspace {
             let first = &model.edges[line.edges[0]];
             (id, first.from, first.to, first.kind)
         };
-        let routes: Vec<(LineKey, bool, Vec<Pt>)> = drawing
+        let strength: Vec<f32> = drawing
             .lines
             .iter()
-            .map(|line| {
+            .map(|line| line.strength(&model, lit.as_ref()))
+            .collect();
+        let routes: Vec<(LineKey, bool, f32, Vec<Pt>)> = drawing
+            .lines
+            .iter()
+            .zip(&strength)
+            .map(|(line, strength)| {
                 let points = line.points.iter().map(|p| view.to_screen(*p)).collect();
-                (key(line), line.both(), points)
+                (key(line), line.both(), *strength, points)
             })
             .collect();
         let selected = self.flow.selected.filter(|s| s.0 == id);
@@ -160,11 +178,12 @@ impl Workspace {
                         store.set(Some(bounds));
                         window.refresh();
                     }
-                    for (key, both, points) in &routes {
+                    for (key, both, strength, points) in &routes {
                         let arrow = Arrow {
                             kind: key.3,
                             both: *both,
                             wide: selected == Some(*key),
+                            strength: *strength,
                             scale: view.scale,
                         };
                         arrow.paint(window, bounds.origin, points);
@@ -175,7 +194,7 @@ impl Workspace {
             .size_full()
         };
         // One small label per bundle: a count per line, in its colour (the
-        // legend says which), each opening its messages.
+        // legend says which), each opening its messages; as strong as they are.
         let s = view.scale.max(0.7);
         let labels = drawing
             .labels
@@ -183,6 +202,7 @@ impl Workspace {
             .enumerate()
             .map(|(ix, (spot, lines))| {
                 let at = view.to_screen(*spot);
+                let strength = lines.iter().map(|l| strength[*l]).fold(1., f32::min);
                 let chips = lines.iter().map(|l| {
                     let line = &drawing.lines[*l];
                     let key = key(line);
@@ -231,6 +251,7 @@ impl Workspace {
                             .bg(theme::surface())
                             .text_size(px(10. * s))
                             .whitespace_nowrap()
+                            .opacity(strength)
                             .children(chips),
                     )
             })
@@ -241,7 +262,11 @@ impl Workspace {
             .iter()
             .filter_map(|node| {
                 let r = rects.get(node)?;
-                let marks = (review.contains(node), model.talked_to(*node));
+                let marks = (
+                    review.contains(node),
+                    model.talked_to(*node),
+                    lit.as_ref().is_some_and(|lit| !lit.contains(node)),
+                );
                 Some(self.flow_box(id, *node, *r, view, (&conversations, marks), cx))
             })
             .collect();
@@ -304,7 +329,7 @@ impl Workspace {
         node: Node,
         r: Rect,
         view: View,
-        (conversations, (review, talked)): (&[&ConversationView], (bool, bool)),
+        (conversations, (review, talked, dim)): (&[&ConversationView], (bool, bool, bool)),
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let at = view.to_screen(Pt { x: r.x, y: r.y });
@@ -317,6 +342,18 @@ impl Workspace {
             .w(px(r.w * s))
             .h(px(r.h * s))
             .overflow_hidden()
+            .when(dim, |d| d.opacity(flow_model::DIM))
+            .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                let now = if *over {
+                    Some((id, node))
+                } else {
+                    this.flow.hovered.filter(|h| *h != (id, node))
+                };
+                if this.flow.hovered != now {
+                    this.flow.hovered = now;
+                    cx.notify();
+                }
+            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, e: &MouseDownEvent, _, cx| {

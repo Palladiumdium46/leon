@@ -10,12 +10,15 @@ use leon_domain::{
 
 use super::{EdgeKind, FlowModel, Node, Pt, Rect, Step, View, bends, build};
 
+mod handoffs;
+
 fn conversation(id: i64, started_by: Option<i64>) -> ConversationView {
     ConversationView {
         conversation: Conversation {
             id: ConversationId(id),
             flow: FlowId(1),
             started_by: started_by.map(ConversationId),
+            continues: None,
             settings: ConversationSettings {
                 backend: BackendKind::Codex,
                 agent: None,
@@ -223,6 +226,7 @@ fn model(conversations: &[(i64, &str, Option<i64>)]) -> FlowModel {
             .iter()
             .map(|(id, _, by)| (node(*id), by.map_or(Node::You, node)))
             .collect(),
+        continues: HashMap::new(),
         agent: conversations
             .iter()
             .map(|(id, agent, _)| (node(*id), (*agent).to_owned()))

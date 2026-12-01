@@ -131,6 +131,7 @@ mod tests {
         let new = |started_by| NewConversation {
             flow: flow.id,
             started_by,
+            continues: None,
             settings: ConversationSettings {
                 backend: BackendKind::ClaudeCode,
                 agent: None,

@@ -39,32 +39,25 @@ impl Core {
                 prompt,
                 working_directory,
                 for_user,
+                continues,
             } => {
                 let sent = if for_user {
                     Sent::ForUser
                 } else {
                     Sent::Request
                 };
+                let continues = continues.map(|name| self.named(flow, &name)).transpose()?;
                 self.start_agent(
                     caller,
-                    flow,
                     agent.as_deref(),
                     &prompt,
                     working_directory,
+                    continues,
                     sent,
                 )
             }
             AppToolCall::MessageAgent { conversation, text } => {
-                let target = self
-                    .state
-                    .find_conversation(flow, &conversation)
-                    .ok_or_else(|| {
-                        format!(
-                            "No conversation of this flow is called \"{conversation}\". Its \
-                         conversations: {}.",
-                            self.state.roll_call(flow)
-                        )
-                    })?;
+                let target = self.named(flow, &conversation)?;
                 self.message_agent(caller, flow, target, &text)
             }
             AppToolCall::RenameFlow { title } => {
@@ -107,18 +100,38 @@ impl Core {
         }
     }
 
+    /// The conversation of flow `flow` that `name` designates, or an error
+    /// for the agent naming the flow's conversations.
+    fn named(&self, flow: FlowId, name: &str) -> Result<ConversationId, String> {
+        self.state.find_conversation(flow, name).ok_or_else(|| {
+            format!(
+                "No conversation of this flow is called \"{name}\". Its conversations: {}.",
+                self.state.roll_call(flow)
+            )
+        })
+    }
+
+    /// Starts an agent in a new conversation of the caller's flow, carrying
+    /// on the work of `continues` when the caller said so (FLOW-1, FLOW-4).
     fn start_agent(
         &mut self,
         caller: ConversationId,
-        flow: FlowId,
         agent: Option<&str>,
         prompt: &str,
         working_directory: Option<PathBuf>,
+        continues: Option<ConversationId>,
         sent: Sent,
     ) -> Result<String, String> {
         if prompt.trim().is_empty() {
             return Err("The prompt is empty.".to_owned());
         }
+        let from = self
+            .state
+            .conversations
+            .get(&caller)
+            .map(|s| s.conversation.clone())
+            .ok_or_else(|| "Leon does not know this conversation.".to_owned())?;
+        let flow = from.flow;
         let project = self
             .state
             .flows
@@ -137,19 +150,9 @@ impl Core {
                 check_dir(&path)?;
                 path
             }
-            None => self
-                .state
-                .conversations
-                .get(&caller)
-                .map(|s| s.conversation.working_dir.clone())
-                .ok_or_else(|| "Leon does not know this conversation.".to_owned())?,
+            None => from.working_dir,
         };
-        let mut settings = self
-            .state
-            .conversations
-            .get(&caller)
-            .map(|s| s.conversation.settings.clone())
-            .ok_or_else(|| "Leon does not know this conversation.".to_owned())?;
+        let mut settings = from.settings;
         settings.agent = agent.map(ToOwned::to_owned);
         // Its file's model picks its CLI (EXT-6); else the caller's (I7).
         if let Some(next) = crate::settings_for_agent(
@@ -163,6 +166,7 @@ impl Core {
         let new = NewConversation {
             flow,
             started_by: Some(caller),
+            continues,
             settings,
             working_dir,
         };

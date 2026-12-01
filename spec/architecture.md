@@ -92,8 +92,11 @@ In code: `Flow` (`FlowId`, SQLite table `flows`) and `Conversation`
    `config.mcp_servers.leon` with `default_tools_approval_mode = "approve"`
    (checked live with Codex 0.160.0 and Claude Code 2.1.288 on 2026-11-17:
    both call Leon's tools without a prompt).
-2. The planner calls `start_agent(agent?, prompt, working_directory?)`; without
-   `agent`, the CLI's own agent, without an agent file. The core
+2. The planner calls `start_agent(agent?, prompt, working_directory?,
+   for_user?, continues?)`; without `agent`, the CLI's own agent, without an
+   agent file. `continues` names the conversation whose work the new one
+   carries on, as `message_agent` names one (`State::find_conversation`); it
+   is saved in `conversations.continues` (I33). The core
    (`crates/leon-core/src/agents.rs`) creates the coder's conversation in the
    same flow with the planner's CLI, model, effort and permission, sends the
    prompt as `[From planner · conversation N]` and answers the tool at once.
@@ -150,13 +153,21 @@ In code: `Flow` (`FlowId`, SQLite table `flows`) and `Conversation`
 8. Every conversation is told, in its CLI's system prompt or first message, to
    keep Leon up to date with these tools (`AppTools::instructions`, CTX-3;
    assembled in `crates/leon-backends/src/told.rs`).
-9. The flow diagram (FLOW-4) is built from the conversations' `started_by`,
-   their agents and their transcripts only (`crates/leon-ui/src/flow_model.rs`):
-   boxes placed by `flow_model/force.rs` (CS Academy's force rules, from
-   the stars `flow_model/start.rs` lays out around each box; sizes and
-   geometry in `flow_model/layout.rs`), arrows drawn by
-   `flow_model/arrows.rs` (straight, bundled by pair of boxes, labels in free
-   spots).
+9. The flow diagram (FLOW-4) is built from the conversations' `started_by`
+   and `continues`, their agents and their transcripts only
+   (`crates/leon-ui/src/flow_model.rs`): boxes placed by
+   `flow_model/force.rs` (CS Academy's force rules, from the stars
+   `flow_model/start.rs` lays out around each box; sizes and geometry in
+   `flow_model/layout.rs`), arrows drawn by `flow_model/arrows.rs` (straight,
+   bundled by pair of boxes, labels in free spots). A conversation that
+   continues another than the one that started it gets a hand-off line
+   (`EdgeKind::HandOff`, no label) that pulls in place of "started" and of
+   the arrows between it and its starter, which are drawn faint
+   (`FlowModel::loose`); the start layout uses the same springs, so chains
+   come out as arms. A hovered box lights up what `FlowModel::lit` returns
+   (its chain and whom it talks to), the rest fades (`Line::strength`).
+   When boxes come or go, `Sim::update` runs one step so
+   the forces keep moving them until still.
 
 ## Events (sketch, shaped like ACP session updates — P2)
 

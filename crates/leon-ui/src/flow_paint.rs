@@ -39,6 +39,7 @@ pub(crate) fn legend() -> AnyElement {
         .child(key("prompt", EdgeKind::Prompt))
         .child(key("report", EdgeKind::Report))
         .child(key("question", EdgeKind::Question))
+        .child(key("hands off to", EdgeKind::HandOff))
         // Clicks here do not start dragging the diagram.
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .into_any_element()
@@ -51,19 +52,22 @@ pub(crate) struct Arrow {
     pub both: bool,
     /// Its messages are open in the inspector.
     pub wide: bool,
+    /// How strongly it shows, from 0 to 1 (FLOW-4).
+    pub strength: f32,
     pub scale: f32,
 }
 
 impl Arrow {
     /// The arrow along `points` (an orthogonal route, screen units from
     /// `origin`): straight segments with rounded bends, or one smooth curve;
-    /// dashed for reports; with its head, and one at its start too when it
-    /// goes both ways.
+    /// dashed for reports and hand-offs, a hand-off wider; with its head,
+    /// and one at its start too when it goes both ways; as strong as asked.
     pub(crate) fn paint(&self, window: &mut Window, origin: Point<Pixels>, points: &[Pt]) {
         let Self {
             kind,
             both,
             wide,
+            strength,
             scale,
         } = *self;
         let at = |p: Pt| point(origin.x + px(p.x), origin.y + px(p.y));
@@ -72,17 +76,24 @@ impl Arrow {
             return;
         }
         let head = 9. * scale.max(0.6);
-        let c = color(kind);
+        let mut c = color(kind);
+        c.a *= strength;
         let tip_base = arrowhead(window, &at, points[n - 1], points[n - 2], head, c);
         let start = if both {
             arrowhead(window, &at, points[0], points[1], head, c)
         } else {
             points[0]
         };
-        let width = if wide { 2.8 } else { 1.6 };
+        let width = match kind {
+            _ if wide => 2.8,
+            EdgeKind::HandOff => 2.2,
+            EdgeKind::Prompt | EdgeKind::Report | EdgeKind::Question => 1.6,
+        };
         let mut line = PathBuilder::stroke(px(width));
-        if kind == EdgeKind::Report {
-            line = line.dash_array(&[px(5.), px(4.)]);
+        match kind {
+            EdgeKind::Report => line = line.dash_array(&[px(5.), px(4.)]),
+            EdgeKind::HandOff => line = line.dash_array(&[px(7.), px(5.)]),
+            EdgeKind::Prompt | EdgeKind::Question => {}
         }
         let body: Vec<Pt> = std::iter::once(start)
             .chain(points[1..n - 1].iter().copied())

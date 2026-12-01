@@ -71,7 +71,7 @@ impl Sim {
 
     /// Follows a change of the flow: a new box starts next to the box it
     /// links to, as placed around it, a box gone leaves, the others stay
-    /// where they are.
+    /// where they are; then the forces move them to their place.
     pub(crate) fn update(&mut self, model: &FlowModel) {
         let nodes = model.nodes.clone();
         let index: HashMap<Node, usize> = nodes.iter().enumerate().map(|(i, n)| (*n, i)).collect();
@@ -101,6 +101,8 @@ impl Sim {
         self.size = nodes.iter().map(|n| size_of(*n)).collect();
         self.step = vec![Pt { x: 0., y: 0. }; nodes.len()];
         (self.nodes, self.at, self.springs) = (nodes, at, springs);
+        // One step tells whether they move, so the diagram keeps going.
+        self.tick(None);
     }
 
     /// Runs the forces until the flow is still.
@@ -219,8 +221,10 @@ fn units(gap: f32) -> f32 {
     (gap / SCALE + 2. * RADIUS).max(RADIUS)
 }
 
-/// Pairs of boxes joined by arrows or by "started", once each.
-fn links(model: &FlowModel, index: &HashMap<Node, usize>) -> Vec<(usize, usize)> {
+/// Pairs of boxes joined by arrows, by "started" or by a hand-off, once
+/// each; not a box and the one that started it when it carries on a third
+/// one's work: it hangs from that one (FLOW-4).
+pub(super) fn links(model: &FlowModel, index: &HashMap<Node, usize>) -> Vec<(usize, usize)> {
     let mut parents: Vec<(&Node, &Node)> = model.parent.iter().collect();
     parents.sort_by_key(|(child, _)| index.get(child).copied());
     let mut out: Vec<(usize, usize)> = Vec::new();
@@ -228,7 +232,7 @@ fn links(model: &FlowModel, index: &HashMap<Node, usize>) -> Vec<(usize, usize)>
         .into_iter()
         .map(|(child, parent)| (*parent, *child))
         .chain(model.edges.iter().map(|e| (e.from, e.to)));
-    for (a, b) in pairs {
+    for (a, b) in pairs.filter(|(a, b)| !model.loose(*a, *b)) {
         let (Some(&i), Some(&j)) = (index.get(&a), index.get(&b)) else {
             continue;
         };

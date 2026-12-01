@@ -13,6 +13,7 @@ fn recorded(storage: &FakeStorage) -> ConversationId {
         .create_conversation(&NewConversation {
             flow: flow.id,
             started_by: None,
+            continues: None,
             settings: settings(BackendKind::ClaudeCode),
             working_dir: PathBuf::from("/code/api"),
         })
@@ -159,6 +160,7 @@ async fn a_request_still_answered_across_a_restart_is_still_waited_for() {
         .create_conversation(&NewConversation {
             flow,
             started_by: Some(planner),
+            continues: None,
             settings: settings(BackendKind::ClaudeCode),
             working_dir: PathBuf::from("/code/api"),
         })
@@ -214,6 +216,7 @@ async fn messages_waiting_when_leon_quit_are_not_lost() {
             .create_conversation(&NewConversation {
                 flow,
                 started_by: Some(by),
+                continues: None,
                 settings: settings(BackendKind::ClaudeCode),
                 working_dir: PathBuf::from("/code/api"),
             })
