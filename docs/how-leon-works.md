@@ -103,7 +103,9 @@ Agents can also call `rename_flow`, `set_working_directory` (when they move
 into a worktree, the Changes tab follows), `link_github` (an issue or pull
 request joins the flow's Info) and `add_todo` (a step left for you: it shows
 in the flow's Info, behind the to-dos button at the top right, and as a count
-on the flow's row, until you tick it off; `list_todos` reads them).
+on the flow's row, until you tick it off; `list_todos` reads them,
+`mark_todo_done` and `remove_todo` tick one off or remove it, in the agent's
+own flow only).
 
 ## Git and GitHub
 

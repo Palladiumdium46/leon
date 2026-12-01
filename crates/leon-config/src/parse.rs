@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::Path;
 
-use leon_domain::{BackendKind, ConversationDefaults, Editor, OpenOn, Settings, Zoom};
+use leon_domain::{BackendKind, ConversationDefaults, Editor, OpenOn, Settings, Shortcut, Zoom};
 use toml::{Table, Value};
 
 /// Config format version this build reads.
@@ -95,6 +95,7 @@ pub fn parse(text: &str) -> Loaded {
                     .collect();
             }
             "ui" => read_ui(value, &mut out.settings, &mut out.warnings),
+            "shortcuts" => read_shortcuts(value, &mut out.settings, &mut out.warnings),
             "sources" => {
                 out.settings.sources =
                     read_list(value, "sources", "folders", &mut out.warnings, |f| {
@@ -193,6 +194,30 @@ fn read_defaults(value: &Value, defaults: &mut ConversationDefaults, warnings: &
             "effort" => defaults.effort = Some(text.to_owned()),
             "permission" => text.clone_into(&mut defaults.permission),
             _ => warnings.push(Warning::new(dotted, "unknown key, ignored")),
+        }
+    }
+}
+
+/// `[shortcuts] action = "key"` (QUAL-6): a key GPUI cannot read is left
+/// out when the app binds it.
+fn read_shortcuts(value: &Value, settings: &mut Settings, warnings: &mut Vec<Warning>) {
+    let Some(table) = value.as_table() else {
+        warnings.push(Warning::new("shortcuts", "must be a table, ignored"));
+        return;
+    };
+    for (key, value) in table {
+        let dotted = format!("shortcuts.{key}");
+        match (Shortcut::from_id(key), value.as_str().map(str::trim)) {
+            (None, _) => warnings.push(Warning::new(dotted, "unknown action, ignored")),
+            (Some(_), None | Some("")) => {
+                warnings.push(Warning::new(
+                    dotted,
+                    "must be a key, like \"cmd-enter\", ignored",
+                ));
+            }
+            (Some(action), Some(keys)) => {
+                settings.shortcuts.insert(action, keys.to_owned());
+            }
         }
     }
 }
@@ -302,6 +327,21 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn reads_shortcuts_and_warns_on_bad_ones() {
+        let loaded =
+            parse("[shortcuts]\nsend = \"cmd-enter\"\nstop = \"\"\nquit = \"cmd-q\"\nnew_flow = 3");
+        assert_eq!(
+            loaded.settings.shortcuts,
+            [(leon_domain::Shortcut::Send, "cmd-enter".to_owned())].into()
+        );
+        let keys: Vec<_> = loaded.warnings.iter().map(|w| w.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            ["shortcuts.new_flow", "shortcuts.quit", "shortcuts.stop"]
+        );
     }
 
     #[test]

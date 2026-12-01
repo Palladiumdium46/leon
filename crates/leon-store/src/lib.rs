@@ -7,6 +7,7 @@
 //! transcript files.
 
 mod migrations;
+mod reviewed;
 mod storage;
 mod todos;
 mod usage;

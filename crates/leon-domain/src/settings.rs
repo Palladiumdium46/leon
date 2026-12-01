@@ -21,6 +21,9 @@ pub struct Settings {
     /// `ui.editor`: the editor files and worktrees open in (GIT-7); `None`:
     /// the first one installed.
     pub editor: Option<Editor>,
+    /// `[shortcuts]`: the keys the user set, each in place of its action's
+    /// default (QUAL-6).
+    pub shortcuts: std::collections::BTreeMap<crate::Shortcut, String>,
 }
 
 /// An editor Leon opens files and worktrees in (GIT-7).

@@ -16,7 +16,9 @@ mod mcp;
 mod plan;
 mod project;
 mod review;
+mod reviewed;
 mod settings;
+mod shortcuts;
 mod sprint;
 mod todo;
 mod tool_runs;
@@ -32,7 +34,7 @@ pub use connectors::{
 };
 pub use date::{Day, unix_ms};
 pub use diff::{
-    DiffLine, FileDiff, FileStatus, FoldPattern, Hunk, LineKind, fold_reason, folded_last,
+    DiffLine, FileDiff, FileStatus, FoldPattern, Hunk, LineKind, fold_reason, in_review_order,
 };
 pub use doctor::{DoctorCheck, DoctorSection, Health, version_check, version_in};
 pub use flow::{
@@ -48,7 +50,9 @@ pub use mcp::{McpServer, mcp_servers_map, split_command};
 pub use plan::{PlanStep, StepStatus};
 pub use project::{Project, ProjectId};
 pub use review::{ReviewComment, review_message};
+pub use reviewed::{DiffTab, Reviewed, is_reviewed};
 pub use settings::{ConversationDefaults, Editor, OpenOn, Settings, Zoom};
+pub use shortcuts::Shortcut;
 pub use sprint::{Iteration, current_sprint};
 pub use todo::{Todo, TodoId, open_todos, todo_flows};
 pub use tool_runs::{RunSummary, Shown, fold_turns, run_summary};

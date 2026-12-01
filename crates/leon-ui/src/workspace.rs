@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, App, Context, Entity, Focusable, FollowMode, IntoElement, ListAlignment, ListState,
-    Render, SharedString, Subscription, SystemNotification, Task, Window, div, prelude::*, px,
+    Render, SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
 use gpui_component::input::{InputEvent, InputState, TextareaState};
 use leon_core::{CoreHandle, Intent, Snapshot};
@@ -127,7 +127,11 @@ pub struct Workspace {
     pub(crate) flow_tabs: HashMap<FlowId, crate::flow_tabs::FlowTabs>,
     /// The tab row's scroll, back to its start when another tab opens.
     pub(crate) tab_scroll: gpui::ScrollHandle,
-    shown_notifications: u64,
+    pub(crate) shown_notifications: u64,
+    /// The user's keys last bound (QUAL-6).
+    pub(crate) applied_shortcuts: crate::keys::Applied,
+    /// The action whose key Settings waits for, after a click on it.
+    pub(crate) recording: Option<leon_domain::Shortcut>,
     started: Option<Instant>,
     _updates: Task<()>,
     _subscriptions: Vec<Subscription>,
@@ -142,6 +146,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.set_global(crate::markdown::Core(core.clone()));
+        crate::notify::on_click(cx.entity().downgrade(), window.window_handle(), cx);
         let mut snapshots = core.subscribe();
         let updates = cx.spawn(async move |this, cx| {
             while snapshots.changed().await.is_ok() {
@@ -199,7 +204,7 @@ impl Workspace {
         ];
         subscriptions.extend(right_subscriptions);
         subscriptions.extend(todo_subscriptions);
-        subscriptions.push(Self::escape(cx));
+        subscriptions.push(Self::intercept_keys(cx));
         // An answer counts as seen only while this window is the active one.
         subscriptions.push(cx.observe_window_activation(window, |this, window, _| {
             this.core
@@ -260,6 +265,8 @@ impl Workspace {
             flow_tabs: HashMap::new(),
             tab_scroll: gpui::ScrollHandle::new(),
             shown_notifications: 0,
+            applied_shortcuts: None,
+            recording: None,
             started: Some(started),
             _updates: updates,
             _subscriptions: subscriptions,
@@ -294,34 +301,8 @@ impl Workspace {
                 self.tabs.insert(flow, Tab::Conversation(*newest));
             }
         }
-        if first_load {
-            // Notifications from before this window opened are not shown again.
-            self.shown_notifications = self.snapshot.notifications.last().map_or(0, |n| n.id);
-        }
-        let mut new = false;
-        for n in self
-            .snapshot
-            .notifications
-            .iter()
-            .filter(|n| n.id > self.shown_notifications)
-        {
-            cx.show_system_notification(SystemNotification {
-                tag: format!("conversation-{}", n.flow.0).into(),
-                title: n.title.clone().into(),
-                body: n.body.clone().into(),
-                actions: Vec::new(),
-            });
-            new = true;
-        }
-        // One short sound, however many came at once (NOTIF-1).
-        if new {
-            crate::sound::play();
-        }
-        self.shown_notifications = self
-            .snapshot
-            .notifications
-            .last()
-            .map_or(self.shown_notifications, |n| n.id);
+        self.show_notifications(first_load, cx);
+        self.apply_shortcuts(cx);
         self.show_flash(cx);
         if let Screen::Flow(id) = self.screen
             && self.snapshot.flow(id).is_none()

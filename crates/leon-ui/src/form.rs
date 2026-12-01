@@ -11,7 +11,7 @@ use leon_domain::FlowId;
 use crate::icons::{Icon, icon};
 use crate::picker::{Choice, Look};
 use crate::theme;
-use crate::widgets::{empty, primary};
+use crate::widgets::{empty, primary, with_key};
 use crate::workspace::{Screen, Tab, Workspace};
 
 /// Leon's logo at the top of the page: the bicorne of its app icon, alone
@@ -147,10 +147,13 @@ impl Workspace {
                 this.form.settings = next;
             });
         let _ = window;
-        let start = primary(
-            "form-start",
-            "Start",
-            cx.listener(|this, _, window, cx| this.submit_form(window, cx)),
+        let start = with_key(
+            primary(
+                "form-start",
+                "Start",
+                cx.listener(|this, _, window, cx| this.submit_form(window, cx)),
+            ),
+            self.key_label(leon_domain::Shortcut::Send, cx),
         )
         .into_any_element();
         let message = crate::composer::message_box(

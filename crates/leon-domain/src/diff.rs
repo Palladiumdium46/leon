@@ -108,15 +108,20 @@ pub fn fold_reason<'a>(patterns: &'a [FoldPattern], path: &str) -> Option<&'a Fo
     patterns.iter().find(|p| p.matches(path))
 }
 
-/// The files with those `patterns` fold moved to the end, each group in its
-/// own order (GIT-4); unchanged when they already are.
-pub fn folded_last(files: &Arc<Vec<FileDiff>>, patterns: &[FoldPattern]) -> Arc<Vec<FileDiff>> {
-    let folded = |f: &FileDiff| fold_reason(patterns, &f.path).is_some();
-    if files.is_sorted_by_key(folded) {
+/// The files in review order: those not reviewed, then those `reviewed`
+/// (GIT-8), then those `patterns` fold (GIT-4), each group in its own
+/// order; unchanged when they already are.
+pub fn in_review_order(
+    files: &Arc<Vec<FileDiff>>,
+    patterns: &[FoldPattern],
+    reviewed: impl Fn(&FileDiff) -> bool,
+) -> Arc<Vec<FileDiff>> {
+    let group = |f: &FileDiff| (fold_reason(patterns, &f.path).is_some(), reviewed(f));
+    if files.is_sorted_by_key(group) {
         return Arc::clone(files);
     }
     let mut sorted = files.to_vec();
-    sorted.sort_by_key(folded);
+    sorted.sort_by_key(group);
     Arc::new(sorted)
 }
 
@@ -147,10 +152,10 @@ fn glob_to_regex(glob: &str) -> String {
 mod tests {
     use std::sync::Arc;
 
-    use super::{FileDiff, FileStatus, FoldPattern, fold_reason, folded_last};
+    use super::{FileDiff, FileStatus, FoldPattern, fold_reason, in_review_order};
 
     #[test]
-    fn folded_files_go_last_in_their_order() {
+    fn not_reviewed_then_reviewed_then_folded() {
         let file = |path: &str| FileDiff {
             path: path.into(),
             status: FileStatus::Modified,
@@ -165,16 +170,35 @@ mod tests {
             file("src/a.rs"),
             file("web/yarn.lock"),
             file("src/b.rs"),
+            file("src/c.rs"),
         ]);
+        let none = |_: &FileDiff| false;
         let paths = |files: &[FileDiff]| files.iter().map(|f| f.path.clone()).collect::<Vec<_>>();
         assert_eq!(
-            paths(&folded_last(&files, &fold)),
-            ["src/a.rs", "src/b.rs", "Cargo.lock", "web/yarn.lock"]
+            paths(&in_review_order(&files, &fold, none)),
+            [
+                "src/a.rs",
+                "src/b.rs",
+                "src/c.rs",
+                "Cargo.lock",
+                "web/yarn.lock"
+            ]
         );
-        // Already in order, or nothing folds: the same list, not a copy.
-        let sorted = folded_last(&files, &fold);
-        assert!(Arc::ptr_eq(&folded_last(&sorted, &fold), &sorted));
-        assert!(Arc::ptr_eq(&folded_last(&files, &[]), &files));
+        let reviewed = |f: &FileDiff| f.path == "src/a.rs";
+        assert_eq!(
+            paths(&in_review_order(&files, &fold, reviewed)),
+            [
+                "src/b.rs",
+                "src/c.rs",
+                "src/a.rs",
+                "Cargo.lock",
+                "web/yarn.lock"
+            ]
+        );
+        // Already in order, or nothing moves: the same list, not a copy.
+        let sorted = in_review_order(&files, &fold, none);
+        assert!(Arc::ptr_eq(&in_review_order(&sorted, &fold, none), &sorted));
+        assert!(Arc::ptr_eq(&in_review_order(&files, &[], none), &files));
     }
 
     #[test]

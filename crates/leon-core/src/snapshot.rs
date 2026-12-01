@@ -38,6 +38,9 @@ pub struct Snapshot {
     pub folded_groups: Arc<std::collections::HashSet<String>>,
     /// Every flow's to-dos, in the order added (TODO-1).
     pub todos: Arc<Vec<leon_domain::Todo>>,
+    /// The files marked reviewed in a diff, each with its diff's
+    /// fingerprint then (GIT-8).
+    pub reviewed: Arc<Vec<leon_domain::Reviewed>>,
     /// What each backend's pickers offer (CONV-4).
     pub options: Arc<HashMap<BackendKind, BackendOptions>>,
     /// Git state of each folder of a flow (GIT-*, CONV-14, CTX-2).

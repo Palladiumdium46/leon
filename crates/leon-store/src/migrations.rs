@@ -154,6 +154,15 @@ const MIGRATIONS: &[&str] = &[
     // agent that started it said (I33); none for those saved before.
     "ALTER TABLE conversations ADD COLUMN continues INTEGER
         REFERENCES conversations(id) ON DELETE SET NULL;",
+    // 22: the files marked reviewed in a diff, per folder and tab, with a
+    // fingerprint of their diff then, in hexadecimal (I34).
+    "CREATE TABLE reviewed_files (
+        folder TEXT NOT NULL,
+        tab TEXT NOT NULL,
+        path TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        PRIMARY KEY (folder, tab, path)
+    ) STRICT;",
 ];
 
 /// Latest schema version this build knows.

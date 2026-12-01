@@ -351,7 +351,8 @@ flow**: one item in the left pane (D5).
   several lines; the lines stay highlighted while the comment is written,
   and side by side the comment box sits under their side. Comments pile up
   as one pending review; "Send" posts them all
-  as a single message to the conversation (file, lines, quoted code, comment).
+  as a single message to the conversation (file, lines, quoted code, comment)
+  and closes the diff drawer.
 - **GIT-7** Open in the user's editor: a diff's file header ("Open in Zed")
   opens its worktree in the editor with that file open; "Open in Zed" at the
   end of the right pane's worktree line (its icon alone when the pane is
@@ -359,6 +360,11 @@ flow**: one item in the left pane (D5).
   the worktree. A pull request's diff, from GitHub, is
   read-only and says so: comments for an agent go on the flow's own diffs. The editor is chosen in Settings among
   those installed (VS Code, Zed), the first one found by default.
+- **GIT-8** Mark a file of a diff as reviewed, on its header: it folds at
+  once and goes below the files not reviewed, above the auto-folded ones
+  (GIT-4): not reviewed, then reviewed, then auto-folded. Marked per tab
+  (Changes, Branch) and kept across restarts; once the file gets a new edit
+  its diff changes, the mark goes and it unfolds again.
 - **GH-1** Status of each of the flow's PRs.
 
 ### To-dos
@@ -376,8 +382,10 @@ flow**: one item in the left pane (D5).
   to-do that waits for nothing (a step the user can take now belongs in the
   agent's answer); it is told a to-do is not for a ticket's routine
   (merging, deploying, reviewing, checking it worked) either. An agent
-  reads the flow's to-dos with `list_todos`, open then done, each with the
-  agent that added it.
+  reads the flow's to-dos with `list_todos`, open then done, each with its
+  id and the agent that added it; it marks one of its flow's to-dos done
+  with `mark_todo_done` (told to, when the user says they did it) and
+  removes one with `remove_todo` (when it is no longer needed).
   The user ticks one with its box: it is done at once; a done one opens
   again with its box. The small red bin its row shows on hover removes it
   for good. Either way, a note at the window's bottom right offers "Undo"
@@ -450,7 +458,8 @@ flow**: one item in the left pane (D5).
 ### Notifications
 
 - **NOTIF-1** Desktop notification, with a short sound, when an agent's answer
-  is ready, and when an agent asks a question.
+  is ready, and when an agent asks a question. A click on it brings Leon
+  forward on its flow, as a click on the flow in the left pane does.
 
 ### Connectors
 
@@ -578,6 +587,12 @@ flow**: one item in the left pane (D5).
 - **QUAL-5** Copying from the interface (a code block, the worktree's branch,
   a pull request's link) shows "Copied" for a moment just above where it was
   clicked.
+- **QUAL-6** Keyboard shortcuts for most actions, each changed in Settings
+  (click it, press the new key). By default Esc stops a running
+  conversation, once nothing is open on top; Enter sends a message, adds a
+  diff comment to the pending review, and sends the review: one comment is
+  typed, Enter, Enter. Where there is room, a button shows its key faint
+  after its label ("Send ↵", "Stop esc", "Send review ↵").
 - **OSS-1** Open source.
 
 ## Layout *(proposal)*

@@ -66,8 +66,9 @@ async fn the_user_and_an_agent_add_todos_the_user_checks_them() {
         call(&h, planner, AppToolCall::ListTodos).await.unwrap(),
         format!(
             "The flow's to-dos, open then done:\n\
-             - [ ] Once QA is green → Merge the PR (added by {name})\n\
-             - [x] Run the migration in prod (added by the user)"
+             - [ ] id {}: Once QA is green → Merge the PR (added by {name})\n\
+             - [x] id {}: Run the migration in prod (added by the user)",
+            s.todos[1].id.0, first.0,
         )
     );
     // The user edits one; an empty what keeps the old one.
@@ -92,6 +93,49 @@ async fn the_user_and_an_agent_add_todos_the_user_checks_them() {
     h.core.send(Intent::RemoveTodo(first));
     let s = until(&h.core, "removed", |s| s.todos.len() == 1).await;
     assert_eq!(s.todos[0].what, "Merge it");
+}
+
+/// An agent marks its flow's to-dos done and removes them; another flow's
+/// it cannot touch.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_marks_done_and_removes_its_flows_todos() {
+    let h = harness();
+    let planner = new_flow(&h, BackendKind::ClaudeCode).await;
+    let flow = until(&h.core, "flow", |s| !s.flows.is_empty()).await.flows[0]
+        .flow
+        .id;
+    for (flow, what) in [
+        (flow, "Merge"),
+        (flow, "Publish"),
+        (FlowId(flow.0 + 1), "Other"),
+    ] {
+        h.core.send(Intent::AddTodo {
+            flow,
+            when: "Monday".into(),
+            what: what.into(),
+        });
+    }
+    let s = until(&h.core, "three to-dos", |s| s.todos.len() == 3).await;
+    let [merge, publish, other] = [0, 1, 2].map(|i| s.todos[i].id);
+    let done = call(&h, planner, AppToolCall::MarkTodoDone { todo: merge })
+        .await
+        .unwrap();
+    assert!(done.starts_with("Marked the to-do done"), "{done}");
+    until(&h.core, "done", |s| s.todos[0].done).await;
+    let removed = call(&h, planner, AppToolCall::RemoveTodo { todo: publish })
+        .await
+        .unwrap();
+    assert_eq!(removed, "Removed the to-do.");
+    let s = until(&h.core, "removed", |s| s.todos.len() == 2).await;
+    for refused in [
+        AppToolCall::MarkTodoDone { todo: other },
+        AppToolCall::RemoveTodo { todo: other },
+        AppToolCall::RemoveTodo { todo: publish },
+    ] {
+        let error = call(&h, planner, refused).await.unwrap_err();
+        assert!(error.contains("list_todos gives their ids"), "{error}");
+    }
+    assert!(!s.todos[1].done, "another flow's stays open");
 }
 
 /// The To do page's flow groups keep the order the user gives them; a flow

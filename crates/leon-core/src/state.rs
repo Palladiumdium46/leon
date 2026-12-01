@@ -95,6 +95,8 @@ pub(crate) struct State {
     pub folded_groups: Arc<std::collections::HashSet<String>>,
     /// Every flow's to-dos (TODO-1).
     pub todos: Arc<Vec<leon_domain::Todo>>,
+    /// The files marked reviewed in a diff (GIT-8).
+    pub reviewed: Arc<Vec<leon_domain::Reviewed>>,
     pub options: Arc<HashMap<BackendKind, BackendOptions>>,
     pub notifications: Arc<Vec<Notification>>,
     pub next_notification: u64,
@@ -377,6 +379,7 @@ impl State {
             folders: Arc::clone(&self.folders),
             folded_groups: Arc::clone(&self.folded_groups),
             todos: Arc::clone(&self.todos),
+            reviewed: Arc::clone(&self.reviewed),
             options: Arc::clone(&self.options),
             notifications: Arc::clone(&self.notifications),
             git: Arc::clone(&self.git),

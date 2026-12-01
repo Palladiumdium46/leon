@@ -425,3 +425,19 @@ starting agent or "guessed from the data" (the worktree a coder and a
 reviewer share); chosen by the maintainer on 2026-11-30: "Declared", and for
 the diagram, "I want to keep the same dynamic graph option", then "Let's go
 with B".
+
+**I34 — A file marked reviewed is saved per tab (GIT-8).** SQLite
+`reviewed_files` (migration 22): folder, tab (Changes or Branch), path and a
+fingerprint of the file's diff when it was marked. A file shows reviewed
+while its diff still has that fingerprint: a new edit changes it, so the
+mark goes on its own. Proposed as "kept across restarts" or "until Leon
+quits", and "per tab" or "per file, both tabs"; chosen by the maintainer on
+2026-12-01: "Kept across restarts", "Per tab".
+
+**I35 — Shortcuts are set in Settings, kept in `config.toml` (QUAL-6).**
+Each action's key is changed in Settings, by clicking it and pressing the
+new key, and saved under `[shortcuts]` in `config.toml`; a button shows its
+key faint after its label where there is room. Proposed as "Settings page"
+or "config.toml only", and "faint key in the button" or "tooltip on hover";
+chosen by the maintainer on 2026-12-01: "Settings page", "Faint key in the
+button".

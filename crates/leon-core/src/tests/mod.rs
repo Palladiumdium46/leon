@@ -7,6 +7,7 @@ mod folders;
 mod held;
 mod questions;
 mod repo;
+mod reviewed;
 mod rewind;
 mod todos;
 mod tools;
@@ -39,6 +40,7 @@ struct FakeStorage {
     folded: Mutex<std::collections::BTreeSet<String>>,
     todos: Mutex<Vec<leon_domain::Todo>>,
     plan_usage: Mutex<Vec<leon_domain::PlanUsage>>,
+    reviewed: Mutex<Vec<leon_domain::Reviewed>>,
     waiting: Mutex<std::collections::BTreeMap<ConversationId, crate::ports::WaitingFor>>,
 }
 
@@ -110,6 +112,17 @@ impl Storage for FakeStorage {
             all.remove(&id);
         } else {
             all.insert(id, waiting.clone());
+        }
+        Ok(())
+    }
+    fn reviewed_files(&self) -> Result<Vec<leon_domain::Reviewed>, PortError> {
+        Ok(self.reviewed.lock().unwrap().clone())
+    }
+    fn set_reviewed(&self, file: &leon_domain::Reviewed, reviewed: bool) -> Result<(), PortError> {
+        let mut all = self.reviewed.lock().unwrap();
+        all.retain(|r| (&r.folder, r.tab, &r.path) != (&file.folder, file.tab, &file.path));
+        if reviewed {
+            all.push(file.clone());
         }
         Ok(())
     }

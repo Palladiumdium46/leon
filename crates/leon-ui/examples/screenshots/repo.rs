@@ -114,6 +114,7 @@ pub fn git() -> Arc<HashMap<PathBuf, GitView>> {
                 base: Some("origin/main".into()),
                 changes: Arc::new(vec![
                     file("Cargo.lock", FileStatus::Modified, 1, 1),
+                    file("src/webhooks/mod.rs", FileStatus::Modified, 2, 1),
                     retry_rs(),
                 ]),
                 branch_diff: Arc::new(vec![

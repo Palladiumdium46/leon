@@ -286,6 +286,7 @@ impl Core {
         );
         self.state.flows = Self::report(flows).unwrap_or_default();
         self.load_todos();
+        self.load_reviewed();
         self.load_plan_usage();
         self.load_editors();
         for conversation in Self::report(conversations).unwrap_or_default() {
@@ -421,15 +422,13 @@ impl Core {
             Intent::CollapseProject(id, collapsed) => self.collapse_project(id, collapsed),
             Intent::OrderProjects(order) => self.order_projects(&order),
             Intent::OrderTodoFlows(order) => self.order_todo_flows(&order),
-            Intent::AddTodo { flow, when, what } => {
-                if let Err(error) = self.add_todo(flow, (&when, &what), None) {
-                    tracing::warn!(flow = flow.0, %error, "adding a to-do");
-                }
-            }
-            Intent::SetTodoDone(id, done) => self.set_todo_done(id, done),
-            Intent::RemoveTodo(id) => self.remove_todo(id),
+            Intent::AddTodo { flow, when, what } => self.user_adds_todo(flow, (&when, &what)),
+            // Whether it was is for an agent; the user sees it.
+            Intent::SetTodoDone(id, done) => _ = self.set_todo_done(id, done),
+            Intent::RemoveTodo(id) => _ = self.remove_todo(id),
             Intent::RestoreTodo(todo) => self.restore_todo(todo),
             Intent::EditTodo { id, when, what } => self.edit_todo(id, (&when, &what)),
+            Intent::SetReviewed(file, reviewed) => self.set_reviewed(file, reviewed),
             Intent::RemoveProject(id) => self.remove_project(id),
             Intent::FoldGroup(key, folded) => self.fold_group(key, folded),
             Intent::Rename(id, title) => self.edit(id, |c| title.trim().clone_into(&mut c.title)),

@@ -2,10 +2,12 @@
 //! Linux, the same shortcuts), so Quit, Hide, Close, Copy, Paste… work, and
 //! a standard Edit menu, where macOS adds Start Dictation and Emoji.
 //!
-//! Shortcuts of Leon's own: ⌘N new flow, ⌘, Settings, ⌘L or Tab the
-//! message box, ⌘K or / search, ⌃Tab / ⌃⇧Tab next / previous flow, Esc
-//! closes what is open on top (a menu, a picker, a drawer). Tab and / only
-//! while no text box has the focus: in one, they type as usual.
+//! Leon's own shortcuts are the user's to change (QUAL-6, `keys`): ⌘N new
+//! flow, ⌘, Settings, ⌘L the message box, ⌘K search, ⌃Tab / ⌃⇧Tab next /
+//! previous flow… by default. Fixed here: the system's, Tab and / for the
+//! message box and search while no text box has the focus (in one, they
+//! type as usual), and Esc closing what is open on top (a menu, a picker,
+//! a drawer).
 
 use gpui::{
     App, Context, Div, KeyBinding, Menu, MenuItem, MouseButton, NavigationDirection, OsAction,
@@ -35,17 +37,24 @@ actions!(
         PreviousFlow,
         GoBack,
         GoForward,
+        SendReview,
     ]
 );
 
 /// Binds the shortcuts and sets the menu bar; app-wide actions are handled
 /// here, the others by the workspace.
 pub(crate) fn install(cx: &mut App) {
-    cx.bind_keys(bindings());
+    crate::keys::install(cx, fixed());
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
+    set_menus(cx);
+}
+
+/// The menu bar; set again when the keys change, as each item shows its
+/// key from the keymap.
+pub(crate) fn set_menus(cx: &mut App) {
     cx.set_menus([
         Menu::new("Leon").items([
             MenuItem::action("Settings…", OpenSettings),
@@ -97,28 +106,19 @@ macro_rules! primary {
     };
 }
 
-/// The shortcuts. `KeyBinding::new` panics on a keystroke it cannot parse,
-/// so the test below builds them all.
-fn bindings() -> Vec<KeyBinding> {
+/// The shortcuts the user does not change. `KeyBinding::new` panics on a
+/// keystroke it cannot parse, so the test below builds them all.
+pub(crate) fn fixed() -> Vec<KeyBinding> {
     vec![
         KeyBinding::new(primary!("q"), Quit, None),
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("alt-cmd-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
         KeyBinding::new(primary!("w"), CloseWindow, None),
-        KeyBinding::new(primary!("n"), NewFlow, None),
-        KeyBinding::new(primary!("shift-o"), AddProject, None),
-        KeyBinding::new(primary!(","), OpenSettings, None),
-        KeyBinding::new(primary!("l"), FocusMessage, None),
-        KeyBinding::new(primary!("k"), FocusSearch, None),
         // "Input" is the text boxes' key context (gpui-base 0.10, read
         // 2026-11-20); a key typed in one never reaches these.
         KeyBinding::new("tab", FocusMessage, Some("!Input")),
         KeyBinding::new("/", FocusSearch, Some("!Input")),
-        KeyBinding::new("ctrl-tab", NextFlow, None),
-        KeyBinding::new("ctrl-shift-tab", PreviousFlow, None),
-        KeyBinding::new(primary!("["), GoBack, None),
-        KeyBinding::new(primary!("]"), GoForward, None),
     ]
 }
 
@@ -181,20 +181,9 @@ impl Workspace {
         }
     }
 
-    /// Esc closes what is open on top, wherever the focus is: also when it
-    /// was left on a message box no longer shown, which no key reaches.
-    pub(crate) fn escape(cx: &mut Context<Self>) -> gpui::Subscription {
-        let view = cx.entity().downgrade();
-        cx.intercept_keystrokes(move |e, _, cx| {
-            if e.keystroke.key == "escape" && view.update(cx, Self::close_top).unwrap_or(false) {
-                cx.stop_propagation();
-            }
-        })
-    }
-
     /// Closes what is open on top, the most recent kind first; `false` when
     /// nothing was.
-    fn close_top(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn close_top(&mut self, cx: &mut Context<Self>) -> bool {
         let closed = if self.open_picker.take().is_some()
             || self.row_menu.take().is_some()
             || self.todos.editing.take().is_some()
@@ -262,13 +251,13 @@ impl Workspace {
 mod tests {
     #[test]
     fn every_shortcut_parses() {
-        assert_eq!(super::bindings().len(), 16);
+        assert_eq!(super::fixed().len(), 7);
     }
 
     #[test]
     fn tab_and_slash_move_the_focus_only_outside_a_text_box() {
         use gpui::{KeyContext, Keymap, Keystroke, Modifiers};
-        let keymap = Keymap::new(super::bindings());
+        let keymap = Keymap::new(super::fixed());
         let root = KeyContext::parse("Root").expect("context");
         let input = KeyContext::parse("Input").expect("context");
         // "/" on a French keyboard is Shift and the ":" key.

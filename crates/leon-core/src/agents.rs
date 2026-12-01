@@ -97,6 +97,8 @@ impl Core {
                 self.add_todo(flow, (&when, &what), Some(caller))
             }
             AppToolCall::ListTodos => Ok(self.list_todos(flow)),
+            AppToolCall::MarkTodoDone { todo } => self.agent_todo(flow, todo, false),
+            AppToolCall::RemoveTodo { todo } => self.agent_todo(flow, todo, true),
         }
     }
 

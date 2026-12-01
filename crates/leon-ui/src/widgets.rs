@@ -220,6 +220,19 @@ pub fn primary(
         .hover(|s| s.opacity(0.9))
 }
 
+/// `button` with its shortcut faint after its label, "Send ↵" (QUAL-6);
+/// as it was without one.
+pub fn with_key(button: Stateful<Div>, key: Option<String>) -> Stateful<Div> {
+    match key {
+        Some(key) => button
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(div().opacity(0.6).child(key)),
+        None => button,
+    }
+}
+
 /// Shape and behaviour shared by buttons; GPUI allows one hover style per
 /// element, so each variant sets its own.
 fn base_button(

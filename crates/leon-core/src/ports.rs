@@ -93,6 +93,11 @@ pub trait Storage: Send + Sync + 'static {
     /// Keeps what waits for conversation `id`, in place of what did before;
     /// nothing left, its rows go.
     fn save_waiting(&self, id: ConversationId, waiting: &WaitingFor) -> Result<(), PortError>;
+    /// The files marked reviewed in a diff (GIT-8).
+    fn reviewed_files(&self) -> Result<Vec<leon_domain::Reviewed>, PortError>;
+    /// Marks `file` reviewed, in place of an older mark of it, or takes its
+    /// mark away.
+    fn set_reviewed(&self, file: &leon_domain::Reviewed, reviewed: bool) -> Result<(), PortError>;
     /// Adds a to-do to flow `flow`, its `(when, what)`, by the agent of
     /// conversation `by` or the user (`None`).
     fn add_todo(
@@ -791,6 +796,16 @@ pub enum AppToolCall {
     },
     /// List the flow's to-dos (TODO-1).
     ListTodos,
+    /// Mark one of the flow's to-dos done (TODO-1).
+    MarkTodoDone {
+        /// Its id.
+        todo: TodoId,
+    },
+    /// Remove one of the flow's to-dos for good (TODO-1).
+    RemoveTodo {
+        /// Its id.
+        todo: TodoId,
+    },
 }
 
 /// An [`AppToolCall`] from a conversation, with where to send the result text

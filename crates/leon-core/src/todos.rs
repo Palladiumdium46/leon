@@ -1,5 +1,5 @@
-//! A flow's to-dos (TODO-1): added by the user or an agent, marked done by
-//! the user, kept in storage.
+//! A flow's to-dos (TODO-1): added, marked done and removed by the user or
+//! an agent of its flow, kept in storage.
 
 use std::sync::Arc;
 
@@ -38,8 +38,15 @@ impl Core {
         Ok("Added the to-do: Leon shows it to the user in the flow's Info.".to_owned())
     }
 
-    /// Flow `flow`'s to-dos for an agent: open then done, each with who
-    /// added it.
+    /// The user adds a to-do to flow `flow`; a failure is logged.
+    pub(crate) fn user_adds_todo(&mut self, flow: FlowId, when_what: (&str, &str)) {
+        if let Err(error) = self.add_todo(flow, when_what, None) {
+            tracing::warn!(flow = flow.0, %error, "adding a to-do");
+        }
+    }
+
+    /// Flow `flow`'s to-dos for an agent: open then done, each with its id
+    /// and who added it.
     pub(crate) fn list_todos(&self, flow: FlowId) -> String {
         let (done, open): (Vec<&Todo>, Vec<&Todo>) = self
             .state
@@ -56,8 +63,9 @@ impl Core {
                 |c| self.state.conversation_name(c),
             );
             format!(
-                "- [{}] {} (added by {by})",
+                "- [{}] id {}: {} (added by {by})",
                 if t.done { "x" } else { " " },
+                t.id.0,
                 t.line()
             )
         };
@@ -83,11 +91,47 @@ impl Core {
         }
     }
 
-    /// Removes a to-do for good.
-    pub(crate) fn remove_todo(&mut self, id: TodoId) {
+    /// Removes a to-do for good; whether it was.
+    pub(crate) fn remove_todo(&mut self, id: TodoId) -> bool {
         let storage = Arc::clone(&self.ports.storage);
-        if Self::report(blocking(|| storage.remove_todo(id))).is_some() {
+        let removed = Self::report(blocking(|| storage.remove_todo(id))).is_some();
+        if removed {
             Arc::make_mut(&mut self.state.todos).retain(|t| t.id != id);
+        }
+        removed
+    }
+
+    /// An agent of flow `flow` marks its to-do `id` done, or removes it;
+    /// says what it did. Another flow's to-do is refused.
+    pub(crate) fn agent_todo(
+        &mut self,
+        flow: FlowId,
+        id: TodoId,
+        remove: bool,
+    ) -> Result<String, String> {
+        if !self
+            .state
+            .todos
+            .iter()
+            .any(|t| t.id == id && t.flow == flow)
+        {
+            return Err(format!(
+                "This flow has no to-do with id {}: list_todos gives their ids.",
+                id.0
+            ));
+        }
+        let (did, said) = if remove {
+            (self.remove_todo(id), "Removed the to-do.")
+        } else {
+            (
+                self.set_todo_done(id, true),
+                "Marked the to-do done: Leon shows it among the flow's done to-dos.",
+            )
+        };
+        if did {
+            Ok(said.to_owned())
+        } else {
+            Err("Leon could not save the change.".to_owned())
         }
     }
 
@@ -100,23 +144,26 @@ impl Core {
         }
     }
 
-    /// Marks a to-do done, or open again.
-    pub(crate) fn set_todo_done(&mut self, id: TodoId, done: bool) {
+    /// Marks a to-do done, or open again; whether it was.
+    pub(crate) fn set_todo_done(&mut self, id: TodoId, done: bool) -> bool {
         let Some(flow) = self.state.todos.iter().find(|t| t.id == id).map(|t| t.flow) else {
-            return;
+            return false;
         };
         let shown = open_todos(&self.state.todos, Some(flow)) > 0;
         let storage = Arc::clone(&self.ports.storage);
-        if Self::report(blocking(|| storage.set_todo_done(id, done))).is_some()
-            && let Some(todo) = Arc::make_mut(&mut self.state.todos)
-                .iter_mut()
-                .find(|t| t.id == id)
+        if Self::report(blocking(|| storage.set_todo_done(id, done))).is_none() {
+            return false;
+        }
+        if let Some(todo) = Arc::make_mut(&mut self.state.todos)
+            .iter_mut()
+            .find(|t| t.id == id)
         {
             todo.done = done;
-            if !done {
-                self.show_last(flow, shown);
-            }
         }
+        if !done {
+            self.show_last(flow, shown);
+        }
+        true
     }
 
     /// Puts the To do page's flow groups in `order`, the user's (TODO-3).

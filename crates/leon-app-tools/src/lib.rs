@@ -23,6 +23,7 @@
 mod bridge;
 mod protocol;
 mod server;
+mod todo_tools;
 mod tools;
 
 use std::path::PathBuf;

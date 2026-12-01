@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, Context, Focusable, FontWeight, IntoElement, SharedString, Window, div, prelude::*,
 };
 use leon_domain::{
-    FileDiff, FlowId, FoldPattern, LineKind, ReviewComment, fold_reason, folded_last,
+    FileDiff, FlowId, FoldPattern, LineKind, ReviewComment, fold_reason, in_review_order,
 };
 
 use crate::diff_rows::{counts, path_text, status_letter};
@@ -76,8 +76,12 @@ impl Workspace {
                 git.base.as_ref().map_or_default(|b| format!("since {b}")),
             ),
         };
-        // Folded files come last (GIT-4), in the list and the drawer alike.
-        let files = folded_last(&files, &self.snapshot.fold);
+        // Not reviewed, reviewed, then auto-folded (GIT-8, GIT-4), in the
+        // list and the drawer alike.
+        let place = self.review_place(id, source);
+        let files = in_review_order(&files, &self.snapshot.fold, |f| {
+            self.is_reviewed(place.as_ref(), f)
+        });
         if files.is_empty() {
             return Err(match (source, &git.base) {
                 (DiffSource::Changes, _) => {
@@ -105,7 +109,7 @@ impl Workspace {
         let files = match &diff.files {
             None => return Err("Reading its changes from GitHub…".to_owned()),
             Some(Err(error)) => return Err(format!("GitHub could not give its changes: {error}")),
-            Some(Ok(files)) => folded_last(files, &self.snapshot.fold),
+            Some(Ok(files)) => in_review_order(files, &self.snapshot.fold, |_| false),
         };
         if files.is_empty() {
             return Err("This pull request changes no file.".to_owned());
@@ -198,6 +202,7 @@ impl Workspace {
     ) -> Vec<AnyElement> {
         let fold = &self.snapshot.fold;
         let shown = self.folder(id);
+        let place = self.review_place(id, source);
         let review: Vec<&Pending> = self
             .right
             .review
@@ -208,6 +213,7 @@ impl Workspace {
             .enumerate()
             .map(|(ix, file)| {
                 let folded = fold_reason(fold, &file.path).is_some();
+                let reviewed = self.is_reviewed(place.as_ref(), file);
                 let comments = review
                     .iter()
                     .filter(|p| p.source == source && p.comment.path == file.path)
@@ -224,7 +230,11 @@ impl Workspace {
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::surface_2()))
                     .child(status_letter(file.status))
-                    .child(path_text(&file.path).when(folded, |d| d.text_color(theme::fg_muted())))
+                    .child(
+                        path_text(&file.path)
+                            .when(folded || reviewed, |d| d.text_color(theme::fg_muted())),
+                    )
+                    .when(reviewed, |d| d.child(tag("reviewed".to_owned())))
                     .when(folded, |d| d.child(tag("folded".to_owned())))
                     .when(comments > 0, |d| {
                         d.child(
@@ -265,6 +275,8 @@ impl Workspace {
             return;
         };
         if !text.trim().is_empty() {
+            // Send review's key sends it next (QUAL-6).
+            self.right.review_focus.focus(window, cx);
             let folder = self.folder(at.flow);
             self.right.review.entry(at.flow).or_default().push(Pending {
                 source: at.source,

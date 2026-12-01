@@ -102,6 +102,10 @@ pub(crate) struct Data {
     rows: Arc<Vec<Row>>,
     opened: Vec<bool>,
     folded_by: Vec<Option<String>>,
+    /// Where its files are marked reviewed, and which are (GIT-8); `None`
+    /// for a pull request's.
+    place: Option<crate::reviewed::Place>,
+    reviewed: Vec<bool>,
     pub(crate) review: Vec<Pending>,
     comment: Entity<TextareaState>,
     /// Lines being chosen, when in this diff.
@@ -119,6 +123,8 @@ pub(crate) struct Data {
     /// The folder of the flow's own diff and the editor files open in, for
     /// "Open in …" (GIT-7); `None` for a pull request's or without editor.
     open_in: Option<(std::path::PathBuf, leon_domain::Editor)>,
+    /// Add to review's key, shown after its label (QUAL-6).
+    add_key: Option<String>,
 }
 
 /// A line number column's width for numbers of `digits` digits, in the
@@ -171,15 +177,22 @@ impl Workspace {
             .iter()
             .map(|f| fold_reason(&fold, &f.path).map(|p| p.source().to_owned()))
             .collect();
+        let place = self.review_place(id, source);
+        let reviewed: Vec<bool> = files
+            .iter()
+            .map(|f| self.is_reviewed(place.as_ref(), f))
+            .collect();
+        // Auto-folded and reviewed files start folded (GIT-4, GIT-8).
         let opened: Vec<bool> = files
             .iter()
             .zip(&folded_by)
-            .map(|(f, by)| {
+            .zip(&reviewed)
+            .map(|((f, by), reviewed)| {
                 self.right
                     .open
                     .get(&(id, source, f.path.clone()))
                     .copied()
-                    .unwrap_or(by.is_none())
+                    .unwrap_or(by.is_none() && !reviewed)
             })
             .collect();
         let folder = self.folder(id);
@@ -227,6 +240,8 @@ impl Workspace {
             rows: Arc::clone(&rows),
             opened,
             folded_by,
+            place,
+            reviewed,
             review,
             comment: self.right.comment.clone(),
             selecting: self
@@ -240,6 +255,7 @@ impl Workspace {
             styles,
             digits,
             open_in,
+            add_key: self.key_label(leon_domain::Shortcut::AddComment, cx),
         });
         let rows = list(state, move |ix, _window, cx| {
             let row = match data.rows.get(ix) {
@@ -545,6 +561,15 @@ fn file_header(data: &Rc<Data>, f: usize) -> AnyElement {
         )
         .children(file.binary.then(|| tag("binary".to_owned())))
         .child(counts(file.added, file.removed))
+        .children(data.place.as_ref().map(|place| {
+            crate::reviewed::reviewed_box(
+                (id, source, place),
+                file,
+                data.reviewed[f],
+                f,
+                &data.view,
+            )
+        }))
         .children(data.open_in.clone().map(|(folder, editor)| {
             let (file, view) = (folder.join(&file.path), data.view.clone());
             crate::widgets::text_action(
@@ -799,14 +824,13 @@ fn draft_box(data: &Rc<Data>, _cx: &mut App) -> AnyElement {
                         })
                         .ok();
                 }))
-                .child(primary(
-                    "comment-save",
-                    "Add to review",
-                    move |_, window, cx| {
+                .child(crate::widgets::with_key(
+                    primary("comment-save", "Add to review", move |_, window, cx| {
                         save_view
                             .update(cx, |this, cx| this.save_comment(window, cx))
                             .ok();
-                    },
+                    }),
+                    data.add_key.clone(),
                 )),
         )
         .into_any_element()

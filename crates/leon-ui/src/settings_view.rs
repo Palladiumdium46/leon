@@ -96,6 +96,11 @@ impl Workspace {
                 self.fold_patterns(&settings, cx),
             ))
             .child(section(
+                "Shortcuts",
+                "Click a key, then press the new one.",
+                self.shortcut_list(&settings, cx),
+            ))
+            .child(section(
                 "Agents and skills",
                 "The folders Leon reads agents and skills from, and what it found in \
                  each. Each project's .agents, .claude and .github folders are read too. \

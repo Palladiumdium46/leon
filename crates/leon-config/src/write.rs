@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use leon_core::ports::{ConfigFile, PortError};
-use leon_domain::{BackendKind, ConversationDefaults, OpenOn, Settings, Zoom};
+use leon_domain::{BackendKind, ConversationDefaults, OpenOn, Settings, Shortcut, Zoom};
 use toml_edit::{Array, DocumentMut, Item, Table, value};
 
 use crate::CURRENT_VERSION;
@@ -174,6 +174,10 @@ pub fn update(text: &str, settings: &Settings) -> Result<String, String> {
         "editor",
         settings.editor.map(|e| value(e.id())),
     );
+    for action in Shortcut::ALL {
+        let key = settings.shortcuts.get(&action).map(value);
+        set(&mut doc, "shortcuts", action.id(), key);
+    }
     Ok(doc.to_string())
 }
 
@@ -213,10 +217,13 @@ mod tests {
         settings.defaults.model = None;
         settings.defaults.effort = Some("high".into());
         settings.diff_fold = vec!["glob:**/*.lock".into()];
+        settings
+            .shortcuts
+            .insert(leon_domain::Shortcut::Send, "cmd-enter".into());
         let text = update(original, &settings).unwrap();
         assert_eq!(
             text,
-            "# My Leon config.\nversion = 1\n\n[defaults]\n# Codex for everything.\nbackend = \"codex\"\neffort = \"high\"\n\n[extra]\nkept = true\n\n[diff]\nfold = [\"glob:**/*.lock\"]\n"
+            "# My Leon config.\nversion = 1\n\n[defaults]\n# Codex for everything.\nbackend = \"codex\"\neffort = \"high\"\n\n[extra]\nkept = true\n\n[diff]\nfold = [\"glob:**/*.lock\"]\n\n[shortcuts]\nsend = \"cmd-enter\"\n"
         );
         // What was written reads back as what was saved.
         assert_eq!(parse(&text).settings, settings);

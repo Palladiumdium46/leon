@@ -24,6 +24,7 @@ mod model_pick;
 mod models;
 pub mod ports;
 mod repo;
+mod reviewed;
 mod settings;
 mod snapshot;
 mod state;

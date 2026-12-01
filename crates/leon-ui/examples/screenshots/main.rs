@@ -504,8 +504,17 @@ fn sample() -> Snapshot {
             command("review", "Review the current branch", Some("[pr-number]")),
         ],
     )]);
+    // One file marked reviewed, its diff unchanged since (GIT-8).
+    let api = std::path::Path::new(repo::API);
+    let reviewed = repo::git()[api]
+        .changes
+        .iter()
+        .filter(|f| f.path == "src/webhooks/mod.rs")
+        .map(|f| leon_domain::Reviewed::of(api, leon_domain::DiffTab::Changes, f))
+        .collect();
     Snapshot {
         loaded: true,
+        reviewed: Arc::new(reviewed),
         commands: Arc::new(commands),
         settings: Settings {
             diff_fold: vec![

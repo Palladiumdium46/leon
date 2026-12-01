@@ -141,10 +141,18 @@ In code: `Flow` (`FlowId`, SQLite table `flows`) and `Conversation`
    time (`crates/leon-ui/src/right_folders.rs`).
    A flow's to-dos (TODO-1, `leon_domain::Todo`, SQLite `todos`) are added by
    the user (`Intent::AddTodo`) or an agent (`add_todo`, the author kept as
-   its conversation), marked done by the user, all loaded at startup
+   its conversation), marked done or removed by the user or an agent of
+   their flow (`mark_todo_done`, `remove_todo`), all loaded at startup
    (`crates/leon-core/src/todos.rs`); the UI shows them in Info, behind the
    main pane's top-right button (the To do page, `Screen::Todos`) and as a
    count on flow rows (`crates/leon-ui/src/todos_view.rs`).
+   A file marked reviewed in a diff (GIT-8) is a `leon_domain::Reviewed`:
+   folder, tab, path and its diff's `FileDiff::fingerprint` (FNV-1a, the
+   same across runs), saved in SQLite `reviewed_files` (I34,
+   `crates/leon-core/src/reviewed.rs`) and read at startup. The UI compares
+   the fingerprint with the diff shown (`is_reviewed`): a new edit changes
+   it, so nothing tracks edits; `in_review_order` puts the files not
+   reviewed, then reviewed, then auto-folded (`crates/leon-ui/src/reviewed.rs`).
    Whom a conversation's answers go to — the agent whose request it works
    on, or the user — is one rule over its transcript,
    `leon_domain::answers_to`: the core routes answers by it
@@ -335,7 +343,16 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
 - Icons: Lucide SVGs embedded in the binary (`assets/icons`, ISC licence),
   served to GPUI by `leon_ui::Assets` (`crates/leon-ui/src/icons.rs`).
 - Menus and shortcuts: `crates/leon-ui/src/shortcuts.rs`; the workspace holds
-  a focus handle so shortcuts work with no text box focused.
+  a focus handle so shortcuts work with no text box focused. The user's keys
+  (QUAL-6, `Settings::shortcuts`, `[shortcuts]` in `config.toml`) are bound
+  by `crates/leon-ui/src/keys.rs`: gpui-component's own bindings are kept at
+  launch, and when a key changes the keymap is cleared and they, Leon's
+  fixed ones and the user's are bound again, the menu bar set again. Stop,
+  and Send and Add comment on a key other than Enter, are caught before the
+  keymap (`intercept_keys`); with Enter, the text boxes send on Enter
+  themselves (`set_submit_on_enter`). Once a comment is added, the pending
+  review takes the focus, so Send review's key (context `PendingReview`)
+  sends it.
 - Drawers (diffs, issue/PR details): `crates/leon-ui/src/drawer.rs`, over the
   window on a backdrop that blocks the mouse to everything behind.
 - Every pane's top row is 48 px (`widgets::HEADER_HEIGHT`) so the dividers

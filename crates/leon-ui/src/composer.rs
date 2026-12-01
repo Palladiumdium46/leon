@@ -6,12 +6,12 @@ use gpui::{
 };
 use gpui_component::input::{IndentInline, Textarea, TextareaState};
 use leon_core::Intent;
-use leon_domain::{ConversationId, Status};
+use leon_domain::{ConversationId, Shortcut, Status};
 
 use crate::icons::{Icon, icon};
 use crate::picker::Look;
 use crate::theme;
-use crate::widgets::{button, primary};
+use crate::widgets::{button, primary, with_key};
 use crate::workspace::Workspace;
 
 /// The message box, the same in a conversation and a new flow (design.md):
@@ -199,10 +199,13 @@ impl Workspace {
         );
         let agent = s.name.clone();
         let action = if running {
-            let stop = button(
-                "stop",
-                "Stop",
-                cx.listener(move |this, _, _, _| this.core.send(Intent::Stop(conversation))),
+            let stop = with_key(
+                button(
+                    "stop",
+                    "Stop",
+                    cx.listener(move |this, _, _, _| this.core.send(Intent::Stop(conversation))),
+                ),
+                self.key_label(Shortcut::Stop, cx),
             );
             // Something written: it can wait for the answer's end (CONV-19).
             let written = !crate::workspace::text_of(&self.composer, cx)
@@ -213,18 +216,24 @@ impl Workspace {
                 .gap_1()
                 .child(stop)
                 .when(written, |d| {
-                    d.child(primary(
-                        "queue",
-                        "Queue",
-                        cx.listener(|this, _, window, cx| this.send_composer(window, cx)),
+                    d.child(with_key(
+                        primary(
+                            "queue",
+                            "Queue",
+                            cx.listener(|this, _, window, cx| this.send_composer(window, cx)),
+                        ),
+                        self.key_label(Shortcut::Send, cx),
                     ))
                 })
                 .into_any_element()
         } else {
-            primary(
-                "send",
-                "Send",
-                cx.listener(|this, _, window, cx| this.send_composer(window, cx)),
+            with_key(
+                primary(
+                    "send",
+                    "Send",
+                    cx.listener(|this, _, window, cx| this.send_composer(window, cx)),
+                ),
+                self.key_label(Shortcut::Send, cx),
             )
             .into_any_element()
         };

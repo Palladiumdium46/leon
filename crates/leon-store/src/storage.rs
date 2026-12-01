@@ -186,6 +186,14 @@ impl Storage for Store {
         crate::waiting::save(&mut self.lock(), id, waiting)
     }
 
+    fn reviewed_files(&self) -> Result<Vec<leon_domain::Reviewed>, PortError> {
+        crate::reviewed::all(&self.lock())
+    }
+
+    fn set_reviewed(&self, file: &leon_domain::Reviewed, reviewed: bool) -> Result<(), PortError> {
+        crate::reviewed::set(&self.lock(), file, reviewed)
+    }
+
     fn add_todo(
         &self,
         flow: FlowId,

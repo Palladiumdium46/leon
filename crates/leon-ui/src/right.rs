@@ -9,7 +9,7 @@ use gpui::{
 };
 use gpui_component::input::{InputEvent, TextareaState};
 use leon_core::Intent;
-use leon_domain::{ConversationId, FlowId, ReviewComment, review_message};
+use leon_domain::{ConversationId, FlowId, ReviewComment, Shortcut, review_message};
 
 use crate::diff_drawer::Drawer;
 use crate::diff_rows::{DiffList, counts};
@@ -76,6 +76,9 @@ pub(crate) struct RightState {
     pub lists: HashMap<(FlowId, DiffSource), DiffList>,
     /// The diff drawer, when open.
     pub drawer: Option<Drawer>,
+    /// The pending review: focused once a comment is added, so Send review's
+    /// key sends it (QUAL-6).
+    pub review_focus: gpui::FocusHandle,
 }
 
 impl RightState {
@@ -123,6 +126,7 @@ impl RightState {
             thread_reply,
             replying: None,
             lists: HashMap::new(),
+            review_focus: cx.focus_handle(),
             drawer: None,
         };
         (state, subscriptions)
@@ -334,6 +338,13 @@ impl Workspace {
         );
         Some(
             div()
+                .track_focus(&self.right.review_focus)
+                .key_context(crate::keys::PENDING_REVIEW)
+                .on_action(
+                    cx.listener(move |this, _: &crate::shortcuts::SendReview, _, cx| {
+                        this.send_review(id, cx);
+                    }),
+                )
                 .flex()
                 .flex_col()
                 .flex_none()
@@ -374,10 +385,13 @@ impl Workspace {
                                 cx.notify();
                             }),
                         ))
-                        .child(primary(
-                            "review-send",
-                            "Send review",
-                            cx.listener(move |this, _, _, cx| this.send_review(id, cx)),
+                        .child(crate::widgets::with_key(
+                            primary(
+                                "review-send",
+                                "Send review",
+                                cx.listener(move |this, _, _, cx| this.send_review(id, cx)),
+                            ),
+                            self.key_label(Shortcut::SendReview, cx),
                         )),
                 )
                 .into_any_element(),
@@ -421,6 +435,7 @@ impl Workspace {
             text: review_message(&comments),
             images: Vec::new(),
         });
-        cx.notify();
+        // Sent, the diff it was written on is done with.
+        self.close_drawer(cx);
     }
 }
