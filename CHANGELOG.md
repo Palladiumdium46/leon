@@ -3,6 +3,15 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.10.0
+
+- **Hand-offs**: the flow diagram shows which conversation carries on whose work; hovering a box lights up its chain.
+- **Reviewed files**: mark a diff's file reviewed; it folds and moves below the others until it is edited again.
+- **Shortcuts**: change them in Settings; buttons show their key, Esc stops an agent, Enter adds a comment then sends the review.
+- **Reviews**: sending a review closes the diff.
+- **To-dos**: agents can mark their flow's to-dos done or remove them.
+- **Notifications**: clicking one opens its flow.
+
 ## v0.9.5
 
 - **Copilot usage**: Doctor's Copilot CLI line now says it counts AI credits, as Copilot itself does.
