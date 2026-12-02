@@ -27,6 +27,8 @@ pub(crate) fn on_click(view: WeakEntity<Workspace>, window: AnyWindowHandle, cx:
         cx.activate(true);
         let _ = window.update(cx, |_, window, _| window.activate_window());
         let _ = view.update(cx, |this, cx| {
+            // Opening it from its notification is being back on it (NAV-4).
+            crate::presence::arrive(&this.present, &this.core);
             if this.snapshot.flow(flow).is_some() {
                 this.select(flow, cx);
             }

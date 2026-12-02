@@ -134,6 +134,8 @@ pub struct Workspace {
     pub(crate) recording: Option<leon_domain::Shortcut>,
     /// Where the button went down, while a click may still be a click.
     press: crate::click_slop::Press,
+    /// Whether the user is back on Leon since it went behind (NAV-4).
+    pub(crate) present: crate::presence::Present,
     started: Option<Instant>,
     _updates: Task<()>,
     _subscriptions: Vec<Subscription>,
@@ -207,10 +209,12 @@ impl Workspace {
         subscriptions.extend(right_subscriptions);
         subscriptions.extend(todo_subscriptions);
         subscriptions.push(Self::intercept_keys(cx));
-        // An answer counts as seen only while this window is the active one.
+        // An answer counts as seen only while this window is the active one,
+        // and once the user is back on it (`presence`).
         subscriptions.push(cx.observe_window_activation(window, |this, window, _| {
-            this.core
-                .send(Intent::WindowActive(window.is_window_active()));
+            if !window.is_window_active() {
+                crate::presence::leave(&this.present, &this.core);
+            }
         }));
         let snapshot = core.snapshot();
         let defaults = snapshot.settings.defaults.clone();
@@ -270,6 +274,7 @@ impl Workspace {
             applied_shortcuts: None,
             recording: None,
             press: crate::click_slop::Press::default(),
+            present: std::rc::Rc::new(std::cell::Cell::new(true)),
             started: Some(started),
             _updates: updates,
             _subscriptions: subscriptions,
@@ -508,6 +513,8 @@ impl Render for Workspace {
                     .h_full()
                     .flex()
                     .flex_col()
+                    // The user back on the main view reads it (NAV-4).
+                    .child(crate::presence::watch(&self.present, &self.core))
                     .child(main)
                     // Every flow's to-dos, at its top right (TODO-3).
                     .child(self.todos_corner(cx)),

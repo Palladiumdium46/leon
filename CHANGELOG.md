@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.10.3
+
+- **Unread**: bringing Leon to the front no longer reads the conversation shown; your first click, scroll or keystroke in it does.
+
 ## v0.10.2
 
 - **Diffs**: scrolling down a long file keeps its header, with its Reviewed box, at the top of the drawer.

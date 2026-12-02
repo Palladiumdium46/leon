@@ -53,6 +53,7 @@ mod picker;
 mod pr_page;
 mod pr_thread;
 mod pr_view;
+mod presence;
 #[cfg(feature = "preview")]
 pub mod preview;
 mod queued;

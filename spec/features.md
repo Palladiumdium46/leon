@@ -57,7 +57,9 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
   whose tab is shown, else the flow. An answer that arrives while the user is not looking — another
   flow shown, its Flow or another agent's tab, or Leon behind
   another app — is unread until the user opens that agent's tab, comes back
-  to Leon on it, or replies to it; the flow stays unread while one of its agents' answers is, and its
+  to Leon on it and clicks, scrolls or types in the main view (the click
+  that only brings Leon to the front does not count, nor the window's focus
+  alone), or replies to it; the flow stays unread while one of its agents' answers is, and its
   Flow tab then shows a green dot. An agent
   that started others answers only once it has every report back: while one
   of them still works, or a report waits to reach it, its turns are not

@@ -354,6 +354,11 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   themselves (`set_submit_on_enter`). Once a comment is added, the pending
   review takes the focus, so Send review's key (context `PendingReview`)
   sends it.
+- Coming back to Leon (`crates/leon-ui/src/presence.rs`): the window going
+  behind another app sends `Intent::WindowActive(false)`; coming back sends
+  nothing until the user's first click (not the one that only raised the
+  window), scroll or key in the main view, which sends `WindowActive(true)`
+  and so reads what is shown (NAV-4).
 - A click stays a click (`crates/leon-ui/src/click_slop.rs`): first to hear
   the mouse, the window's root holds back moves under 4 px while the button
   is down, which the text views took for a selection, so a link in an answer

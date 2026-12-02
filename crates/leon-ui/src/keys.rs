@@ -156,6 +156,13 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        // Typing in the main view's message box is being back on it (NAV-4).
+        let typing = [&self.composer, &self.form_text]
+            .iter()
+            .any(|input| gpui::Focusable::focus_handle(input.read(cx), cx).is_focused(window));
+        if typing {
+            crate::presence::arrive(&self.present, &self.core);
+        }
         let os = cx.platform_info().os;
         if let Some(shortcut) = self.recording {
             // Only while Settings shows it waiting.
