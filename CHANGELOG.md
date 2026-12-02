@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.10.4
+
+- **Agents**: told that a question is about the folder they were started in unless you name another project, so they no longer drift to Leon itself.
+
 ## v0.10.3
 
 - **Unread**: bringing Leon to the front no longer reads the conversation shown; your first click, scroll or keystroke in it does.

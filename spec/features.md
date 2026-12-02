@@ -335,7 +335,9 @@ flow**: one item in the left pane (D5).
 - **CTX-3** Leon tells every agent conversation, in every CLI, to keep it up to
   date with its tools each time it is needed (moving to another folder,
   naming the flow, linking an issue or PR it creates or works on), so the
-  app always shows the current work.
+  app always shows the current work; and that Leon is only the app around
+  it: unless the user names another project, their questions are about the
+  folder it was started in.
 - **GIT-1** Uncommitted files of the flow's folder (CTX-2).
 - **GIT-2** Diff of each uncommitted file, code in its language's colours
   as in Zed (I21). Changes and Branch list the files

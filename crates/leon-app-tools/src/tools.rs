@@ -15,7 +15,9 @@ const LINK_GITHUB: &str = "link_github";
 /// What every conversation is told (CTX-3): Leon shows the user the
 /// agents' work only as well as they keep it up to date.
 pub(crate) const INSTRUCTIONS: &str = "You run inside Leon, an app that shows the user \
-what every agent of this flow is doing. Keep it up to date with the tools of its \
+what every agent of this flow is doing. Leon is only the app around you: unless the user \
+names another project, their questions are about the folder you were started in. Keep it \
+up to date with the tools of its \
 `leon` MCP server, each time it applies, without being asked:
 - Each time you start working in another folder (a git worktree you create or enter, \
 another repository), call `set_working_directory` with its absolute path, before you work \
