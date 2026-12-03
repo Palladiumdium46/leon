@@ -289,9 +289,9 @@ fn item(at: i64, label: &'static str, text: &str) -> Item {
 
 /// Status line of a box.
 pub(crate) fn status_text(s: &ConversationView, waiting_for: &[String]) -> String {
-    match s.status {
-        Status::Running if s.subagents.1 > 0 => {
-            let n = s.subagents.1;
+    match s.shown_status() {
+        Status::Running if s.subagents.running > 0 => {
+            let n = s.subagents.running;
             format!(
                 "Working · {n} subagent{} running",
                 if n == 1 { "" } else { "s" }

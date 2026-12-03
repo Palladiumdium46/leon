@@ -134,6 +134,8 @@ pub struct Workspace {
     pub(crate) recording: Option<leon_domain::Shortcut>,
     /// Where the button went down, while a click may still be a click.
     press: crate::click_slop::Press,
+    /// The left button in a transcript, which holds it still.
+    pub(crate) grip: crate::steady::Grip,
     /// Whether the user is back on Leon since it went behind (NAV-4).
     pub(crate) present: crate::presence::Present,
     started: Option<Instant>,
@@ -274,6 +276,7 @@ impl Workspace {
             applied_shortcuts: None,
             recording: None,
             press: crate::click_slop::Press::default(),
+            grip: crate::steady::Grip::default(),
             present: std::rc::Rc::new(std::cell::Cell::new(true)),
             started: Some(started),
             _updates: updates,

@@ -172,7 +172,12 @@ impl Workspace {
                     .map(|p| p.name.clone())
             })
             .flatten();
-        // What it is doing, never how long ago: times since are noise.
+        // What it is doing, never how long ago: times since are noise. In
+        // the archive, since when it is there (NAV-8).
+        let archived = c
+            .flow
+            .archived
+            .map(|at| format!("Archived {}", crate::left::since(at)));
         let what = match attention {
             Attention::Working => Some("Working…"),
             Attention::NeedsYou => Some("Waiting for your answer"),
@@ -180,7 +185,7 @@ impl Workspace {
             Attention::Review => Some("Done"),
             Attention::Nothing => None,
         };
-        let line = [project, what.map(str::to_owned)]
+        let line = [project, what.map(str::to_owned), archived]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()

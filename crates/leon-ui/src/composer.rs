@@ -159,9 +159,10 @@ impl Workspace {
         if !s.plan.is_empty() {
             column = column.child(plan_card(&s.plan));
         }
-        // While it works, what it is doing this moment, live, and the agents
-        // it waits for; else those agents, or why it stopped.
-        let live = if running {
+        // While it works, or a subagent it started works in the background,
+        // what it is doing this moment, live, and the agents it waits for;
+        // else those agents, or why it stopped.
+        let live = if s.shown_status() == Status::Running {
             self.live_lines(&s)
         } else {
             self.waiting_lines(&s)

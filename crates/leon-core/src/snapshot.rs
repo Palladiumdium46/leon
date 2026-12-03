@@ -102,6 +102,13 @@ pub struct Snapshot {
     pub notifications: Arc<Vec<Notification>>,
 }
 
+impl ConversationView {
+    /// Its status as shown: [`Subagents::shown`].
+    pub fn shown_status(&self) -> Status {
+        self.subagents.shown(self.status)
+    }
+}
+
 impl Snapshot {
     /// A flow by id.
     pub fn flow(&self, id: FlowId) -> Option<&FlowView> {
@@ -170,6 +177,30 @@ pub struct FlowView {
     pub issues: Vec<GhRef>,
 }
 
+/// The subagents a CLI runs inside a conversation (CONV-13).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Subagents {
+    /// Started so far.
+    pub started: u32,
+    /// Still running, in the background too once the answer has ended.
+    pub running: u32,
+    /// What each running one does, as the CLI last said: `Investigate
+    /// text selection bugs: Read list layout_items`.
+    pub doing: Vec<String>,
+}
+
+impl Subagents {
+    /// A conversation's status as shown: working while a subagent it
+    /// started still runs in the background, its own answer ended.
+    pub fn shown(&self, status: Status) -> Status {
+        if status == Status::Idle && self.running > 0 {
+            Status::Running
+        } else {
+            status
+        }
+    }
+}
+
 /// An conversation with its live state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConversationView {
@@ -177,8 +208,8 @@ pub struct ConversationView {
     pub conversation: Conversation,
     /// Live status.
     pub status: Status,
-    /// Subagents run by the CLI: started, still running (CONV-13).
-    pub subagents: (u32, u32),
+    /// Subagents run by the CLI (CONV-13).
+    pub subagents: Subagents,
     /// The agent's plan: its steps and where each stands (CONV-14).
     pub plan: Vec<leon_domain::PlanStep>,
     /// A question or permission request waiting for the user (CONV-9).
@@ -292,7 +323,7 @@ mod tests {
 
     use leon_domain::{Flow, FlowId, PrState, ProjectId, PullRequest, Status};
 
-    use super::{FlowView, Snapshot};
+    use super::{FlowView, Snapshot, Subagents};
 
     fn pr(number: u64, state: PrState) -> PullRequest {
         PullRequest {
@@ -367,6 +398,28 @@ mod tests {
                 PrState::Closed
             ]
         );
+    }
+
+    /// Its answer ended, a subagent it started still works in the
+    /// background: the conversation shows as working (CONV-13).
+    #[test]
+    fn a_background_subagent_keeps_it_working() {
+        let busy = Subagents {
+            started: 1,
+            running: 1,
+            doing: vec!["review: Read a.rs".into()],
+        };
+        let none = Subagents::default();
+        let cases = [
+            (&busy, Status::Idle, Status::Running),
+            (&busy, Status::NeedsInput, Status::NeedsInput),
+            (&busy, Status::Error, Status::Error),
+            (&none, Status::Idle, Status::Idle),
+            (&none, Status::Running, Status::Running),
+        ];
+        for (subagents, status, shown) in cases {
+            assert_eq!(subagents.shown(status), shown, "{status:?}");
+        }
     }
 }
 

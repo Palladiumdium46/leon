@@ -9,8 +9,6 @@ use crate::Settings;
 pub enum Shortcut {
     /// Open the new-flow form.
     NewFlow,
-    /// Add a project.
-    AddProject,
     /// Open Settings.
     OpenSettings,
     /// Put the focus in the message box.
@@ -19,8 +17,10 @@ pub enum Shortcut {
     FocusSearch,
     /// Open the next flow of the left pane.
     NextFlow,
-    /// Open the previous flow of the left pane.
-    PreviousFlow,
+    /// Open or close the right pane.
+    ToggleRightPane,
+    /// Open or close the To do page (TODO-3).
+    ToggleTodos,
     /// Back to the place visited before (NAV-12).
     GoBack,
     /// Forward again (NAV-12).
@@ -43,12 +43,12 @@ impl Shortcut {
         Self::AddComment,
         Self::SendReview,
         Self::NewFlow,
-        Self::AddProject,
         Self::OpenSettings,
         Self::FocusMessage,
         Self::FocusSearch,
         Self::NextFlow,
-        Self::PreviousFlow,
+        Self::ToggleRightPane,
+        Self::ToggleTodos,
         Self::GoBack,
         Self::GoForward,
     ];
@@ -57,12 +57,12 @@ impl Shortcut {
     pub fn id(self) -> &'static str {
         match self {
             Self::NewFlow => "new_flow",
-            Self::AddProject => "add_project",
             Self::OpenSettings => "open_settings",
             Self::FocusMessage => "focus_message",
             Self::FocusSearch => "focus_search",
             Self::NextFlow => "next_flow",
-            Self::PreviousFlow => "previous_flow",
+            Self::ToggleRightPane => "toggle_right_pane",
+            Self::ToggleTodos => "toggle_todos",
             Self::GoBack => "go_back",
             Self::GoForward => "go_forward",
             Self::Send => "send",
@@ -81,12 +81,12 @@ impl Shortcut {
     pub fn label(self) -> &'static str {
         match self {
             Self::NewFlow => "New flow",
-            Self::AddProject => "Add project",
             Self::OpenSettings => "Settings",
             Self::FocusMessage => "Message box",
             Self::FocusSearch => "Search flows",
             Self::NextFlow => "Next flow",
-            Self::PreviousFlow => "Previous flow",
+            Self::ToggleRightPane => "Right pane",
+            Self::ToggleTodos => "To do page",
             Self::GoBack => "Back",
             Self::GoForward => "Forward",
             Self::Send => "Send message",
@@ -103,12 +103,12 @@ impl Shortcut {
         let primary = |mac_key, other| if mac { mac_key } else { other };
         match self {
             Self::NewFlow => primary("cmd-n", "ctrl-n"),
-            Self::AddProject => primary("cmd-shift-o", "ctrl-shift-o"),
             Self::OpenSettings => primary("cmd-,", "ctrl-,"),
             Self::FocusMessage => primary("cmd-l", "ctrl-l"),
             Self::FocusSearch => primary("cmd-k", "ctrl-k"),
             Self::NextFlow => "ctrl-tab",
-            Self::PreviousFlow => "ctrl-shift-tab",
+            Self::ToggleRightPane => primary("cmd-b", "ctrl-b"),
+            Self::ToggleTodos => primary("cmd-t", "ctrl-t"),
             Self::GoBack => primary("cmd-[", "ctrl-["),
             Self::GoForward => primary("cmd-]", "ctrl-]"),
             Self::Send | Self::AddComment | Self::SendReview => "enter",

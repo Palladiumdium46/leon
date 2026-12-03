@@ -13,6 +13,7 @@ mod ask;
 mod bridge;
 mod claude;
 mod claude_ask;
+mod claude_subagents;
 mod codex;
 mod conn;
 mod connectors;

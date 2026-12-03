@@ -61,6 +61,8 @@ mod reviewed;
 mod right;
 mod right_folders;
 mod row_menu;
+#[cfg(all(test, feature = "preview"))]
+mod selection_tests;
 mod settings_agents;
 mod settings_fold;
 mod settings_keys;
@@ -70,6 +72,7 @@ mod shortcuts;
 mod sound;
 mod spinner;
 mod sprints;
+mod steady;
 mod syntax;
 #[cfg(test)]
 mod test_data;

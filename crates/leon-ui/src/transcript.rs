@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Context, ElementId, IntoElement, ListOffset, SharedString, div, list, prelude::*,
+    AnyElement, App, Context, ElementId, IntoElement, ListOffset, ListState, SharedString, Window,
+    div, list, prelude::*,
 };
 use leon_core::TranscriptView;
 use leon_domain::{ConversationId, Entry, Shown, TimedEntry, fold_turns};
@@ -91,7 +92,7 @@ impl Workspace {
                 })
                 .into_any_element()
         });
-        let list = list(state, move |ix, _window, _cx| {
+        let list = transcript_list(&state, &self.grip, move |ix, _window, _cx| {
             let entries = &transcript.entries;
             let names = &names;
             let entry = |entry| {
@@ -125,23 +126,45 @@ impl Workspace {
                 (Some(first), _) => entry(first),
                 (None, _) => partial_view(conversation, &transcript),
             };
-            crate::widgets::centered(theme::COLUMN, div().px_6().py_1().child(item))
-                .into_any_element()
-        })
+            framed(item)
+        });
+        (list, jump)
+    }
+}
+
+/// The transcript list's room above its first item and below its last.
+const LIST_PADDING: f32 = 12.;
+
+/// A transcript's list, `item` drawing each of its items, held still while
+/// text is dragged over in it.
+pub(crate) fn transcript_list(
+    state: &ListState,
+    grip: &crate::steady::Grip,
+    item: impl FnMut(usize, &mut Window, &mut App) -> AnyElement + 'static,
+) -> AnyElement {
+    div()
         .flex_1()
         .min_h_0()
-        .py_3();
-        (
-            div()
+        .flex()
+        .flex_col()
+        .relative()
+        .child(
+            list(state.clone(), item)
                 .flex_1()
                 .min_h_0()
-                .flex()
-                .flex_col()
-                .child(list)
-                .into_any_element(),
-            jump,
+                .py(crate::theme::rem(LIST_PADDING)),
         )
-    }
+        .child(crate::steady::watch(
+            state,
+            grip,
+            crate::theme::rem(2. * LIST_PADDING),
+        ))
+        .into_any_element()
+}
+
+/// A transcript item in the reading column.
+pub(crate) fn framed(item: AnyElement) -> AnyElement {
+    crate::widgets::centered(theme::COLUMN, div().px_6().py_1().child(item)).into_any_element()
 }
 
 /// Where the user's last message is in a transcript.
@@ -161,7 +184,7 @@ fn partial_view(conversation: ConversationId, t: &Arc<TranscriptView>) -> AnyEle
         .into_any_element()
 }
 
-fn entry_view(
+pub(crate) fn entry_view(
     conversation: ConversationId,
     ix: usize,
     timed: &TimedEntry,

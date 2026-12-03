@@ -13,8 +13,8 @@ use leon_core::Intent;
 use leon_domain::{Settings, Shortcut, Status};
 
 use crate::shortcuts::{
-    AddProject, FocusMessage, FocusSearch, GoBack, GoForward, NewFlow, NextFlow, OpenSettings,
-    PreviousFlow, SendReview,
+    FocusMessage, FocusSearch, GoBack, GoForward, NewFlow, NextFlow, OpenSettings, SendReview,
+    ToggleRightPane, ToggleTodos,
 };
 use crate::workspace::Workspace;
 
@@ -52,12 +52,12 @@ fn apply(settings: &Settings, cx: &mut App) {
 fn action(shortcut: Shortcut) -> Option<(Box<dyn Action>, Option<&'static str>)> {
     let action: Box<dyn Action> = match shortcut {
         Shortcut::NewFlow => Box::new(NewFlow),
-        Shortcut::AddProject => Box::new(AddProject),
         Shortcut::OpenSettings => Box::new(OpenSettings),
         Shortcut::FocusMessage => Box::new(FocusMessage),
         Shortcut::FocusSearch => Box::new(FocusSearch),
         Shortcut::NextFlow => Box::new(NextFlow),
-        Shortcut::PreviousFlow => Box::new(PreviousFlow),
+        Shortcut::ToggleRightPane => Box::new(ToggleRightPane),
+        Shortcut::ToggleTodos => Box::new(ToggleTodos),
         Shortcut::GoBack => Box::new(GoBack),
         Shortcut::GoForward => Box::new(GoForward),
         // Once a comment is added, the focus is on the pending review.

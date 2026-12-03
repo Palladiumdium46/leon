@@ -25,7 +25,7 @@ impl Workspace {
             .get(&s.conversation.id)
             .filter(|_| live)
             .map_or_default(|t| running_tools(&t.entries));
-        let (started, running) = s.subagents;
+        let (started, running) = (s.subagents.started, s.subagents.running);
         let thinking = s.status == Status::Running && tools.is_empty() && running == 0;
         let mut lines: Vec<Div> = tools
             .iter()
@@ -40,6 +40,14 @@ impl Workspace {
                     if running == 1 { "" } else { "s" }
                 ),
             ));
+            // What each does now, in the background too once the answer
+            // ended (CONV-13).
+            lines.extend(s.subagents.doing.iter().enumerate().map(|(ix, doing)| {
+                activity(
+                    &format!("spin-live-sub-{id}-{ix}"),
+                    format!("Subagent · {doing}"),
+                )
+            }));
         }
         if thinking {
             lines.push(activity(
@@ -68,7 +76,7 @@ impl Workspace {
                             "spin-live-wait-{}-{}",
                             s.conversation.id.0, other.conversation.id.0
                         )),
-                        other.status,
+                        other.shown_status(),
                     ))
                     .child(
                         div()
@@ -95,7 +103,7 @@ impl Workspace {
 
 /// A conversation's state in a word or two, and its colour.
 fn state_word(s: &ConversationView) -> (&'static str, gpui::Rgba) {
-    match s.status {
+    match s.shown_status() {
         Status::Running => ("Working", theme::accent()),
         Status::NeedsInput => ("Waiting for your answer", theme::warn()),
         Status::Error => ("Stopped with an error", theme::err()),

@@ -16,3 +16,12 @@ id are zeros.
 way with `--no-session-persistence`, recorded on 2026-11-27: no turn runs.
 Changes from the recording: only `rate_limits.limits` is kept (the account's
 plan, spend and tips are left out); the request id is `leon`.
+
+`background-agent.jsonl`: an Agent tool call sent to the background and its
+`system` task events, from a real run on 2026-12-03 (`task_started` with
+`is_backgrounded`, `background_tasks_changed`, two `task_progress`).
+Changes from the recording: ids replaced, the prompt and the tool result
+shortened, the turn's `result` reduced to its usage. The closing
+`task_notification` keeps the fields the same run recorded at the agent's
+end (`task_id`, `tool_use_id`, `status` "completed"); Claude Code then also
+sent `background_tasks_changed` with no task.

@@ -354,6 +354,14 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   themselves (`set_submit_on_enter`). Once a comment is added, the pending
   review takes the focus, so Send review's key (context `PendingReview`)
   sends it.
+- Subagents (CONV-13): Claude Code's are followed by
+  `crates/leon-backends/src/claude_subagents.rs`, from its Agent tool calls
+  and its `system` task events (`task_started` with `is_backgrounded`,
+  `task_progress`, `task_notification`, `background_tasks_changed`; 2.1.332,
+  a real run, 2026-12-03), as `leon_core::Subagents` (started, running, what
+  each does); `Subagents::shown` makes an idle conversation with one still
+  running show as working, and its flow too, while its own status stays idle
+  so a message to it is sent, not queued.
 - Coming back to Leon (`crates/leon-ui/src/presence.rs`): the window going
   behind another app sends `Intent::WindowActive(false)`; coming back sends
   nothing until the user's first click (not the one that only raised the
@@ -363,6 +371,14 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   the mouse, the window's root holds back moves under 4 px while the button
   is down, which the text views took for a selection, so a link in an answer
   needed two clicks; drags past that go through.
+- A conversation holds still under the mouse's button
+  (`crates/leon-ui/src/steady.rs`): a left press in a transcript whose list
+  follows its end pins the list where it is drawn, so new output does not
+  move the text under a selection being dragged; after a click the list
+  follows again, after a drag once the user is back at the end. Selecting
+  in a transcript is tested end to end, real entries in the real list
+  (`selection_tests.rs`, feature `preview`); the tests marked `ignore` fail
+  on gpui-base's window selection, which Leon does not patch.
 - Drawers (diffs, issue/PR details): `crates/leon-ui/src/drawer.rs`, over the
   window on a backdrop that blocks the mouse to everything behind.
 - Every pane's top row is 48 px (`widgets::HEADER_HEIGHT`) so the dividers

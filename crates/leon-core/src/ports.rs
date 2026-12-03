@@ -354,12 +354,7 @@ pub enum BackendEvent {
     /// The agent's plan, whole, each time it changes (CONV-14).
     Plan(Vec<leon_domain::PlanStep>),
     /// Subagents run by the CLI inside this conversation (CONV-13).
-    Subagents {
-        /// Started so far in this conversation.
-        started: u32,
-        /// Still running.
-        running: u32,
-    },
+    Subagents(crate::Subagents),
     /// The CLI asks permission or asks the user something (CONV-9).
     Question {
         /// Id to answer with.

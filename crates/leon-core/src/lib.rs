@@ -41,7 +41,7 @@ pub use latest::latest_models;
 pub use model_pick::settings_for_agent;
 pub use snapshot::{
     Acting, ConversationView, Detail, FlowView, GitView, Leon, Notification, PrDiff, Question,
-    Snapshot, TranscriptView,
+    Snapshot, Subagents, TranscriptView,
 };
 
 #[cfg(test)]

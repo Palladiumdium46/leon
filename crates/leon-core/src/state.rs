@@ -20,7 +20,7 @@ use crate::snapshot::{
 pub(crate) struct ConversationState {
     pub conversation: Conversation,
     pub status: Status,
-    pub subagents: (u32, u32),
+    pub subagents: crate::Subagents,
     /// The agent's plan (CONV-14); kept while Leon runs.
     pub plan: Vec<leon_domain::PlanStep>,
     /// Questions waiting for the user, oldest first: a CLI can ask several
@@ -56,7 +56,7 @@ impl ConversationState {
         Self {
             conversation,
             status,
-            subagents: (0, 0),
+            subagents: crate::Subagents::default(),
             plan: Vec::new(),
             questions: Vec::new(),
             suggestions: Vec::new(),
@@ -327,7 +327,8 @@ impl State {
                     conversations
                         .iter()
                         .filter_map(|id| self.conversations.get(id))
-                        .map(|s| s.status),
+                        // Working while a subagent runs in the background.
+                        .map(|s| s.subagents.shown(s.status)),
                 );
                 FlowView {
                     flow: c.clone(),
@@ -346,7 +347,7 @@ impl State {
                 let view = ConversationView {
                     conversation: s.conversation.clone(),
                     status: s.status,
-                    subagents: s.subagents,
+                    subagents: s.subagents.clone(),
                     plan: s.plan.clone(),
                     question: s.questions.first().cloned(),
                     suggestions: s.suggestions.clone(),

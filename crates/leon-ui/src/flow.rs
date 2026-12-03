@@ -419,7 +419,7 @@ impl Workspace {
         let settings = &conversation.conversation.settings;
         let waiting_for: Vec<String> = self.waited(conversation).map(|x| x.name.clone()).collect();
         // What it asks of the user, as the left pane shows it (NAV-5).
-        let attention = leon_domain::Attention::of(conversation.status, review);
+        let attention = leon_domain::Attention::of(conversation.shown_status(), review);
         let (messages, tools) = self
             .snapshot
             .transcripts
@@ -442,7 +442,8 @@ impl Workspace {
             })
         };
         let agent = crate::agent_color::agent_color(conversations, conversation);
-        let circles = conversation.status == leon_domain::Status::Running && !cx.reduce_motion();
+        let circles =
+            conversation.shown_status() == leon_domain::Status::Running && !cx.reduce_motion();
         let unread = conversation.conversation.unread;
         shell
             // Its right-click menu: mark it unread (NAV-4).
@@ -510,7 +511,7 @@ impl Workspace {
                         leon_domain::Attention::Working if circles => None,
                         leon_domain::Attention::Working => Some(status_mark(
                             SharedString::from(format!("spin-flow-{}", sid.0)),
-                            conversation.status,
+                            conversation.shown_status(),
                         )),
                         _ => Some(
                             crate::flow_row::attention_icon(attention)
@@ -577,7 +578,7 @@ impl Workspace {
                     .items_center()
                     .gap(px(6. * s))
                     .text_size(px(12. * s))
-                    .text_color(match conversation.status {
+                    .text_color(match conversation.shown_status() {
                         // Still at work, through the agents it waits for.
                         leon_domain::Status::Running => theme::accent(),
                         leon_domain::Status::Idle if !waiting_for.is_empty() => theme::accent(),

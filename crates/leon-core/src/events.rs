@@ -63,9 +63,9 @@ pub(crate) fn apply(core: &mut Core, id: ConversationId, event: BackendEvent) {
                 s.plan = steps;
             }
         }
-        BackendEvent::Subagents { started, running } => {
+        BackendEvent::Subagents(subagents) => {
             if let Some(s) = core.state_mut().conversations.get_mut(&id) {
-                s.subagents = (started, running);
+                s.subagents = subagents;
             }
         }
         BackendEvent::Question {

@@ -34,7 +34,7 @@ fn conversation(id: i64, started_by: Option<i64>) -> ConversationView {
             failed: false,
         },
         status: Status::Idle,
-        subagents: (0, 0),
+        subagents: leon_core::Subagents::default(),
         plan: Vec::new(),
         question: None,
         suggestions: Vec::new(),

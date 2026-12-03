@@ -3,11 +3,11 @@
 //! a standard Edit menu, where macOS adds Start Dictation and Emoji.
 //!
 //! Leon's own shortcuts are the user's to change (QUAL-6, `keys`): ⌘N new
-//! flow, ⌘, Settings, ⌘L the message box, ⌘K search, ⌃Tab / ⌃⇧Tab next /
-//! previous flow… by default. Fixed here: the system's, Tab and / for the
-//! message box and search while no text box has the focus (in one, they
-//! type as usual), and Esc closing what is open on top (a menu, a picker,
-//! a drawer).
+//! flow, ⌘, Settings, ⌘L the message box, ⌘K search, ⌃Tab next flow, ⌘B
+//! the right pane, ⌘T the To do page… by default. Fixed here: the
+//! system's, Tab and / for the message box and search while no text box has
+//! the focus (in one, they type as usual), and Esc closing what is open on
+//! top (a menu, a picker, a drawer).
 
 use gpui::{
     App, Context, Div, KeyBinding, Menu, MenuItem, MouseButton, NavigationDirection, OsAction,
@@ -34,7 +34,8 @@ actions!(
         FocusMessage,
         FocusSearch,
         NextFlow,
-        PreviousFlow,
+        ToggleRightPane,
+        ToggleTodos,
         GoBack,
         GoForward,
         SendReview,
@@ -85,7 +86,9 @@ pub(crate) fn set_menus(cx: &mut App) {
             MenuItem::action("Search Flows", FocusSearch),
             MenuItem::separator(),
             MenuItem::action("Next Flow", NextFlow),
-            MenuItem::action("Previous Flow", PreviousFlow),
+            MenuItem::separator(),
+            MenuItem::action("Right Pane", ToggleRightPane),
+            MenuItem::action("To Do Page", ToggleTodos),
         ]),
         Menu::new("Window").items([
             MenuItem::action("Minimize", Minimize),
@@ -139,8 +142,13 @@ impl Workspace {
                 this.open_screen(Screen::Settings, window, cx);
             }))
             .on_action(cx.listener(|this, _: &FocusMessage, window, cx| {
+                // The caret after the text already written, to go on.
                 if let Some(input) = this.message_box_shown() {
-                    gpui::Focusable::focus_handle(input.read(cx), cx).focus(window, cx);
+                    input.update(cx, |input, cx| {
+                        let end = input.text().len();
+                        input.set_selected_range(end..end, cx);
+                        input.focus(window, cx);
+                    });
                 }
             }))
             .on_action(cx.listener(|this, _: &FocusSearch, window, cx| {
@@ -157,9 +165,13 @@ impl Workspace {
                 MouseButton::Navigate(NavigationDirection::Forward),
                 cx.listener(|this, _, window, cx| this.go(true, window, cx)),
             )
-            .on_action(cx.listener(|this, _: &NextFlow, _, cx| this.step_flow(1, cx)))
-            .on_action(cx.listener(|this, _: &PreviousFlow, _, cx| {
-                this.step_flow(-1, cx);
+            .on_action(cx.listener(|this, _: &NextFlow, _, cx| this.next_flow(cx)))
+            .on_action(cx.listener(|this, _: &ToggleRightPane, _, cx| {
+                this.panes.right_open = !this.panes.right_open;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &ToggleTodos, window, cx| {
+                this.toggle_todos(window, cx);
             }))
     }
 
@@ -226,23 +238,30 @@ impl Workspace {
         }
     }
 
-    /// Opens the flow `step` places after (or before) the open one,
-    /// in the left pane's order (pinned first, then by project).
-    fn step_flow(&mut self, step: isize, cx: &mut Context<Self>) {
+    /// Opens the flow after the open one in the left pane's order (pinned
+    /// first, then by project), the first after the last.
+    fn next_flow(&mut self, cx: &mut Context<Self>) {
         let order: Vec<_> = self.left_order();
-        if order.is_empty() {
-            return;
-        }
         let at = match self.screen {
             Screen::Flow(id) => order.iter().position(|c| *c == id),
             _ => None,
         };
-        let len = isize::try_from(order.len()).unwrap_or(isize::MAX);
-        let next = at.map_or(0, |i| {
-            (isize::try_from(i).unwrap_or(0) + step).rem_euclid(len)
-        });
-        if let Some(id) = usize::try_from(next).ok().and_then(|i| order.get(i)) {
+        let next = at.map_or(0, |i| i + 1);
+        if let Some(id) = order.get(next).or(order.first()) {
             self.select(*id, cx);
+        }
+    }
+
+    /// Opens the To do page, or leaves it for the place opened before
+    /// (TODO-3); with none, the main pane is left empty.
+    fn toggle_todos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.screen != Screen::Todos {
+            self.open_screen(Screen::Todos, window, cx);
+            return;
+        }
+        self.go(false, window, cx);
+        if self.screen == Screen::Todos {
+            self.open_screen(Screen::Nothing, window, cx);
         }
     }
 }

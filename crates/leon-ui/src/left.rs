@@ -109,12 +109,13 @@ impl Workspace {
         if snapshot.loaded && snapshot.projects.is_empty() {
             body = body.child(empty("Add a project folder to start."));
         }
-        let archived: Vec<_> = snapshot
+        let mut archived: Vec<_> = snapshot
             .flows
             .iter()
             .filter(|c| c.flow.archived.is_some())
             .filter(matches)
             .collect();
+        newest_archived_first(&mut archived);
         if !archived.is_empty() {
             let count = archived.len();
             let shown = self.show_archived;
@@ -393,6 +394,11 @@ pub(crate) fn now_ms() -> i64 {
     i64::try_from(now).unwrap_or(i64::MAX)
 }
 
+/// The archive's order: the flow archived last on top (NAV-8).
+fn newest_archived_first(flows: &mut [&FlowView]) {
+    flows.sort_by_key(|c| std::cmp::Reverse(c.flow.archived));
+}
+
 /// Shown under Pinned.
 fn is_pinned(c: &FlowView) -> bool {
     c.flow.pinned && c.flow.archived.is_none()
@@ -413,8 +419,25 @@ fn in_project(c: &FlowView, project: leon_domain::ProjectId) -> bool {
 mod tests {
     use leon_domain::{FlowId, ProjectId};
 
-    use super::has_flows;
+    use super::{has_flows, newest_archived_first};
     use crate::test_data::flow_view;
+
+    /// The flow archived last comes first in the archive (NAV-8).
+    #[test]
+    fn the_archive_shows_the_last_archived_first() {
+        let flows: Vec<_> = [(1, 300), (2, 900), (3, 100)]
+            .into_iter()
+            .map(|(id, at)| {
+                let mut flow = flow_view(FlowId(id), ProjectId(1));
+                flow.flow.archived = Some(at);
+                flow
+            })
+            .collect();
+        let mut order: Vec<_> = flows.iter().collect();
+        newest_archived_first(&mut order);
+        let ids: Vec<_> = order.iter().map(|c| c.flow.id.0).collect();
+        assert_eq!(ids, [2, 1, 3]);
+    }
 
     /// A project whose flows are all pinned or archived has none under it,
     /// so it shows folded (NAV-2).

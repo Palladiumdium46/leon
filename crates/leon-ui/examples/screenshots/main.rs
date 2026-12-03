@@ -123,7 +123,15 @@ fn conversation(
             failed: false,
         },
         status,
-        subagents: if id == 1 { (2, 1) } else { (0, 0) },
+        subagents: if id == 1 {
+            leon_core::Subagents {
+                started: 2,
+                running: 1,
+                doing: vec!["Find where retries stop: Read src/webhooks/retry.rs".into()],
+            }
+        } else {
+            leon_core::Subagents::default()
+        },
         plan: if id == 1 {
             vec![
                 PlanStep::new("Find where retries stop", StepStatus::Done),

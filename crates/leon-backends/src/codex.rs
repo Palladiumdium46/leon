@@ -452,10 +452,11 @@ impl Session {
     }
 
     fn subagents(&self) -> BackendEvent {
-        BackendEvent::Subagents {
+        BackendEvent::Subagents(leon_core::Subagents {
             started: self.subagents_started,
             running: u32::try_from(self.subagents_running.len()).unwrap_or(u32::MAX),
-        }
+            doing: Vec::new(),
+        })
     }
 }
 

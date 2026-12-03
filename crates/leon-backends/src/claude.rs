@@ -5,7 +5,6 @@
 //! outlives Leon (I24). Stopping a turn ends the process; the next message
 //! starts it again with `--resume`.
 
-use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -196,14 +195,16 @@ async fn run(
     let mut parser = Parser::default();
     loop {
         tokio::select! {
-            line = output.next_line() => match line {
-                Some(line) => {
-                    if !forward(events, parser.parse(&line)) {
-                        return Outcome::Stopped;
-                    }
+            line = output.next_line() => {
+                let Some(line) = line else {
+                    // Its subagents ended with it.
+                    forward(events, parser.subagents.ended().into_iter().collect());
+                    return Outcome::Exited;
+                };
+                if !forward(events, parser.parse(&line)) {
+                    return Outcome::Stopped;
                 }
-                None => return Outcome::Exited,
-            },
+            }
             command = commands.recv() => {
                 let (new, line) = match command {
                     // A message typed while a card shows answers it.
@@ -213,6 +214,7 @@ async fn run(
                     Some(BackendCommand::Send(prompt)) => (Vec::new(), Some(user_message(&prompt).to_string())),
                     Some(BackendCommand::Answer { id, answer }) => parser.asks.answer(Some(&id), &answer),
                     Some(BackendCommand::Interrupt) => {
+                        forward(events, parser.subagents.ended().into_iter().collect());
                         let _ = events.send(BackendEvent::TurnEnded { stopped: true, usage: None });
                         return Outcome::Stopped;
                     }
@@ -242,8 +244,8 @@ fn forward(events: &UnboundedSender<BackendEvent>, new: Vec<BackendEvent>) -> bo
 pub(crate) struct Parser {
     /// The question or approval request Claude Code waits on (CONV-9).
     pub(crate) asks: crate::claude_ask::Asks,
-    subagents_running: HashSet<String>,
-    subagents_started: u32,
+    /// The subagents it runs (CONV-13).
+    pub(crate) subagents: crate::claude_subagents::Tracker,
     /// The agent's task list, by task id, in creation order (CONV-14).
     tasks: Vec<(String, PlanStep)>,
     /// It runs on the user's subscription, not an API key: its cost is
@@ -258,7 +260,10 @@ impl Parser {
         };
         let top_level = v.get("parent_tool_use_id").is_none_or(Value::is_null);
         match v["type"].as_str() {
-            Some("system") if v["subtype"] == "init" => {
+            Some("system") if v["subtype"] != "init" => {
+                self.subagents.system(&v).into_iter().collect()
+            }
+            Some("system") => {
                 // "none" on a claude.ai login (2.1.288, a real run on a team
                 // subscription, 2026-11-24).
                 self.subscription = v["apiKeySource"] == "none";
@@ -354,9 +359,8 @@ impl Parser {
                     let id = block["id"].as_str().unwrap_or_default().to_owned();
                     let name = block["name"].as_str().unwrap_or_default();
                     if matches!(name, "Task" | "Agent") {
-                        self.subagents_started += 1;
-                        self.subagents_running.insert(id.clone());
-                        out.push(self.subagents());
+                        let what = block["input"]["description"].as_str().unwrap_or_default();
+                        out.push(self.subagents.called(&id, what));
                     }
                     let (verb, detail) = claude_tool(name, &block["input"]);
                     out.push(BackendEvent::Tool {
@@ -382,11 +386,9 @@ impl Parser {
             let id = block["tool_use_id"].as_str().unwrap_or_default().to_owned();
             let output = clip(&result_text(&block["content"]), OUTPUT_MAX);
             let failed = block["is_error"] == true;
-            let finished_subagent = self.subagents_running.remove(&id);
+            let finished = self.subagents.result(&id);
             out.push(BackendEvent::ToolDone { id, output, failed });
-            if finished_subagent {
-                out.push(self.subagents());
-            }
+            out.extend(finished);
         }
         if self.task_change(&v["tool_use_result"]) {
             out.push(BackendEvent::Plan(
@@ -430,13 +432,6 @@ impl Parser {
                 true
             }
             None => false,
-        }
-    }
-
-    fn subagents(&self) -> BackendEvent {
-        BackendEvent::Subagents {
-            started: self.subagents_started,
-            running: u32::try_from(self.subagents_running.len()).unwrap_or(u32::MAX),
         }
     }
 }
@@ -606,10 +601,11 @@ mod tests {
                 output: "a.rs".into(),
                 failed: false,
             },
-            BackendEvent::Subagents {
+            BackendEvent::Subagents(leon_core::Subagents {
                 started: 1,
                 running: 1,
-            },
+                doing: vec!["explore".into()],
+            }),
             BackendEvent::Tool {
                 id: "t2".into(),
                 name: "Started a subagent".into(),
@@ -621,10 +617,11 @@ mod tests {
                 output: "done".into(),
                 failed: false,
             },
-            BackendEvent::Subagents {
+            BackendEvent::Subagents(leon_core::Subagents {
                 started: 1,
                 running: 0,
-            },
+                doing: Vec::new(),
+            }),
             BackendEvent::TurnEnded {
                 stopped: false,
                 usage: Some(leon_domain::Usage {

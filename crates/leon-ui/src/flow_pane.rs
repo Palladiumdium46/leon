@@ -105,7 +105,7 @@ impl Workspace {
                     s.name.clone().into(),
                     Some(status_mark(
                         SharedString::from(format!("spin-tab-{}", sid.0)),
-                        s.status,
+                        s.shown_status(),
                     )),
                     selected,
                     id,
@@ -234,9 +234,9 @@ impl Workspace {
     }
 
     pub(crate) fn status_line(s: &ConversationView) -> Option<String> {
-        let (started, running) = s.subagents;
+        let (started, running) = (s.subagents.started, s.subagents.running);
         let sub = (started > 0).then(|| format!("Subagents: {started} started, {running} running"));
-        let state = match s.status {
+        let state = match s.shown_status() {
             Status::Running => Some("Working…".to_owned()),
             Status::NeedsInput => Some("Waiting for your answer".to_owned()),
             Status::Error => Some("The last turn failed. Send a message to try again.".to_owned()),

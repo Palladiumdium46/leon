@@ -1,0 +1,210 @@
+//! The subagents Claude Code runs in a conversation (CONV-13): each started
+//! by its Agent (or Task) tool and running until that call's result comes,
+//! or, sent to the background, until Claude Code says it ended; with what
+//! each does now.
+//!
+//! Background tasks as Claude Code 2.1.332 reports them on stream-json (a
+//! real run, 2026-12-03): `system` events `task_started` (`tool_use_id`,
+//! `is_backgrounded`, `task_type` `local_agent`, `parent_task_id` on a
+//! subagent's own tasks), `task_progress` (`description` "Running <step>"),
+//! `task_notification` (its end) and `background_tasks_changed` (those still
+//! running).
+
+use leon_core::ports::BackendEvent;
+use serde_json::Value;
+
+/// The subagents started so far, and those running.
+#[derive(Debug, Default)]
+pub(crate) struct Tracker {
+    started: u32,
+    running: Vec<Running>,
+}
+
+/// A subagent still running.
+#[derive(Debug)]
+struct Running {
+    /// The id of the tool call that started it.
+    call: String,
+    /// Claude Code's task id, once it reports one.
+    task: Option<String>,
+    /// What it is for, as the call says.
+    what: String,
+    /// What it does now, as Claude Code last said.
+    step: Option<String>,
+    /// Sent to the background: it outlives its call's result.
+    background: bool,
+}
+
+impl Tracker {
+    /// Agent tool call `call`, for `what`: one more subagent runs.
+    pub(crate) fn called(&mut self, call: &str, what: &str) -> BackendEvent {
+        self.started += 1;
+        self.running.push(Running {
+            call: call.to_owned(),
+            task: None,
+            what: what.to_owned(),
+            step: None,
+            background: false,
+        });
+        self.event()
+    }
+
+    /// Call `call`'s result came: it ends the subagent it started, unless
+    /// that one went to the background.
+    pub(crate) fn result(&mut self, call: &str) -> Option<BackendEvent> {
+        let at = self
+            .running
+            .iter()
+            .position(|r| r.call == call && !r.background)?;
+        self.running.remove(at);
+        Some(self.event())
+    }
+
+    /// A `system` event about tasks; an event when what shows changed.
+    pub(crate) fn system(&mut self, v: &Value) -> Option<BackendEvent> {
+        let call = v["tool_use_id"].as_str().unwrap_or_default();
+        let mine = |r: &&mut Running| r.call == call;
+        match v["subtype"].as_str()? {
+            "task_started" if v["is_backgrounded"] == true && v["parent_task_id"].is_null() => {
+                let running = self.running.iter_mut().find(mine)?;
+                running.background = true;
+                running.task = v["task_id"].as_str().map(str::to_owned);
+                None
+            }
+            "task_progress" => {
+                let running = self.running.iter_mut().find(mine)?;
+                let said = v["description"].as_str()?;
+                let step = said.strip_prefix("Running ").unwrap_or(said).to_owned();
+                (running.step.as_ref() != Some(&step)).then(|| {
+                    running.step = Some(step);
+                })?;
+                Some(self.event())
+            }
+            "task_notification" => {
+                let task = v["task_id"].as_str();
+                let at = self.running.iter().position(|r| {
+                    r.call == call || (task.is_some() && r.task.as_deref() == task)
+                })?;
+                self.running.remove(at);
+                Some(self.event())
+            }
+            "background_tasks_changed" => {
+                let listed: Vec<&str> = v["tasks"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(|t| t["task_id"].as_str())
+                    .collect();
+                let before = self.running.len();
+                self.running.retain(|r| {
+                    !r.background || r.task.as_deref().is_none_or(|t| listed.contains(&t))
+                });
+                (self.running.len() != before).then(|| self.event())
+            }
+            _ => None,
+        }
+    }
+
+    /// The CLI stopped: nothing it started runs any more.
+    pub(crate) fn ended(&mut self) -> Option<BackendEvent> {
+        if self.running.is_empty() {
+            return None;
+        }
+        self.running.clear();
+        Some(self.event())
+    }
+
+    fn event(&self) -> BackendEvent {
+        BackendEvent::Subagents(leon_core::Subagents {
+            started: self.started,
+            running: u32::try_from(self.running.len()).unwrap_or(u32::MAX),
+            doing: self
+                .running
+                .iter()
+                .map(|r| {
+                    let what = if r.what.trim().is_empty() {
+                        "Subagent"
+                    } else {
+                        r.what.as_str()
+                    };
+                    match &r.step {
+                        Some(step) => format!("{what}: {step}"),
+                        None => what.to_owned(),
+                    }
+                })
+                .collect(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use leon_core::Subagents;
+    use leon_core::ports::BackendEvent;
+
+    use crate::claude::Parser;
+
+    /// A subagent sent to the background outlives its call and the answer;
+    /// its steps show, and it ends when Claude Code says so.
+    #[test]
+    fn a_background_subagent_runs_past_the_answer() {
+        let mut parser = Parser::default();
+        let shown: Vec<Subagents> =
+            include_str!("../fixtures/claude/2.1.332/background-agent.jsonl")
+                .lines()
+                .flat_map(|line| parser.parse(line))
+                .filter_map(|event| match event {
+                    BackendEvent::Subagents(s) => Some(s),
+                    _ => None,
+                })
+                .collect();
+        let at = |running, doing: &[&str]| Subagents {
+            started: 1,
+            running,
+            doing: doing.iter().map(|d| (*d).to_owned()).collect(),
+        };
+        assert_eq!(
+            shown,
+            [
+                at(1, &["Investigate text selection bugs"]),
+                at(
+                    1,
+                    &[
+                        "Investigate text selection bugs: Read global agent rules and list UI sources"
+                    ]
+                ),
+                at(
+                    1,
+                    &["Investigate text selection bugs: Read list layout_items"]
+                ),
+                at(0, &[]),
+            ]
+        );
+    }
+
+    /// A subagent in the foreground ends with its call; one the CLI no
+    /// longer lists, or a CLI that stops, leaves none running.
+    #[test]
+    fn subagents_end_with_their_call_their_task_or_the_cli() {
+        let mut tracker = super::Tracker::default();
+        tracker.called("t1", "explore");
+        assert!(tracker.result("t1").is_some());
+        assert!(tracker.result("t1").is_none());
+        tracker.called("t2", "review");
+        let started = serde_json::json!({ "subtype": "task_started", "tool_use_id": "t2",
+            "task_id": "k2", "is_backgrounded": true, "task_type": "local_agent" });
+        assert!(tracker.system(&started).is_none());
+        // Its call's result does not end it: it went to the background.
+        assert!(tracker.result("t2").is_none());
+        let changed = serde_json::json!({ "subtype": "background_tasks_changed", "tasks": [] });
+        let Some(BackendEvent::Subagents(s)) = tracker.system(&changed) else {
+            panic!("no event");
+        };
+        assert_eq!((s.started, s.running), (2, 0));
+        tracker.called("t3", "");
+        let Some(BackendEvent::Subagents(s)) = tracker.ended() else {
+            panic!("no event");
+        };
+        assert_eq!((s.running, s.doing.len()), (0, 0));
+        assert!(tracker.ended().is_none());
+    }
+}

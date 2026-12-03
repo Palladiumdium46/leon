@@ -83,7 +83,9 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
   right-click menu in the left pane; search flows. Rename edits the title in
   place, its text selected: typing replaces it, a click places the caret or
   selects text; Enter or a click elsewhere saves it. A message the user
-  sends in an archived flow takes it out of the archive. A flow in the
+  sends in an archived flow takes it out of the archive. The archive lists
+  the flow archived last first, each saying since when it is there
+  ("Archived 3d ago"). A flow in the
   archive for more than a month (30 days) is deleted by Leon, looked for at
   launch and once a day while it runs; one archived before this rule counts
   from the update that brought it. A deleted flow leaves nothing of Leon's:
@@ -196,7 +198,10 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
   the word is written in the "To review" tag's green, so the conclusion is
   found at a glance.
 - **CONV-13** Subagents: show how many were started and how many are still
-  running, without their content.
+  running, without their content, and what each running one does now, a
+  line each ("Subagent · <what it is for>: <its current step>"). One sent to
+  the background keeps its conversation, and so its flow, shown as working
+  after the answer has ended, until the CLI says it finished.
 - **CONV-14** The worktree / branch name of the flow is visible (the
   folder picked in the right pane, CTX-2); one click copies it. *(proposal: in the main-pane header)*
 
@@ -585,9 +590,11 @@ flow**: one item in the left pane (D5).
   `acme/api#12`).
 - **QUAL-4** The usual menus and shortcuts: Quit, Hide, Close, Minimize, an
   Edit menu (macOS dictation and emoji), ⌘N new flow, ⌘, Settings,
-  ⌘L or Tab message box, ⌘K or / search (Tab and / only outside a text
-  box, where they type as usual), ⌃Tab / ⌃⇧Tab next / previous flow, ⌘[ / ⌘]
-  back / forward (NAV-12), Esc
+  ⌘L or Tab message box, the caret after the text already there, ⌘K or /
+  search (Tab and / only outside a text box, where they type as usual),
+  ⌃Tab next flow, ⌘B opens or closes the right pane, ⌘T opens or closes
+  the To do page (back to the place before), ⌘[ / ⌘] back / forward
+  (NAV-12), Esc
   closes what is open on top. The left and right panes resize by dragging.
 - **QUAL-5** Copying from the interface (a code block, the worktree's branch,
   a pull request's link) shows "Copied" for a moment just above where it was

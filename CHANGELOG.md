@@ -3,6 +3,14 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.11.0
+
+- **Subagents**: a conversation running a subagent in the background shows as working, with a line per subagent saying what it is doing.
+- **Text selection**: the conversation stops scrolling while you select, so the selection no longer jumps onto new text.
+- **Archive**: the most recently archived flow comes first, each saying since when it is archived.
+- **Shortcuts**: ⌘B opens or closes the right pane, ⌘T the To do page; Add project and Previous flow lose theirs.
+- **Message box**: Tab puts the caret after the text already written.
+
 ## v0.10.4
 
 - **Agents**: told that a question is about the folder they were started in unless you name another project, so they no longer drift to Leon itself.
