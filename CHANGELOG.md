@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.6
+
+- **Settings**: each group of Leon shortcuts has a bold title.
+
 ## v0.12.5
 
 - **Settings**: "Leon shortcuts" groups Leon's keys by where they work: alone and in the game, alone only, in the game only.

@@ -33,12 +33,23 @@ impl Workspace {
             } else {
                 list
             };
-            crate::settings_view::stacked(name, list)
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(
+                    div()
+                        .text_size(theme::rem(13.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(theme::fg())
+                        .child(name),
+                )
+                .child(list)
         });
         div()
             .flex()
             .flex_col()
-            .gap_4()
+            .gap_6()
             .children(groups)
             .into_any_element()
     }

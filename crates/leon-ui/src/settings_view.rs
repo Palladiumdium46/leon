@@ -273,7 +273,7 @@ fn section(title: &'static str, about: &'static str, content: impl IntoElement) 
 
 /// A label on the left, its control on the right.
 /// A setting with its name above it, for a row of short ones.
-pub(crate) fn stacked(name: &'static str, control: AnyElement) -> AnyElement {
+fn stacked(name: &'static str, control: AnyElement) -> AnyElement {
     div()
         .min_w_0()
         .flex()
