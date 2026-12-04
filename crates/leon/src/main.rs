@@ -1,6 +1,10 @@
 //! Leon's entry point: builds the adapters, starts the core on tokio (P8) and
 //! hands the UI a handle on it. No logic lives here.
 
+// A release opens no console window next to Leon's on Windows (as Zed);
+// a debug build keeps it, for the logs.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod about;
 mod editors;
 mod logs;
@@ -15,22 +19,34 @@ use leon_domain::Settings;
 
 fn main() -> anyhow::Result<()> {
     let started = Instant::now();
-    // The app's debug log (SETTINGS-6); the helpers Leon starts log to
+    let helper = std::env::args().nth(1);
+    // The app's log file (SETTINGS-6); the helpers Leon starts log to
     // stderr only.
-    let helper = matches!(std::env::args().nth(1).as_deref(), Some("mcp" | "hold"));
     let log_file = dirs::data_dir()
-        .filter(|_| !helper)
+        .filter(|_| !matches!(helper.as_deref(), Some("mcp" | "hold")))
         .map(|dir| dir.join("leon").join("logs").join("leon.log"));
-    let debug_log = logs::init(log_file);
-    // A coding CLI inside Leon starts `leon mcp` as its MCP server (P10).
-    if std::env::args().nth(1).as_deref() == Some("mcp") {
-        return leon_app_tools::bridge().context("running the MCP bridge for Leon's tools");
+    let debug_log = logs::init(log_file.clone());
+    match helper.as_deref() {
+        // A coding CLI inside Leon starts `leon mcp` as its MCP server (P10).
+        Some("mcp") => leon_app_tools::bridge().context("running the MCP bridge for Leon's tools"),
+        // Leon runs each CLI under `leon hold <dir> -- <cli> <args…>`, which
+        // outlives Leon (I24).
+        Some("hold") => hold(),
+        _ => app(started, log_file, debug_log).inspect_err(|error| {
+            // In the file too: a Windows release has no console.
+            if !logs::CONSOLE {
+                tracing::error!("{error:#}");
+            }
+        }),
     }
-    // Leon runs each CLI under `leon hold <dir> -- <cli> <args…>`, which
-    // outlives Leon (I24).
-    if std::env::args().nth(1).as_deref() == Some("hold") {
-        return hold();
-    }
+}
+
+/// Leon itself: it logs to `log_file`, at debug while `debug_log` is on.
+fn app(
+    started: Instant,
+    log_file: Option<std::path::PathBuf>,
+    debug_log: Option<logs::Switch>,
+) -> anyhow::Result<()> {
     let (settings, config, config_warnings) = load_settings();
     // Leon's shared MCP list (I14) sits next to the config file.
     let shared_tools = config
@@ -47,6 +63,7 @@ fn main() -> anyhow::Result<()> {
         config_warnings,
         data: data.clone(),
         exe: exe.clone(),
+        log: log_file.filter(|_| !logs::CONSOLE),
         login_path,
     });
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -126,6 +143,11 @@ fn hold() -> anyhow::Result<()> {
 fn login_path() -> Option<&'static OsString> {
     static PATH: OnceLock<Option<OsString>> = OnceLock::new();
     PATH.get_or_init(|| {
+        // Windows gives an app the user's whole `PATH`; a Unix-like shell
+        // there (Git Bash) would give its own, in another form.
+        if cfg!(windows) {
+            return None;
+        }
         let shell = std::env::var_os("SHELL")?;
         let path = shell_path(&shell, "-ilc").or_else(|| shell_path(&shell, "-lc"))?;
         Some(OsString::from(path))
@@ -191,7 +213,8 @@ fn load_settings() -> (Settings, Option<std::path::PathBuf>, Vec<String>) {
 }
 
 /// App data lives in the platform data folder (P9): `~/Library/Application
-/// Support/leon` on macOS, `$XDG_DATA_HOME/leon` on Linux.
+/// Support/leon` on macOS, `$XDG_DATA_HOME/leon` on Linux, `%APPDATA%\leon`
+/// on Windows.
 fn data_dir() -> anyhow::Result<std::path::PathBuf> {
     let dir = dirs::data_dir()
         .context("no data folder for this user")?
