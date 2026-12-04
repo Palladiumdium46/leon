@@ -3,6 +3,11 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.1
+
+- **Shortcuts**: Tab is the Message box shortcut by default, changeable in Settings, and now also works with Leon alone out.
+- **Shortcuts**: the Next flow shortcut is gone.
+
 ## v0.12.0
 
 - **Game**: ⌘⇧G turns the interface into a platformer: run, jump and dash on what is on screen, reach flags, collect power-ups.

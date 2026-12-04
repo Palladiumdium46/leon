@@ -614,9 +614,9 @@ flow**: one item in the left pane (D5).
   `acme/api#12`).
 - **QUAL-4** The usual menus and shortcuts: Quit, Hide, Close, Minimize, an
   Edit menu (macOS dictation and emoji), ⌘N new flow, ⌘, Settings,
-  ⌘L or Tab message box, the caret after the text already there, ⌘K or /
-  search (Tab and / only outside a text box, where they type as usual),
-  ⌃Tab next flow, ⌘B opens or closes the right pane, ⌘T opens or closes
+  Tab message box, the caret after the text already there (also with Leon
+  alone out), ⌘K or / search (Tab and / only outside a text box, where
+  they type as usual), ⌘B opens or closes the right pane, ⌘T opens or closes
   the To do page (back to the place before), ⌘[ / ⌘] back / forward
   (NAV-12), Esc
   closes what is open on top. The left and right panes resize by dragging.

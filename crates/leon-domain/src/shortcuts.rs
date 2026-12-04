@@ -15,8 +15,6 @@ pub enum Shortcut {
     FocusMessage,
     /// Put the focus in the search box.
     FocusSearch,
-    /// Open the next flow of the left pane.
-    NextFlow,
     /// Open or close the right pane.
     ToggleRightPane,
     /// Open or close the To do page (TODO-3).
@@ -59,7 +57,7 @@ pub enum Shortcut {
 
 impl Shortcut {
     /// Every action, in the order Settings lists them.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 22] = [
         Self::Send,
         Self::Stop,
         Self::AddComment,
@@ -68,7 +66,6 @@ impl Shortcut {
         Self::OpenSettings,
         Self::FocusMessage,
         Self::FocusSearch,
-        Self::NextFlow,
         Self::ToggleRightPane,
         Self::ToggleTodos,
         Self::GoBack,
@@ -109,7 +106,6 @@ impl Shortcut {
             Self::OpenSettings => "open_settings",
             Self::FocusMessage => "focus_message",
             Self::FocusSearch => "focus_search",
-            Self::NextFlow => "next_flow",
             Self::ToggleRightPane => "toggle_right_pane",
             Self::ToggleTodos => "toggle_todos",
             Self::GoBack => "go_back",
@@ -143,7 +139,6 @@ impl Shortcut {
             Self::OpenSettings => "Settings",
             Self::FocusMessage => "Message box",
             Self::FocusSearch => "Search flows",
-            Self::NextFlow => "Next flow",
             Self::ToggleRightPane => "Right pane",
             Self::ToggleTodos => "To do page",
             Self::GoBack => "Back",
@@ -173,9 +168,8 @@ impl Shortcut {
         match self {
             Self::NewFlow => primary("cmd-n", "ctrl-n"),
             Self::OpenSettings => primary("cmd-,", "ctrl-,"),
-            Self::FocusMessage => primary("cmd-l", "ctrl-l"),
+            Self::FocusMessage => "tab",
             Self::FocusSearch => primary("cmd-k", "ctrl-k"),
-            Self::NextFlow => "ctrl-tab",
             Self::ToggleRightPane => primary("cmd-b", "ctrl-b"),
             Self::ToggleTodos => primary("cmd-t", "ctrl-t"),
             Self::GoBack => primary("cmd-[", "ctrl-["),

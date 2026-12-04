@@ -162,7 +162,8 @@ pub(crate) fn escape_job(closed: bool, leaves: bool) -> EscapeJob {
 /// What a key typed while Leon is out on its own does (GAME-2): nothing of
 /// Leon's while a text box has the keyboard (`typing`); else as in the
 /// game, but its quit key and the game's shortcut do their app job (Esc
-/// closes, stops…): only Leon's own shortcut sends it away.
+/// closes, stops…): only Leon's own shortcut sends it away. The message
+/// box's key, not one of Leon's, puts the focus there (Tab).
 pub(crate) fn alone_route(
     typed: &Keystroke,
     settings: &Settings,
@@ -174,6 +175,9 @@ pub(crate) fn alone_route(
     }
     match game_route(typed, settings, os) {
         GameRoute::Quit => GameRoute::Pass,
+        GameRoute::Swallow if pressed(typed, settings.shortcut(Shortcut::FocusMessage), os) => {
+            GameRoute::Pass
+        }
         other => other,
     }
 }
@@ -316,6 +320,8 @@ mod tests {
             ("cmd-shift-g", false, GameRoute::Pass),
             ("cmd-shift-l", false, GameRoute::Pass),
             ("cmd-b", false, GameRoute::Pass),
+            // The message box's key reaches the app.
+            ("tab", false, GameRoute::Pass),
             ("x", false, GameRoute::Swallow),
         ];
         for (typed, typing, expected) in cases {

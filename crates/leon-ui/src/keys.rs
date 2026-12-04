@@ -16,7 +16,7 @@ use leon_domain::{Settings, Shortcut, Status};
 
 use crate::game_keys::{GameRoute, alone_route, game_route};
 use crate::shortcuts::{
-    FocusMessage, FocusSearch, GoBack, GoForward, NewFlow, NextFlow, OpenSettings, SendReview,
+    FocusMessage, FocusSearch, GoBack, GoForward, NewFlow, OpenSettings, SendReview,
     ToggleCompanion, ToggleGame, ToggleRightPane, ToggleTodos,
 };
 use crate::workspace::Workspace;
@@ -56,9 +56,7 @@ fn action(shortcut: Shortcut) -> Option<(Box<dyn Action>, Option<&'static str>)>
     let action: Box<dyn Action> = match shortcut {
         Shortcut::NewFlow => Box::new(NewFlow),
         Shortcut::OpenSettings => Box::new(OpenSettings),
-        Shortcut::FocusMessage => Box::new(FocusMessage),
         Shortcut::FocusSearch => Box::new(FocusSearch),
-        Shortcut::NextFlow => Box::new(NextFlow),
         Shortcut::ToggleRightPane => Box::new(ToggleRightPane),
         Shortcut::ToggleTodos => Box::new(ToggleTodos),
         Shortcut::ToggleGame => Box::new(ToggleGame),
@@ -67,6 +65,8 @@ fn action(shortcut: Shortcut) -> Option<(Box<dyn Action>, Option<&'static str>)>
         Shortcut::GoForward => Box::new(GoForward),
         // Once a comment is added, the focus is on the pending review.
         Shortcut::SendReview => return Some((Box::new(SendReview), Some(PENDING_REVIEW))),
+        // A key typed in a text box types there (Tab indents…).
+        Shortcut::FocusMessage => return Some((Box::new(FocusMessage), Some(OUTSIDE_TEXT))),
         Shortcut::Send
         | Shortcut::LeaveTextBox
         | Shortcut::Stop
@@ -81,6 +81,10 @@ fn action(shortcut: Shortcut) -> Option<(Box<dyn Action>, Option<&'static str>)>
     };
     Some((action, None))
 }
+
+/// Outside a text box: "Input" is the text boxes' key context
+/// (gpui-base 0.10, read 2026-11-20).
+pub(crate) const OUTSIDE_TEXT: &str = "!Input";
 
 /// The pending review's key context (GIT-5).
 pub(crate) const PENDING_REVIEW: &str = "PendingReview";

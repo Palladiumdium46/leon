@@ -188,18 +188,6 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// Flows in the left pane's order: pinned, then each project's.
-    pub(crate) fn left_order(&self) -> Vec<leon_domain::FlowId> {
-        let all = &self.snapshot.flows;
-        let pinned = all.iter().filter(|c| is_pinned(c));
-        let projects = self
-            .snapshot
-            .projects
-            .iter()
-            .flat_map(|p| all.iter().filter(move |c| in_project(c, p.id)));
-        pinned.chain(projects).map(|c| c.flow.id).collect()
-    }
-
     /// "Projects" and its own button to add one (NAV-1).
     fn projects_header(cx: &mut Context<Self>) -> AnyElement {
         div()

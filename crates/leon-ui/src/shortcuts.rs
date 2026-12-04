@@ -33,7 +33,6 @@ actions!(
         OpenSettings,
         FocusMessage,
         FocusSearch,
-        NextFlow,
         ToggleRightPane,
         ToggleTodos,
         GoBack,
@@ -87,8 +86,6 @@ pub(crate) fn set_menus(cx: &mut App) {
             MenuItem::action("Message Box", FocusMessage),
             MenuItem::action("Search Flows", FocusSearch),
             MenuItem::separator(),
-            MenuItem::action("Next Flow", NextFlow),
-            MenuItem::separator(),
             MenuItem::action("Right Pane", ToggleRightPane),
             MenuItem::action("To Do Page", ToggleTodos),
         ]),
@@ -120,10 +117,7 @@ pub(crate) fn fixed() -> Vec<KeyBinding> {
         KeyBinding::new("alt-cmd-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
         KeyBinding::new(primary!("w"), CloseWindow, None),
-        // "Input" is the text boxes' key context (gpui-base 0.10, read
-        // 2026-11-20); a key typed in one never reaches these.
-        KeyBinding::new("tab", FocusMessage, Some("!Input")),
-        KeyBinding::new("/", FocusSearch, Some("!Input")),
+        KeyBinding::new("/", FocusSearch, Some(crate::keys::OUTSIDE_TEXT)),
     ]
 }
 
@@ -167,7 +161,6 @@ impl Workspace {
                 MouseButton::Navigate(NavigationDirection::Forward),
                 cx.listener(|this, _, window, cx| this.go(true, window, cx)),
             )
-            .on_action(cx.listener(|this, _: &NextFlow, _, cx| this.next_flow(cx)))
             .on_action(cx.listener(|this, _: &ToggleRightPane, _, cx| {
                 this.panes.right_open = !this.panes.right_open;
                 cx.notify();
@@ -256,20 +249,6 @@ impl Workspace {
         }
     }
 
-    /// Opens the flow after the open one in the left pane's order (pinned
-    /// first, then by project), the first after the last.
-    fn next_flow(&mut self, cx: &mut Context<Self>) {
-        let order: Vec<_> = self.left_order();
-        let at = match self.screen {
-            Screen::Flow(id) => order.iter().position(|c| *c == id),
-            _ => None,
-        };
-        let next = at.map_or(0, |i| i + 1);
-        if let Some(id) = order.get(next).or(order.first()) {
-            self.select(*id, cx);
-        }
-    }
-
     /// Opens the game over the interface, or ends it (GAME-1). The focus
     /// leaves any text box, so its keys type nowhere.
     pub(crate) fn toggle_game(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -352,13 +331,24 @@ impl Workspace {
 mod tests {
     #[test]
     fn every_shortcut_parses() {
-        assert_eq!(super::fixed().len(), 7);
+        assert_eq!(super::fixed().len(), 6);
     }
 
     #[test]
     fn tab_and_slash_move_the_focus_only_outside_a_text_box() {
-        use gpui::{KeyContext, Keymap, Keystroke, Modifiers};
-        let keymap = Keymap::new(super::fixed());
+        use gpui::{KeyBinding, KeyContext, Keymap, Keystroke, Modifiers};
+        use leon_domain::Shortcut;
+        // Tab is the message box's default key (QUAL-6), bound as
+        // `keys::action` binds it.
+        let message = Shortcut::FocusMessage.default_key();
+        assert_eq!(message, "tab");
+        let mut bindings = super::fixed();
+        bindings.push(KeyBinding::new(
+            message,
+            super::FocusMessage,
+            Some(crate::keys::OUTSIDE_TEXT),
+        ));
+        let keymap = Keymap::new(bindings);
         let root = KeyContext::parse("Root").expect("context");
         let input = KeyContext::parse("Input").expect("context");
         // "/" on a French keyboard is Shift and the ":" key.
