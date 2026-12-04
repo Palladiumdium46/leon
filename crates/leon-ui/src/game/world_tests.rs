@@ -7,6 +7,7 @@ use super::ground::Ground;
 use super::input::Key;
 use super::place::{self, Reach};
 use super::rect::{Rect, distance};
+use super::timer::TIMED_FROM;
 use super::tuning::{JUMP_HEIGHT, MAX_FRAME, POWER_TIME, SIDE, STEP};
 use super::world::{Event, ITEM, Pickup, Power, QUIT_TIME, World};
 
@@ -369,7 +370,7 @@ fn flags_are_timed_from_ten_points_fair_but_tight() {
 }
 
 #[test]
-fn a_flag_run_out_goes_elsewhere_the_score_untouched() {
+fn a_flag_run_out_goes_elsewhere_the_streak_back_to_ten() {
     let g = ground();
     let mut world = at(&g, 100., 520. - SIDE, 8);
     world.score = 12;
@@ -386,7 +387,7 @@ fn a_flag_run_out_goes_elsewhere_the_score_untouched() {
     }
     assert!(expired, "it ran out");
     assert_ne!(world.goal, old, "marked somewhere else");
-    assert_eq!(world.score, 12, "no penalty");
+    assert_eq!(world.score, TIMED_FROM, "the streak back to ten");
     assert!(
         world
             .goal_time

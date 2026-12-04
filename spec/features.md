@@ -636,8 +636,9 @@ flow**: one item in the left pane (D5).
 - **GAME-1** A small game over the whole interface, on a shortcut (⌘⇧G by
   default, again to end it), on macOS and Linux: a one-off run each time it
   starts. While it runs, the top right of the window says the game is on,
-  with a very small scoreboard under it: one point per flag reached, and
-  the best score since Leon started (kept in memory only, never saved). A small square, like the
+  with a very small scoreboard under it: the score is the streak of flags
+  reached, and the best streak since Leon started (kept in memory only,
+  never saved). A small square, like the
   loader's, appears at a starting point picked at random, and the user moves
   it with A and D, jumps with Space or W, and drops faster with S. Esc quits
   the game whatever it is doing. Each key is changed in Settings, where the
@@ -655,7 +656,7 @@ flow**: one item in the left pane (D5).
   starting point. A destination is marked somewhere on screen; reaching it
   marks a new one. From 10 points on, each flag must be reached in a
   limited time, shown as it runs out; past it, the flag disappears and is
-  marked somewhere else. Power-ups sit here and there, picked up by touching them,
+  marked somewhere else, and the streak falls back to 10. Power-ups sit here and there, picked up by touching them,
   each for a while: a higher jump, a double jump, a glide, a dash (with its
   own key, Shift by default) and a wall jump. It should feel like a real
   platformer: tight, forgiving controls (coyote time, jump buffering,

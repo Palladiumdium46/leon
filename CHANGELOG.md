@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.2
+
+- **Game**: the score is your streak of flags; a timed flag missed brings it back to 10, and best is your longest streak.
+
 ## v0.12.1
 
 - **Shortcuts**: Tab is the Message box shortcut by default, changeable in Settings, and now also works with Leon alone out.

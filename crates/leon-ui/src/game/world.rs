@@ -277,7 +277,8 @@ impl World {
     }
 
     /// The destination's time runs while it shows; run out, it goes
-    /// elsewhere, the score untouched.
+    /// elsewhere and the streak of flags falls back to where timing
+    /// starts.
     fn count_down(&mut self, ground: &Ground) {
         let Some((left, total)) = self.goal_time else {
             return;
@@ -289,6 +290,7 @@ impl World {
             self.goal_time = Some((left - STEP, total));
         } else {
             self.events.push(Event::Expired { goal: self.goal });
+            self.score = self.score.min(super::timer::TIMED_FROM);
             self.move_goal(ground, true);
         }
     }
