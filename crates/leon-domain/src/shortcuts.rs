@@ -4,6 +4,23 @@
 
 use crate::Settings;
 
+/// Where one of Leon's keys works: out on its own (GAME-2), in the game
+/// (GAME-1), or both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeonScope {
+    /// Out on its own and in the game: its moves.
+    Both,
+    /// Out on its own only.
+    Alone,
+    /// In the game only.
+    Game,
+}
+
+impl LeonScope {
+    /// Every scope, in the order Settings lists them.
+    pub const ALL: [Self; 3] = [Self::Both, Self::Alone, Self::Game];
+}
+
 /// An action the user can set a key for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Shortcut {
@@ -86,22 +103,38 @@ impl Shortcut {
         Self::GameQuit,
     ];
 
-    /// The game's own keys (GAME-1), listed apart from the app's in Settings.
+    /// Leon's keys (GAME-1, GAME-2), listed apart from the app's in
+    /// Settings.
     pub fn is_game(self) -> bool {
-        matches!(
-            self,
-            Self::ToggleGame
-                | Self::ToggleCompanion
-                | Self::LeaveTextBox
-                | Self::ClickUnderLeon
-                | Self::GameLeft
-                | Self::GameRight
-                | Self::GameJump
-                | Self::GameJumpAlt
-                | Self::GameDown
-                | Self::GameDash
-                | Self::GameQuit
-        )
+        self.leon_scope().is_some()
+    }
+
+    /// Where one of Leon's keys works; `None` for the app's.
+    pub fn leon_scope(self) -> Option<LeonScope> {
+        match self {
+            Self::GameLeft
+            | Self::GameRight
+            | Self::GameJump
+            | Self::GameJumpAlt
+            | Self::GameDown
+            | Self::GameDash => Some(LeonScope::Both),
+            Self::ToggleCompanion | Self::LeaveTextBox | Self::ClickUnderLeon => {
+                Some(LeonScope::Alone)
+            }
+            Self::ToggleGame | Self::GameQuit => Some(LeonScope::Game),
+            Self::NewFlow
+            | Self::OpenSettings
+            | Self::FocusMessage
+            | Self::FocusSearch
+            | Self::ToggleRightPane
+            | Self::ToggleTodos
+            | Self::GoBack
+            | Self::GoForward
+            | Self::Send
+            | Self::Stop
+            | Self::AddComment
+            | Self::SendReview => None,
+        }
     }
 
     /// As the config file writes it.
@@ -153,8 +186,8 @@ impl Shortcut {
             Self::Stop => "Stop agent",
             Self::AddComment => "Add review comment",
             Self::SendReview => "Send review",
-            Self::ToggleGame => "Start or end",
-            Self::ToggleCompanion => "Leon alone",
+            Self::ToggleGame => "Start or end the game",
+            Self::ToggleCompanion => "Bring out or send away",
             Self::LeaveTextBox => "Leave a text box",
             Self::ClickUnderLeon => "Click under Leon",
             Self::GameLeft => "Left",
@@ -163,7 +196,7 @@ impl Shortcut {
             Self::GameJumpAlt => "Jump, 2nd key",
             Self::GameDown => "Down",
             Self::GameDash => "Dash",
-            Self::GameQuit => "Quit",
+            Self::GameQuit => "Quit the game",
         }
     }
 
@@ -208,6 +241,27 @@ impl Settings {
 mod tests {
     use super::Shortcut;
     use crate::Settings;
+
+    /// Leon's keys by where they work: the click and leaving a text box
+    /// only alone, quitting only in the game, the moves in both.
+    #[test]
+    fn leon_s_keys_say_where_they_work() {
+        use super::LeonScope::{Alone, Both, Game};
+        let cases = [
+            (Shortcut::GameLeft, Some(Both)),
+            (Shortcut::GameDash, Some(Both)),
+            (Shortcut::ClickUnderLeon, Some(Alone)),
+            (Shortcut::LeaveTextBox, Some(Alone)),
+            (Shortcut::ToggleCompanion, Some(Alone)),
+            (Shortcut::ToggleGame, Some(Game)),
+            (Shortcut::GameQuit, Some(Game)),
+            (Shortcut::Send, None),
+            (Shortcut::FocusMessage, None),
+        ];
+        for (action, scope) in cases {
+            assert_eq!(action.leon_scope(), scope, "{action:?}");
+        }
+    }
 
     #[test]
     fn each_action_reads_back_and_has_its_key() {

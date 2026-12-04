@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.5
+
+- **Settings**: "Leon shortcuts" groups Leon's keys by where they work: alone and in the game, alone only, in the game only.
+
 ## v0.12.4
 
 - **Leon alone**: Enter (changeable in Settings) clicks what Leon stands on: a button, a flow, a tab, a pull request or an issue; Leon stays where it is.

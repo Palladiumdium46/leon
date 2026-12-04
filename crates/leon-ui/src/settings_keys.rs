@@ -1,26 +1,60 @@
 //! Settings' Shortcuts (QUAL-6, I35): each action and its key; a click on
-//! the key waits for the new one, "Reset" puts the default back. Under the
-//! game's, the power-ups Leon always has out on its own (GAME-2), a box
-//! each. Each change is saved at once.
+//! the key waits for the new one, "Reset" puts the default back. Leon's
+//! keys are apart, by where they work (alone and in the game, alone only,
+//! in the game only), with the power-ups Leon always has out on its own
+//! (GAME-2), a box each, in its alone group. Each change is saved at once.
 
 use gpui::{AnyElement, Context, SharedString, div, prelude::*};
-use leon_domain::{CompanionPower, Settings, Shortcut};
+use leon_domain::{CompanionPower, LeonScope, Settings, Shortcut};
 
 use crate::icons::{Icon, icon};
 use crate::theme;
 use crate::workspace::Workspace;
 
 impl Workspace {
-    /// One cell per action, the game's (`game`) or the app's, in three
-    /// columns: what it does, "Reset" when changed, its key.
+    /// Leon's keys (GAME-1, GAME-2), a group per scope under its name,
+    /// its alone group ending with the power-ups Leon always has.
+    pub(crate) fn leon_shortcuts(&self, settings: &Settings, cx: &mut Context<Self>) -> AnyElement {
+        let groups = LeonScope::ALL.into_iter().map(|scope| {
+            let name = match scope {
+                LeonScope::Both => "Leon alone and in the game",
+                LeonScope::Alone => "Leon alone only",
+                LeonScope::Game => "In the game only",
+            };
+            let list = self.shortcut_list(settings, Some(scope), cx);
+            let list = if scope == LeonScope::Alone {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(list)
+                    .child(Self::companion_powers(settings, cx))
+                    .into_any_element()
+            } else {
+                list
+            };
+            crate::settings_view::stacked(name, list)
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .children(groups)
+            .into_any_element()
+    }
+
+    /// One cell per action, Leon's of `scope` or the app's (`None`), in
+    /// three columns: what it does, "Reset" when changed, its key.
     pub(crate) fn shortcut_list(
         &self,
         settings: &Settings,
-        game: bool,
+        scope: Option<LeonScope>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let os = cx.platform_info().os;
-        let actions = Shortcut::ALL.into_iter().filter(|a| a.is_game() == game);
+        let actions = Shortcut::ALL
+            .into_iter()
+            .filter(|a| a.leon_scope() == scope);
         let rows = actions.map(|action| {
             let waiting = self.recording == Some(action);
             let key = settings.shortcut(action);

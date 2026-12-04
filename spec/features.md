@@ -640,8 +640,9 @@ flow**: one item in the left pane (D5).
   reached, and the best streak ever, kept across restarts and updates. A small square, like the
   loader's, appears at a starting point picked at random, and the user moves
   it with A and D, jumps with Space or W, and drops faster with S. Esc quits
-  the game whatever it is doing. Each key is changed in Settings, where the
-  game's keys have their own section. What is visible in the window is the
+  the game whatever it is doing. Each key is changed in Settings, where
+  Leon's keys have their own section, grouped by where they work (alone and in
+  the game, alone only, in the game only). What is visible in the window is the
   ground — text, boxes, buttons, lines — with nothing drawn to show it: the
   square stands, runs, bumps and jumps on what is already there. It can jump
   up through a line of text or a box from below only when there is room to

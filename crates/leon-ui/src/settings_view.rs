@@ -99,18 +99,14 @@ impl Workspace {
             .child(section(
                 "Shortcuts",
                 "Click a key, then press the new one.",
-                self.shortcut_list(&settings, false, cx),
+                self.shortcut_list(&settings, None, cx),
             ))
             .child(section(
-                "Game shortcuts",
-                "The small game over the interface, and Leon, its square, out on its \
-                 own: their keys, and the power-ups Leon always has when alone.",
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_4()
-                    .child(self.shortcut_list(&settings, true, cx))
-                    .child(Self::companion_powers(&settings, cx)),
+                "Leon shortcuts",
+                "Leon, the small square, out on its own or in the game over the \
+                 interface: its keys, by where they work, and the power-ups it always \
+                 has when alone.",
+                self.leon_shortcuts(&settings, cx),
             ))
             .child(section(
                 "Agents and skills",
@@ -277,7 +273,7 @@ fn section(title: &'static str, about: &'static str, content: impl IntoElement) 
 
 /// A label on the left, its control on the right.
 /// A setting with its name above it, for a row of short ones.
-fn stacked(name: &'static str, control: AnyElement) -> AnyElement {
+pub(crate) fn stacked(name: &'static str, control: AnyElement) -> AnyElement {
     div()
         .min_w_0()
         .flex()
