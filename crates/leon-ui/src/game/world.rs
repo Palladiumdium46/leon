@@ -25,6 +25,9 @@ pub(crate) const STACK: f32 = 3.;
 pub(crate) const DASH_BUFFER: f32 = 0.1;
 /// How long quitting takes, the square folding away.
 pub(crate) const QUIT_TIME: f32 = 0.15;
+/// After Leon's click, the seconds what it changes (the view opened, the
+/// row selected) moves Leon only up or down.
+const CLICK_HOLD: f32 = 1.;
 
 #[derive(Debug)]
 pub(crate) struct World {
@@ -62,6 +65,8 @@ pub(crate) struct World {
     /// Seconds a dash asked for is still waited for: one asked a moment
     /// too early (mid-dash, just before landing) still comes.
     dash_wait: f32,
+    /// When Leon alone last clicked what it stands on (GAME-2).
+    clicked_at: Option<f32>,
     /// Time not yet stepped.
     lag: f32,
     /// Hit-stops and freezes are left out.
@@ -103,6 +108,7 @@ impl World {
             total: [0.; 5],
             hold: 0.,
             dash_wait: 0.,
+            clicked_at: None,
             lag: 0.,
             still,
             rng: Rng::new(seed),
@@ -125,6 +131,18 @@ impl World {
 
     pub(crate) fn release(&mut self, key: Key) {
         self.input.release(key);
+    }
+
+    /// Leon alone clicked what it stands on (GAME-2): for `CLICK_HOLD`,
+    /// what the click changes moves it up or down, never aside.
+    pub(crate) fn clicked(&mut self) {
+        self.clicked_at = Some(self.clock);
+    }
+
+    /// Whether Leon keeps its place across, as after its click.
+    pub(super) fn keeps_across(&self) -> bool {
+        self.clicked_at
+            .is_some_and(|at| self.clock - at < CLICK_HOLD)
     }
 
     /// Ends the game, whatever it is doing: input stops at once, the

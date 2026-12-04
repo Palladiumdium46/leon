@@ -131,3 +131,33 @@ fn leon_alone_takes_powers_chosen_again_at_once() {
     w.set_alone_powers(super::powers_of(&[CompanionPower::Glide]));
     assert!(!w.powers().glide);
 }
+
+/// What Leon's click changes under it (the row it clicked now selected,
+/// solid round it) moves it up or down, never aside; a moment later,
+/// the shortest way out again.
+#[test]
+fn what_leon_s_click_changes_moves_it_up_not_aside() {
+    let g = ground(&[]);
+    // A selected row drawn over the square's right edge: out the left by
+    // 6 px, or up onto it by 8.
+    let row = ground(&[Rect::new(605., 392., 300., 8.)]);
+    let at = |clicked: bool, later: f32| {
+        let mut w = World::alone(&g, 3, true, super::powers_of(&[]));
+        w.body = standing(600., ON_FLOOR, &g);
+        if clicked {
+            w.clicked();
+        }
+        w.clock += later;
+        w.ground_changed(&g, &row);
+        w.body.rect()
+    };
+    let r = at(true, 0.);
+    assert!(
+        (r.x - 600.).abs() < 0.01 && (r.bottom() - 392.).abs() < 0.01,
+        "{r:?}"
+    );
+    for (clicked, later) in [(false, 0.), (true, 2.)] {
+        let r = at(clicked, later);
+        assert!((r.x - 594.).abs() < 0.01, "{clicked} {later}: {r:?}");
+    }
+}

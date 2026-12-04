@@ -38,6 +38,9 @@ pub enum Shortcut {
     /// With Leon alone out, leave the text box being typed in, so Leon
     /// takes the keys again (GAME-2).
     LeaveTextBox,
+    /// With Leon alone out, click what it stands on, as the mouse would
+    /// (GAME-2).
+    ClickUnderLeon,
     /// In the game, run left.
     GameLeft,
     /// In the game, run right.
@@ -57,7 +60,7 @@ pub enum Shortcut {
 
 impl Shortcut {
     /// Every action, in the order Settings lists them.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Send,
         Self::Stop,
         Self::AddComment,
@@ -73,6 +76,7 @@ impl Shortcut {
         Self::ToggleGame,
         Self::ToggleCompanion,
         Self::LeaveTextBox,
+        Self::ClickUnderLeon,
         Self::GameLeft,
         Self::GameRight,
         Self::GameJump,
@@ -89,6 +93,7 @@ impl Shortcut {
             Self::ToggleGame
                 | Self::ToggleCompanion
                 | Self::LeaveTextBox
+                | Self::ClickUnderLeon
                 | Self::GameLeft
                 | Self::GameRight
                 | Self::GameJump
@@ -117,6 +122,7 @@ impl Shortcut {
             Self::ToggleGame => "game",
             Self::ToggleCompanion => "companion",
             Self::LeaveTextBox => "leave_text_box",
+            Self::ClickUnderLeon => "click_under_leon",
             Self::GameLeft => "game_left",
             Self::GameRight => "game_right",
             Self::GameJump => "game_jump",
@@ -150,6 +156,7 @@ impl Shortcut {
             Self::ToggleGame => "Start or end",
             Self::ToggleCompanion => "Leon alone",
             Self::LeaveTextBox => "Leave a text box",
+            Self::ClickUnderLeon => "Click under Leon",
             Self::GameLeft => "Left",
             Self::GameRight => "Right",
             Self::GameJump => "Jump",
@@ -174,7 +181,7 @@ impl Shortcut {
             Self::ToggleTodos => primary("cmd-t", "ctrl-t"),
             Self::GoBack => primary("cmd-[", "ctrl-["),
             Self::GoForward => primary("cmd-]", "ctrl-]"),
-            Self::Send | Self::AddComment | Self::SendReview => "enter",
+            Self::Send | Self::AddComment | Self::SendReview | Self::ClickUnderLeon => "enter",
             Self::Stop | Self::GameQuit | Self::LeaveTextBox => "escape",
             Self::ToggleGame => primary("cmd-shift-g", "ctrl-shift-g"),
             Self::ToggleCompanion => primary("cmd-shift-l", "ctrl-shift-l"),

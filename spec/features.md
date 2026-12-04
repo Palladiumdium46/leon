@@ -673,8 +673,10 @@ flow**: one item in the left pane (D5).
   companion. Settings chooses which power-ups Leon always has when out
   on its own (higher jump, double jump, glide, dash, wall jump; none by
   default). It takes the keys only while no text box has the focus: in a
-  text box, typing works as usual and Leon waits. It stays out until sent
-  away, and costs next to nothing while it rests.
+  text box, typing works as usual and Leon waits. A key (Enter by default,
+  changed in Settings) clicks what Leon stands on, as the mouse would: a
+  button, a flow, a tab, a pull request or an issue in a list. It stays
+  out until sent away, and costs next to nothing while it rests.
 
 ## Layout *(proposal)*
 

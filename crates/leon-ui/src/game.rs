@@ -311,6 +311,19 @@ impl Game {
         }
     }
 
+    /// Where the square stands (window pixels, the middle of its feet);
+    /// `None` in the air.
+    pub(crate) fn feet(&self) -> Option<(f32, f32)> {
+        self.play.try_borrow().ok()?.weight().at
+    }
+
+    /// Leon alone just clicked what it stands on (GAME-2).
+    pub(crate) fn clicked(&mut self) {
+        if let Ok(mut play) = self.play.try_borrow_mut() {
+            play.world.clicked();
+        }
+    }
+
     /// Whether it is ending: its keys no longer go to it.
     pub(crate) fn quitting(&self) -> bool {
         self.play

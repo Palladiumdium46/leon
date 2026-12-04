@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.4
+
+- **Leon alone**: Enter (changeable in Settings) clicks what Leon stands on: a button, a flow, a tab, a pull request or an issue; Leon stays where it is.
+
 ## v0.12.3
 
 - **Game**: your best streak is kept across restarts and updates.

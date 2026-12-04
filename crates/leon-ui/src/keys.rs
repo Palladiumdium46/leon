@@ -69,6 +69,7 @@ fn action(shortcut: Shortcut) -> Option<(Box<dyn Action>, Option<&'static str>)>
         Shortcut::FocusMessage => return Some((Box::new(FocusMessage), Some(OUTSIDE_TEXT))),
         Shortcut::Send
         | Shortcut::LeaveTextBox
+        | Shortcut::ClickUnderLeon
         | Shortcut::Stop
         | Shortcut::AddComment
         | Shortcut::GameLeft
@@ -209,6 +210,7 @@ impl Workspace {
                 GameRoute::Swallow => {}
                 GameRoute::Through => return false,
                 GameRoute::Pass => return self.catch_app_key(typed, window, cx),
+                GameRoute::Click => crate::click_under::click_under_leon(&game, window, cx),
             }
             return true;
         }

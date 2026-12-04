@@ -94,6 +94,8 @@ pub(crate) enum GameRoute {
     /// An app shortcut that edits no text (⌘, ⌘B, ⌘Q…): the app does
     /// what it does with it.
     Pass,
+    /// Leon alone clicks what it stands on (GAME-2).
+    Click,
 }
 
 /// Keys that edit text even with ⌘ or Ctrl: paste, cut, copy, undo, redo,
@@ -163,7 +165,8 @@ pub(crate) fn escape_job(closed: bool, leaves: bool) -> EscapeJob {
 /// Leon's while a text box has the keyboard (`typing`); else as in the
 /// game, but its quit key and the game's shortcut do their app job (Esc
 /// closes, stops…): only Leon's own shortcut sends it away. The message
-/// box's key, not one of Leon's, puts the focus there (Tab).
+/// box's key, not one of Leon's, puts the focus there (Tab); its click
+/// key clicks what it stands on.
 pub(crate) fn alone_route(
     typed: &Keystroke,
     settings: &Settings,
@@ -177,6 +180,9 @@ pub(crate) fn alone_route(
         GameRoute::Quit => GameRoute::Pass,
         GameRoute::Swallow if pressed(typed, settings.shortcut(Shortcut::FocusMessage), os) => {
             GameRoute::Pass
+        }
+        GameRoute::Swallow if pressed(typed, settings.shortcut(Shortcut::ClickUnderLeon), os) => {
+            GameRoute::Click
         }
         other => other,
     }
@@ -331,6 +337,9 @@ mod tests {
             ("cmd-b", false, GameRoute::Pass),
             // The message box's key reaches the app.
             ("tab", false, GameRoute::Pass),
+            // Enter clicks what Leon stands on; in a text box, it types.
+            ("enter", false, GameRoute::Click),
+            ("enter", true, GameRoute::Pass),
             ("x", false, GameRoute::Swallow),
         ];
         for (typed, typing, expected) in cases {

@@ -538,7 +538,13 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   app, takes no focus, and a click out of a text box, or its key to leave
   one (`LeaveTextBox`, Esc by default: after closing what is open on top,
   before Stop; `game_keys::escape_job`), gives the keyboard back to the
-  workspace. The game says where the square stands (`game::Weight`, window
+  workspace. Its click key (`ClickUnderLeon`, Enter by default) sends the
+  window a left mouse down and up 2 px under the square's feet, deferred
+  past the key's handling, then the mouse back where it was
+  (`crates/leon-ui/src/click_under.rs`), so whatever is there acts as on a
+  real click and nothing stays hovered under Leon; for a second after,
+  what the click changes moves Leon only up or down
+  (`World::keeps_across`, read in `World::ground_changed`). The game says where the square stands (`game::Weight`, window
   pixels, and a landing's impact); the workspace hands it to the flow
   diagram (`crates/leon-ui/src/flow_weight.rs`), which finds the box under
   it and says how hard to pull it (20 px, up to 8 more after a hard

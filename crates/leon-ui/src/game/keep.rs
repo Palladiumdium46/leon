@@ -22,10 +22,13 @@ const NUDGE_STEP: f32 = 2.;
 
 impl World {
     /// The ground was read again, `before` the one read last.
+    /// Just after Leon's click, nothing moves it aside (`keeps_across`).
     pub(crate) fn ground_changed(&mut self, before: &Ground, ground: &Ground) {
         let was = self.body.rect();
+        let upright = self.keeps_across();
+        let aside = |dx: f32| if upright { 0. } else { dx };
         if let Some((dx, dy)) = carry(&was, before, ground) {
-            self.body.shift(dx, dy);
+            self.body.shift(aside(dx), dy);
         }
         let through = |at: &Rect| crosses(&was, at, before, ground);
         // Dropping down through a line, or up through one onto it: it
@@ -36,10 +39,15 @@ impl World {
             && let Some(way) = pushed(&self.body.rect(), &was, before, ground)
             && let Some((dx, dy)) = squeezed(ground, self.body.rect(), way, &through)
         {
-            self.body.pushed_by(dx, dy);
+            self.body.pushed_by(aside(dx), dy);
         }
+        let x = self.body.rect().x;
         let out = (!passing)
-            .then(|| collide::push_out(ground, Some(before), self.body.rect(), |at| !through(at)))
+            .then(|| {
+                collide::push_out(ground, Some(before), self.body.rect(), |at| {
+                    !through(at) && (!upright || (at.x - x).abs() < 0.01)
+                })
+            })
             .flatten();
         if let Some((dx, dy)) = out {
             self.body.pushed_by(dx, dy);
