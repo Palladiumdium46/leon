@@ -246,7 +246,12 @@ mod tests {
         custom.shortcuts.insert(Shortcut::GameDash, "k".into());
         let cases = [
             ("escape", &defaults, GameRoute::Quit),
-            ("cmd-shift-g", &defaults, GameRoute::Quit),
+            // The game's own shortcut, as set on this platform.
+            (
+                Shortcut::ToggleGame.default_key(),
+                &defaults,
+                GameRoute::Quit,
+            ),
             ("a", &defaults, GameRoute::Press(Key::Left)),
             // Shift is the dash: A still runs with it held.
             ("shift-a", &defaults, GameRoute::Press(Key::Left)),
@@ -317,8 +322,12 @@ mod tests {
             ("cmd-v", true, GameRoute::Pass),
             // Esc and the game's shortcut do their app job.
             ("escape", false, GameRoute::Pass),
-            ("cmd-shift-g", false, GameRoute::Pass),
-            ("cmd-shift-l", false, GameRoute::Pass),
+            (Shortcut::ToggleGame.default_key(), false, GameRoute::Pass),
+            (
+                Shortcut::ToggleCompanion.default_key(),
+                false,
+                GameRoute::Pass,
+            ),
             ("cmd-b", false, GameRoute::Pass),
             // The message box's key reaches the app.
             ("tab", false, GameRoute::Pass),
