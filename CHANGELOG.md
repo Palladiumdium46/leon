@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.8
+
+- **Leon**: your outlined message box is crossed through its edges again, where there is room above them; big paragraphs block Leon from below again.
+
 ## v0.12.7
 
 - **Leon**: jumps up through a selected row or a message box from below, landing above the text close over them.

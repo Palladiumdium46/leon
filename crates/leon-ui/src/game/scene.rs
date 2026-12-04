@@ -105,9 +105,21 @@ pub(crate) fn read(
     };
     // Counted over the interface's quads only, so the game's words leave
     // the others' keys alone from frame to frame.
-    let quads = scene.quads.iter().filter(|q| !mine(&q.bounds));
+    let all = &scene.quads;
+    // GPUI draws a box with a border and a fill as quads with the same
+    // bounds next to each other (its fill sliced at its rounded corners,
+    // its border apart): its fill alone is no row.
+    let outlined = |j: usize| {
+        let same = |k: &usize| all[*k].bounds == all[j].bounds;
+        let before = (0..j).rev().take_while(same);
+        let after = (j + 1..all.len()).take_while(same);
+        before
+            .chain(after)
+            .any(|k| all[k].border_color.a > EDGE_SHOWS && has_border(&all[k]))
+    };
+    let quads = all.iter().enumerate().filter(|(_, q)| !mine(&q.bounds));
     let row = ROW * shapes.zoom;
-    for (i, q) in quads.enumerate() {
+    for (i, (j, q)) in quads.enumerate() {
         let alpha = q.background.as_solid().map(|c| c.a);
         let low = q.bounds.size.height.0 / scale <= row;
         let faint = if low { TINT_SHOWS } else { SHOWS };
@@ -118,7 +130,7 @@ pub(crate) fn read(
         let at = rect(&q.bounds);
         let opaque = alpha.is_some_and(|a| a >= OPAQUE);
         let border = [w(b.top), w(b.right), w(b.bottom), w(b.left)];
-        let kind = if shows && !opaque && low && border.iter().all(|w| *w <= 0.) {
+        let kind = if shows && !opaque && low && border.iter().all(|w| *w <= 0.) && !outlined(j) {
             Kind::Object
         } else {
             Kind::Fill {
@@ -207,6 +219,12 @@ pub(crate) fn read(
         clip: at,
         order: u64::MAX,
     }));
+}
+
+/// Whether `q` has a border on any side.
+fn has_border(q: &gpui::Quad) -> bool {
+    let b = &q.border_widths;
+    [b.top, b.right, b.bottom, b.left].iter().any(|w| w.0 > 0.)
 }
 
 #[cfg(test)]
@@ -301,6 +319,21 @@ mod tests {
         assert_eq!(shown(&out, object), vec![10.]);
         read(&scene, 1., (&[], &Shapes::default()), &mut out);
         assert!(shown(&out, object).is_empty() && shown(&out, fill).is_empty());
+        // The user's message, outlined: GPUI draws its border and its fill
+        // as two quads. Its fill is no row: only its edges are ground.
+        let mut outline = tall(10., 0., 60.);
+        outline.border_color = gpui::hsla(0.6, 0.9, 0.6, 0.5);
+        outline.border_widths = Edges::all(ScaledPixels(1.));
+        let mut scene = Scene::default();
+        scene.insert_primitive(outline);
+        scene.insert_primitive(tall(10., 0.15, 60.));
+        read(&scene, 1., (&[], &Shapes::default()), &mut out);
+        assert!(shown(&out, object).is_empty(), "not solid whole");
+        // Its fill alone, as high: a row, solid whole.
+        let mut scene = Scene::default();
+        scene.insert_primitive(tall(10., 0.15, 60.));
+        read(&scene, 1., (&[], &Shapes::default()), &mut out);
+        assert_eq!(shown(&out, object), vec![10.]);
         // A see-through fill with a half-strong border (the user's own
         // message): its border is read (its fill, a bordered card's, is
         // scenery to `build`).

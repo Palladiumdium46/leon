@@ -67,10 +67,8 @@ pub(crate) fn across(ground: &Ground, body: Rect, dx: f32) -> (Rect, bool) {
 
 /// `body` moved up or down by `dy`, and what it met. Rising, `room` is how
 /// much higher its jump can still take it: a head under a line or a box
-/// slips past its corner by `CORNER` at most, else goes up through it to
-/// the first place above it the square fits, past what lies just over it
-/// too (the text close over a box's edge), when that is within `room`,
-/// else bumps.
+/// slips past its corner by `CORNER` at most, else goes up through it when
+/// the square fits on top of it within `room`, else bumps.
 pub(crate) fn upright(ground: &Ground, body: Rect, dy: f32, room: f32) -> (Rect, Upright) {
     if dy == 0. {
         return (body, Upright::Moved);
@@ -95,16 +93,12 @@ pub(crate) fn upright(ground: &Ground, body: Rect, dy: f32, room: f32) -> (Rect,
             }
         }
     }
-    let mut on_top = Rect {
+    let on_top = Rect {
         y: hit.y - body.h,
         ..body
     };
-    while body.y - on_top.y <= room {
-        let (over, count) = ground.overlapping::<8>(&on_top);
-        let Some(highest) = over[..count].iter().map(|r| r.y).reduce(f32::min) else {
-            return (body.shifted(0., dy), Upright::Through(on_top.y));
-        };
-        on_top.y = highest - body.h;
+    if body.y - on_top.y <= room && !ground.hits(&on_top) {
+        return (body.shifted(0., dy), Upright::Through(on_top.y));
     }
     (body.shifted(0., moved), Upright::Bumped)
 }
