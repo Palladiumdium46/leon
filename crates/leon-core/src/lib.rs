@@ -19,6 +19,7 @@ mod idle;
 mod intent;
 mod jobs;
 mod latest;
+mod link_list;
 mod links;
 mod model_pick;
 mod models;

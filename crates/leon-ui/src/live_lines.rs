@@ -112,7 +112,9 @@ fn state_word(s: &ConversationView) -> (&'static str, gpui::Rgba) {
     }
 }
 
-/// A command or edit still running, with how long it has run.
+/// A command or edit still running, as its row in the conversation says it
+/// (what it is for, else its name, then its command), with how long it has
+/// run.
 fn running_line(key: &str, tool: &RunningTool) -> Div {
     div()
         .flex()
@@ -124,7 +126,15 @@ fn running_line(key: &str, tool: &RunningTool) -> Div {
             theme::accent(),
             11.,
         ))
-        .child(div().flex_none().child(tool.name.clone()))
+        .child(
+            div()
+                .flex_none()
+                .max_w(gpui::relative(0.6))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(tool.purpose.clone().unwrap_or_else(|| tool.name.clone())),
+        )
         .child(
             div()
                 .flex_1()

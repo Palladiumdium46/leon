@@ -3,6 +3,15 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.0
+
+- **Game**: ⌘⇧G turns the interface into a platformer: run, jump and dash on what is on screen, reach flags, collect power-ups.
+- **Leon**: ⌘⇧L brings the game's square out alone as a small companion you move when no text box has the focus.
+- **Pull request order**: agents mark which pull requests or issues come first; Info shows them as a numbered merge rail.
+- **Graph and to-dos**: cleaner agent boxes on the flow diagram, to-do cards on the To do page, folded to-dos in Info.
+- **Editing a message**: editing your last message keeps the agent's session; the warning says when an earlier edit restarts it.
+- **Fixes**: background agents are no longer stopped after 10 idle minutes, and resumed ones show as running.
+
 ## v0.11.0
 
 - **Subagents**: a conversation running a subagent in the background shows as working, with a line per subagent saying what it is doing.

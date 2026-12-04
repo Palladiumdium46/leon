@@ -311,7 +311,7 @@ impl Detail {
         match self {
             Self::Loading(item) | Self::Failed(item, _) => item.clone(),
             Self::Issue(issue) => GhRef::issue(&issue.repo, issue.number),
-            Self::PullRequest(pr) => GhRef::pull_request(&pr.repo, pr.number),
+            Self::PullRequest(pr) => pr.item(),
         }
     }
 }
@@ -381,6 +381,7 @@ mod tests {
                 updated_at: 0,
                 folders: folders.clone(),
                 links: vec![],
+                after: Vec::new(),
                 todo_position: 0,
             },
             status: Status::Idle,

@@ -1,7 +1,9 @@
 use std::fmt;
 use std::path::Path;
 
-use leon_domain::{BackendKind, ConversationDefaults, Editor, OpenOn, Settings, Shortcut, Zoom};
+use leon_domain::{
+    BackendKind, CompanionPower, ConversationDefaults, Editor, OpenOn, Settings, Shortcut, Zoom,
+};
 use toml::{Table, Value};
 
 /// Config format version this build reads.
@@ -96,6 +98,17 @@ pub fn parse(text: &str) -> Loaded {
             }
             "ui" => read_ui(value, &mut out.settings, &mut out.warnings),
             "shortcuts" => read_shortcuts(value, &mut out.settings, &mut out.warnings),
+            "companion" => {
+                out.settings.companion_powers =
+                    read_list(value, "companion", "powers", &mut out.warnings, |id| {
+                        CompanionPower::from_id(id)
+                            .map(drop)
+                            .ok_or_else(|| format!("unknown power \"{id}\", ignored"))
+                    })
+                    .iter()
+                    .filter_map(|id| CompanionPower::from_id(id))
+                    .collect();
+            }
             "sources" => {
                 out.settings.sources =
                     read_list(value, "sources", "folders", &mut out.warnings, |f| {
@@ -327,6 +340,24 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn reads_leon_s_powers_when_alone_and_warns_on_unknown_ones() {
+        let loaded = parse("[companion]\npowers = [\"double_jump\", \"fly\", \"dash\"]");
+        assert_eq!(
+            loaded.settings.companion_powers,
+            [
+                leon_domain::CompanionPower::DoubleJump,
+                leon_domain::CompanionPower::Dash
+            ]
+        );
+        assert_eq!(loaded.warnings.len(), 1, "{:?}", loaded.warnings);
+        assert_eq!(loaded.warnings[0].key, "companion.powers");
+        assert!(
+            parse("").settings.companion_powers.is_empty(),
+            "none by default"
+        );
     }
 
     #[test]

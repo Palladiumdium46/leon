@@ -1,6 +1,6 @@
 //! Agents starting and messaging other agents (FLOW-1, FLOW-2, P15).
 
-use leon_domain::{GhRef, McpServer};
+use leon_domain::{GhRef, LinkAfter, McpServer};
 use tokio::sync::oneshot;
 
 use super::*;
@@ -513,7 +513,10 @@ async fn an_agent_started_for_the_user_answers_the_user() {
 async fn an_agent_links_issues_and_pull_requests() {
     let h = harness();
     let planner = new_flow(&h, BackendKind::ClaudeCode).await;
-    let link = |url: &str| AppToolCall::LinkGithub { url: url.into() };
+    let link = |url: &str| AppToolCall::LinkGithub {
+        url: url.into(),
+        after: None,
+    };
     let reply = call(&h, planner, link("https://github.com/acme/api/pull/7"))
         .await
         .unwrap();
@@ -553,6 +556,87 @@ async fn an_agent_links_issues_and_pull_requests() {
     );
     let prs: Vec<u64> = s.prs_of(flow).iter().map(|pr| pr.number).collect();
     assert_eq!(prs, [7]);
+}
+
+/// An agent marks what must be done before a pull request: what it names
+/// is linked too, a new list replaces the old, an empty one clears it, and
+/// a mark on itself, closing a loop or between kinds changes nothing
+/// (GH-10).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_marks_what_comes_first() {
+    let h = harness();
+    let planner = new_flow(&h, BackendKind::ClaudeCode).await;
+    let url = |n: u64| format!("https://github.com/acme/api/pull/{n}");
+    let link = |n: u64, after: &[&str]| AppToolCall::LinkGithub {
+        url: url(n),
+        after: Some(after.iter().map(|a| (*a).to_owned()).collect()),
+    };
+    let issue = "https://github.com/acme/api/issues/31";
+    let pr = |n| GhRef::pull_request("acme/api", n);
+    let mark = |link: u64, after: GhRef| LinkAfter {
+        link: pr(link),
+        after,
+    };
+    let reply = call(&h, planner, link(2, &[&url(1)])).await.unwrap();
+    assert_eq!(
+        reply,
+        "Linked acme/api#2 to the flow, after acme/api#1: Leon shows it in Info."
+    );
+    call(&h, planner, link(3, &[&url(2), &url(4)]))
+        .await
+        .unwrap();
+    let s = until(&h.core, "marked", |s| s.flows[0].flow.after.len() == 3).await;
+    let flow = &s.flows[0].flow;
+    // What it waits for is linked too.
+    assert_eq!(
+        flow.links,
+        [GhRef::issue("acme/api", 12), pr(2), pr(1), pr(3), pr(4),]
+    );
+    assert_eq!(flow.after, [mark(2, pr(1)), mark(3, pr(2)), mark(3, pr(4))]);
+    let refused: [(AppToolCall, &str); 5] = [
+        (
+            link(1, &[&url(3)]),
+            "acme/api#3 already comes after acme/api#1, directly or through others, so \
+             acme/api#1 cannot come after it. Nothing changed.",
+        ),
+        (
+            link(2, &[&url(2)]),
+            "acme/api#2 cannot come after itself: leave it out of `after`. Nothing changed.",
+        ),
+        (
+            link(2, &["acme/api#1"]),
+            "acme/api#1 is not the link of a GitHub issue or pull request",
+        ),
+        (
+            link(3, &[&url(2), issue]),
+            "acme/api#3 is a pull request and acme/api#31 an issue: a pull request only comes \
+             after pull requests, an issue after issues. Nothing changed.",
+        ),
+        (
+            AppToolCall::LinkGithub {
+                url: issue.to_owned(),
+                after: Some(vec![url(1)]),
+            },
+            "acme/api#31 is an issue and acme/api#1 a pull request: a pull request only comes \
+             after pull requests, an issue after issues. Nothing changed.",
+        ),
+    ];
+    for (tool, error) in refused {
+        let got = call(&h, planner, tool).await.unwrap_err();
+        assert!(got.starts_with(error), "{got}");
+    }
+    // A new list replaces the old one; an empty one clears it.
+    call(&h, planner, link(3, &[&url(1)])).await.unwrap();
+    let reply = call(&h, planner, link(2, &[])).await.unwrap();
+    assert_eq!(
+        reply,
+        "Linked acme/api#2 to the flow, waiting for nothing: Leon shows it in Info."
+    );
+    let s = until(&h.core, "replaced and cleared", |s| {
+        s.flows[0].flow.after == [mark(3, pr(1))]
+    })
+    .await;
+    assert_eq!(s.flows[0].flow.links.len(), 5);
 }
 
 /// An answer that comes while Leon is behind another app is unread, even on
@@ -659,4 +743,58 @@ async fn the_user_starts_another_flow_in_a_flow() {
         PathBuf::from("/code/api/.worktrees/fix")
     );
     assert_eq!(s.flows.len(), 1);
+}
+
+/// An agent reads the orders Leon shows before changing them (GH-10): the
+/// pull requests' merge order, the issues' order, then what else is
+/// linked, each with its link.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_reads_the_merge_order() {
+    let h = harness();
+    let planner = new_flow(&h, BackendKind::ClaudeCode).await;
+    let url = |n: u64| format!("https://github.com/acme/api/pull/{n}");
+    call(
+        &h,
+        planner,
+        AppToolCall::LinkGithub {
+            url: url(2),
+            after: Some(vec![url(1)]),
+        },
+    )
+    .await
+    .unwrap();
+    let issue = |n: u64| format!("https://github.com/acme/api/issues/{n}");
+    call(
+        &h,
+        planner,
+        AppToolCall::LinkGithub {
+            url: issue(31),
+            after: Some(vec![issue(12)]),
+        },
+    )
+    .await
+    .unwrap();
+    call(
+        &h,
+        planner,
+        AppToolCall::LinkGithub {
+            url: url(9),
+            after: None,
+        },
+    )
+    .await
+    .unwrap();
+    until(&h.core, "marked", |s| s.flows[0].flow.links.len() == 5).await;
+    let listed = call(&h, planner, AppToolCall::ListGithub).await.unwrap();
+    assert_eq!(
+        listed,
+        "Merge order (set with `link_github`'s `after`):\n\
+         1. acme/api#1 (pull request, not read yet) — https://github.com/acme/api/pull/1 — next to merge\n\
+         2. acme/api#2 (pull request, not read yet) — https://github.com/acme/api/pull/2 — waiting for acme/api#1\n\
+         Issue order (set with `link_github`'s `after`):\n\
+         1. acme/api#12 (issue, not read yet) — https://github.com/acme/api/issues/12 — next to close\n\
+         2. acme/api#31 (issue, not read yet) — https://github.com/acme/api/issues/31 — waiting for acme/api#12\n\
+         Also linked:\n\
+         - acme/api#9 (pull request, not read yet) — https://github.com/acme/api/pull/9"
+    );
 }

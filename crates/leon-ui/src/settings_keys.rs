@@ -1,19 +1,27 @@
 //! Settings' Shortcuts (QUAL-6, I35): each action and its key; a click on
-//! the key waits for the new one, "Reset" puts the default back. Each
-//! change is saved at once.
+//! the key waits for the new one, "Reset" puts the default back. Under the
+//! game's, the power-ups Leon always has out on its own (GAME-2), a box
+//! each. Each change is saved at once.
 
 use gpui::{AnyElement, Context, SharedString, div, prelude::*};
-use leon_domain::{Settings, Shortcut};
+use leon_domain::{CompanionPower, Settings, Shortcut};
 
+use crate::icons::{Icon, icon};
 use crate::theme;
 use crate::workspace::Workspace;
 
 impl Workspace {
-    /// One cell per action, in three columns: what it does, "Reset" when
-    /// changed, its key.
-    pub(crate) fn shortcut_list(&self, settings: &Settings, cx: &mut Context<Self>) -> AnyElement {
+    /// One cell per action, the game's (`game`) or the app's, in three
+    /// columns: what it does, "Reset" when changed, its key.
+    pub(crate) fn shortcut_list(
+        &self,
+        settings: &Settings,
+        game: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let os = cx.platform_info().os;
-        let rows = Shortcut::ALL.map(|action| {
+        let actions = Shortcut::ALL.into_iter().filter(|a| a.is_game() == game);
+        let rows = actions.map(|action| {
             let waiting = self.recording == Some(action);
             let key = settings.shortcut(action);
             let shown = if waiting {
@@ -86,6 +94,54 @@ impl Workspace {
             .gap_x(theme::rem(32.))
             .gap_y(theme::rem(8.))
             .children(rows)
+            .into_any_element()
+    }
+
+    /// The power-ups Leon always has out on its own (GAME-2): a box each,
+    /// ticked or not, saved at once.
+    pub(crate) fn companion_powers(settings: &Settings, cx: &mut Context<Self>) -> AnyElement {
+        let boxes = CompanionPower::ALL.into_iter().map(|power| {
+            let on = settings.companion_powers.contains(&power);
+            let next = Settings {
+                companion_powers: CompanionPower::ALL
+                    .into_iter()
+                    .filter(|p| (*p == power) != settings.companion_powers.contains(p))
+                    .collect(),
+                ..settings.clone()
+            };
+            let (glyph, color) = if on {
+                (Icon::Passed, theme::ok())
+            } else {
+                (Icon::Pending, theme::fg_muted())
+            };
+            div()
+                .id(SharedString::from(format!("companion-{}", power.id())))
+                .flex()
+                .items_center()
+                .gap(theme::rem(6.))
+                .cursor_pointer()
+                .hover(|s| s.opacity(0.7))
+                .child(icon(glyph, color, 16.))
+                .child(
+                    div()
+                        .text_size(theme::rem(13.))
+                        .text_color(theme::fg_muted())
+                        .child(power.label()),
+                )
+                .on_click(cx.listener(move |this, _, _, _| this.save(next.clone())))
+        });
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(theme::rem(16.))
+            .child(
+                div()
+                    .text_size(theme::rem(13.))
+                    .text_color(theme::fg())
+                    .child("Leon alone always has"),
+            )
+            .children(boxes)
             .into_any_element()
     }
 }

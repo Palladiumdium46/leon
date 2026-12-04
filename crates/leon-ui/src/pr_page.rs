@@ -375,7 +375,7 @@ impl Workspace {
         if !matches!(pr.state, PrState::Open | PrState::Draft) {
             return Vec::new();
         }
-        let item = GhRef::pull_request(&pr.repo, pr.number);
+        let item = pr.item();
         let acting = &self.snapshot.acting;
         let toggle = item.clone();
         let drafting = acting.contains(&Acting::Draft(item.clone()));
@@ -592,7 +592,7 @@ impl Workspace {
         input: &Entity<TextareaState>,
         cx: &mut Context<Self>,
     ) -> Div {
-        let item = GhRef::pull_request(&pr.repo, pr.number);
+        let item = pr.item();
         let id = item.text();
         let open = pr.threads.len();
         let count = (open > 0).then(|| (format!("{open} unresolved"), theme::warn()));

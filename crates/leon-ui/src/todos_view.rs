@@ -29,9 +29,6 @@ pub(crate) const BUTTON_ROOM: f32 = 72.;
 /// across restarts.
 const INFO_FOLD: &str = "info:todos";
 
-/// The most of a to-do's width its when takes, beside its what.
-const WHEN_SHARE: f32 = 0.4;
-
 /// What the to-dos remember between renders.
 pub(crate) struct TodoState {
     /// The boxes that add one to the flow shown: when, what.
@@ -39,6 +36,8 @@ pub(crate) struct TodoState {
     pub what: Entity<InputState>,
     /// The flows whose done to-dos are shown, in Info and on the page.
     pub show_done: HashSet<FlowId>,
+    /// The to-dos unfolded in Info, their when and whole what shown.
+    pub unfolded: HashSet<TodoId>,
     /// The latest tick or removal, while it can be undone.
     pub undo: crate::todo_undo::TodoUndo,
     /// The to-do part being edited, after a double click.
@@ -90,6 +89,7 @@ impl TodoState {
             when,
             what,
             show_done: HashSet::new(),
+            unfolded: HashSet::new(),
             undo: crate::todo_undo::TodoUndo::default(),
             editing: None,
             drag: None,
@@ -147,30 +147,29 @@ impl Workspace {
             return section.into_any_element();
         }
         section
-            .children(open.into_iter().map(|t| self.todo_row(t, "info", cx)))
-            // Like a to-do: its empty box, then when → what.
+            .children(open.into_iter().map(|t| self.info_todo(t, cx)))
+            // Like a to-do: its empty box, then the when over the what.
             .child(
                 div()
                     .px_3()
-                    .py_1()
+                    .pt(rem(8.))
                     .flex()
-                    .items_center()
+                    .items_start()
                     .gap_3()
-                    .child(icon(Icon::Pending, theme::fg_faint(), 16.))
+                    .child(
+                        div()
+                            .pt(rem(6.))
+                            .child(icon(Icon::Pending, theme::fg_faint(), 16.)),
+                    )
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .w(relative(WHEN_SHARE))
-                                    .child(Input::new(&self.todos.when).small()),
-                            )
-                            .child(div().flex_none().text_color(theme::fg_faint()).child("→"))
-                            .child(div().flex_1().child(Input::new(&self.todos.what).small())),
+                            .flex_col()
+                            .gap(rem(6.))
+                            .child(Input::new(&self.todos.when).small())
+                            .child(Input::new(&self.todos.what).small()),
                     ),
             )
             .children(self.done_todos(flow, &done, "info", cx))
@@ -229,25 +228,32 @@ impl Workspace {
         )
     }
 
-    /// One to-do: its box, which marks it done or open again, its text,
-    /// on the To do page how long it has been open ("3d") — the flow's
-    /// narrow Info leaves that width to the text — and on hover a red bin
-    /// that removes it.
+    /// One to-do, under a line: its box, which marks it done or open again,
+    /// its text, on the To do page how long it has been open ("3d"), and on
+    /// hover a red bin that removes it.
     fn todo_row(&self, todo: &Todo, place: &str, cx: &mut Context<Self>) -> AnyElement {
         let (id, done) = (todo.id, todo.done);
         let group = SharedString::from(format!("todo-{place}-{}", id.0));
+        let page = place == PAGE;
         div()
             .id(group.clone())
             .group(group.clone())
-            .px_3()
-            .py(rem(6.))
-            .rounded_lg()
+            // On the page, under a line, set in like the card's head; in Info
+            // (a done one), as its open ones.
+            .when(page, |d| {
+                d.px(rem(14.))
+                    .pt(rem(11.))
+                    .pb(rem(12.))
+                    .border_t_1()
+                    .border_color(theme::border())
+            })
+            .when(!page, |d| d.px_3().py(rem(6.)).rounded_md())
             .flex()
             .items_start()
             .gap_3()
             .hover(|s| s.bg(theme::surface()))
             .child(check(id, done, place, cx))
-            // When → what, side by side; done: struck out.
+            // The when over the what; done: struck out.
             .child(div().flex_1().min_w_0().child(if done {
                 div()
                     .line_through()
@@ -258,7 +264,8 @@ impl Workspace {
                 self.when_what(todo, place, cx)
             }))
             // Open since: a pill that warms as it waits.
-            .when(!done && place == PAGE, |d| {
+            // On the page only: Info keeps its width for the text.
+            .when(!done && page, |d| {
                 let color = age_color(crate::left::now_ms() - todo.added_at);
                 d.child(div().flex_none().pt(rem(3.)).child(crate::widgets::pill(
                     crate::left::ago(todo.added_at),
@@ -274,78 +281,99 @@ impl Workspace {
     /// what to do, in markdown with its line breaks kept; what alone when it
     /// waits for nothing. A double click on either part edits it in place.
     fn when_what(&self, todo: &Todo, place: &str, cx: &mut Context<Self>) -> AnyElement {
-        let id = todo.id;
-        let editing = self
-            .todos
-            .editing
-            .as_ref()
-            .filter(|e| e.id == id && e.place == place);
-        let part = |part: Part, shown: AnyElement, cx: &mut Context<Self>| match editing {
-            Some(e) if e.part == part => div()
-                .w_full()
-                .child(crate::widgets::in_place(
-                    Textarea::new(&e.input).appearance(false),
-                ))
-                .into_any_element(),
-            _ => {
-                let todo = todo.clone();
-                let place = place.to_owned();
-                div()
-                    .id(SharedString::from(format!(
-                        "todo-{part:?}-{place}-{}",
-                        id.0
-                    )))
-                    .min_w_0()
-                    .max_w_full()
-                    .cursor_text()
-                    .child(shown)
-                    .on_click(
-                        cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
-                            if event.click_count() == 2 {
-                                this.edit_todo_part(&todo, &place, part, window, cx);
-                            }
-                        }),
-                    )
-                    .into_any_element()
-            }
-        };
-        let what = part(
-            Part::What,
-            crate::markdown::markdown(
-                SharedString::from(format!("todo-what-{place}-{}", id.0)),
-                &crate::markdown::hard_breaks(&todo.what),
-            ),
-            cx,
-        );
-        let what = div().flex_1().min_w_0().child(what);
+        let what = self.todo_what(todo, place, cx);
+        let what = div().flex_1().min_w_0().text_size(rem(13.5)).child(what);
         if todo.when.trim().is_empty() {
             return what.into_any_element();
         }
-        let editing_when = editing.is_some_and(|e| e.part == Part::When);
-        let when = part(
+        let when = self.todo_part(
+            todo,
+            place,
             Part::When,
             div()
+                .text_size(rem(13.))
                 .text_color(theme::fg_muted())
                 .child(todo.when.clone())
                 .into_any_element(),
             cx,
         );
-        // Side by side, each wrapping in its own column: the when as wide as
-        // it reads, up to 40 %, the arrow on the first line, the what the
-        // rest.
+        // "When" and the when over the what.
         div()
             .flex()
-            .items_start()
-            .gap_2()
+            .flex_col()
+            .gap(rem(3.))
             .child(
                 div()
-                    .min_w_0()
-                    .max_w(relative(WHEN_SHARE))
-                    .when(editing_when, |d| d.w(relative(WHEN_SHARE)))
-                    .child(when),
+                    .flex()
+                    .items_start()
+                    .gap(rem(6.))
+                    // On the when's first line, however many it takes.
+                    .child(
+                        div()
+                            .flex_none()
+                            .pt(rem(2.5))
+                            .text_size(rem(10.5))
+                            .text_color(theme::fg_faint())
+                            .child("WHEN"),
+                    )
+                    .child(div().flex_1().min_w_0().child(when)),
             )
-            .child(div().flex_none().text_color(theme::fg_faint()).child("→"))
             .child(what)
+            .into_any_element()
+    }
+
+    /// A to-do's what, in markdown with its line breaks kept, its long
+    /// commands in blocks; a double click edits it in place.
+    pub(crate) fn todo_what(&self, todo: &Todo, place: &str, cx: &mut Context<Self>) -> AnyElement {
+        let shown = crate::markdown::markdown(
+            SharedString::from(format!("todo-what-{place}-{}", todo.id.0)),
+            &crate::markdown::hard_breaks(&crate::todo_text::long_code_in_blocks(&todo.what)),
+        );
+        self.todo_part(todo, place, Part::What, shown, cx)
+    }
+
+    /// One part of to-do `todo` as `shown`, or its in-place edit box while
+    /// it is edited there; a double click starts that edit.
+    pub(crate) fn todo_part(
+        &self,
+        todo: &Todo,
+        place: &str,
+        part: Part,
+        shown: AnyElement,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = todo.id;
+        let editing = self
+            .todos
+            .editing
+            .as_ref()
+            .filter(|e| e.id == id && e.place == place && e.part == part);
+        if let Some(e) = editing {
+            return div()
+                .w_full()
+                .child(crate::widgets::in_place(
+                    Textarea::new(&e.input).appearance(false),
+                ))
+                .into_any_element();
+        }
+        let todo = todo.clone();
+        let place = place.to_owned();
+        div()
+            .id(SharedString::from(format!(
+                "todo-{part:?}-{place}-{}",
+                id.0
+            )))
+            .min_w_0()
+            .max_w_full()
+            .cursor_text()
+            .child(shown)
+            .on_click(
+                cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                    if event.click_count() == 2 {
+                        this.edit_todo_part(&todo, &place, part, window, cx);
+                    }
+                }),
+            )
             .into_any_element()
     }
 
@@ -410,7 +438,8 @@ impl Workspace {
     }
 
     /// The buttons at the main pane's top right: the to-dos', with how many
-    /// are open in every flow, opening their page (TODO-3); then, on a
+    /// are open in every flow, opening their page or, on it, closing it
+    /// (TODO-3); then, on a
     /// flow while the right pane is closed, the one opening it again.
     pub(crate) fn todos_corner(&self, cx: &mut Context<Self>) -> AnyElement {
         let count = open_todos(&self.snapshot.todos, None);
@@ -439,9 +468,8 @@ impl Workspace {
                     .when(here, |d| d.bg(theme::accent_soft()).text_color(theme::fg()))
                     .child(icon(Icon::Todo, theme::fg_muted(), 15.))
                     .when(count > 0, |d| d.child(count.to_string()))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_screen(Screen::Todos, window, cx);
-                    })),
+                    // Clicked again on the page, it goes back to the place before.
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_todos(window, cx))),
             )
             .when(reopen, |d| {
                 d.child(
@@ -554,25 +582,19 @@ impl Workspace {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(rem(13.5))
+                            .text_size(rem(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(view.flow.title.clone()),
                     )
                     .children(project.map(|name| {
                         div()
                             .text_size(rem(12.))
-                            .text_color(theme::fg_faint())
+                            .text_color(theme::fg_muted())
                             .child(name)
                     })),
             )
             .child(div().flex_1())
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(rem(12.))
-                    .text_color(theme::fg_faint())
-                    .child(format!("{}/{} done", done.len(), done.len() + open.len())),
-            )
+            .child(progress(done.len(), done.len() + open.len()))
             .child(
                 div()
                     .flex_none()
@@ -598,15 +620,20 @@ impl Workspace {
             None,
             rows,
             move |header| {
-                header.when(dragged, |d| d.opacity(0.)).on_drag(
-                    DraggedTodoFlow(flow),
-                    move |_, grip, window, cx| {
+                header
+                    // The card's head, as wide as it.
+                    .px(rem(14.))
+                    .py(rem(11.))
+                    // The card's top corners, its border aside.
+                    .rounded_none()
+                    .rounded_t(rem(11.))
+                    .when(dragged, |d| d.opacity(0.))
+                    .on_drag(DraggedTodoFlow(flow), move |_, grip, window, cx| {
                         let what = (Lead::Mark(color), name.clone(), count);
                         // The group's whole width, as it shows.
                         let width = column.get().map_or(grip.x, |b| b.size.width);
                         cx.new(|cx| DragLine::new(what, width, grip.x, window, cx))
-                    },
-                )
+                    })
             },
         );
         div()
@@ -618,10 +645,52 @@ impl Workspace {
                 |this| &mut this.todos.drag,
                 cx,
             ))
-            .child(group)
+            // A card per flow, as Doctor's.
+            .child(
+                div()
+                    .rounded_xl()
+                    .border_1()
+                    .border_color(theme::border())
+                    .bg(theme::panel())
+                    .overflow_hidden()
+                    .child(group),
+            )
             .child(crate::widgets::probe(self.todos.column.clone()))
             .into_any_element()
     }
+}
+
+/// How many of a flow's to-dos are done: a short bar, then "1/3 done".
+fn progress(done: usize, total: usize) -> AnyElement {
+    #[allow(clippy::cast_precision_loss)]
+    let share = if total == 0 {
+        0.
+    } else {
+        done as f32 / total as f32
+    };
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(rem(7.))
+        .text_size(rem(12.))
+        .text_color(theme::fg_muted())
+        .child(
+            div()
+                .w(rem(36.))
+                .h(rem(3.))
+                .rounded_full()
+                .bg(theme::surface_2())
+                .child(
+                    div()
+                        .h_full()
+                        .w(relative(share))
+                        .rounded_full()
+                        .bg(theme::fg_muted()),
+                ),
+        )
+        .child(format!("{done}/{total} done"))
+        .into_any_element()
 }
 
 /// The colour of a to-do open for `age_ms`: muted its first two days,
@@ -637,7 +706,12 @@ fn age_color(age_ms: i64) -> gpui::Rgba {
 
 /// A to-do's box: a click ticks an open one (done at once, with a note to
 /// undo it), or opens a done one again.
-fn check(id: TodoId, done: bool, place: &str, cx: &mut Context<Workspace>) -> AnyElement {
+pub(crate) fn check(
+    id: TodoId,
+    done: bool,
+    place: &str,
+    cx: &mut Context<Workspace>,
+) -> AnyElement {
     let (glyph, color) = if done {
         (Icon::Passed, theme::ok())
     } else {
@@ -662,7 +736,12 @@ fn check(id: TodoId, done: bool, place: &str, cx: &mut Context<Workspace>) -> An
 
 /// A to-do's small red bin, shown on hover: a click removes it at once,
 /// with a note to undo it.
-fn remove(id: TodoId, group: SharedString, place: &str, cx: &mut Context<Workspace>) -> AnyElement {
+pub(crate) fn remove(
+    id: TodoId,
+    group: SharedString,
+    place: &str,
+    cx: &mut Context<Workspace>,
+) -> AnyElement {
     div()
         .id(SharedString::from(format!("todo-remove-{place}-{}", id.0)))
         .flex_none()

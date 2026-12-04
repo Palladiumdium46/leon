@@ -260,6 +260,7 @@ fn recorded_issue_on_three_boards() {
         number: 101,
         title: "Retry failed uploads".into(),
         url: "https://github.com/acme/api/issues/101".into(),
+        closed: false,
         labels: vec![],
         updated_at: 1_794_237_768_000,
         status: Some(option("Backlog", 0, "GREEN")),
@@ -293,6 +294,22 @@ fn recorded_issue_with_a_comment() {
             at: 1_794_238_669_000,
         }]
     );
+}
+
+/// An issue is closed only when GitHub says so; one recorded before Leon
+/// asked for its state reads as open (GH-10).
+#[test]
+fn closed_only_when_github_says_so() {
+    let recorded: serde_json::Value =
+        serde_json::from_str(include_str!("../../fixtures/gh/2.101.0/issue-comment.json")).unwrap();
+    for (state, closed) in [(Some("CLOSED"), true), (Some("OPEN"), false), (None, false)] {
+        let mut json = recorded.clone();
+        if let Some(state) = state {
+            json["data"]["repository"]["issue"]["state"] = json!(state);
+        }
+        let found = issue(&json.to_string()).unwrap().unwrap();
+        assert_eq!(found.closed, closed, "{state:?}");
+    }
 }
 
 /// Recorded and scrubbed like the ones above: the list with board fields.
@@ -389,6 +406,7 @@ fn recorded_search_issues() {
             title: "CLI reports `delete_repo` scope needed on 403 for /dependabot/alerts endpoint"
                 .into(),
             url: "https://github.com/cli/cli/issues/14962".into(),
+            closed: false,
             labels: ["bug", "priority-3", "needs-investigation", "gh-api"]
                 .map(label)
                 .to_vec(),

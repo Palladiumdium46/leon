@@ -671,3 +671,36 @@ async fn a_message_sent_while_the_agent_answers_goes_when_it_ends() {
             .any(|e| matches!(e, Entry::User { text } if text == "Never mind"))
     );
 }
+
+/// Leon stopping a CLI (here: new settings, read at its next start) ends
+/// what it ran inside: its subagents no longer count as running (CONV-13).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cli_stopped_by_leon_ends_its_subagents() {
+    let h = harness();
+    let id = new_flow(&h, BackendKind::ClaudeCode).await;
+    next_command(&h, 0).await;
+    emit(
+        &h,
+        0,
+        BackendEvent::Subagents(crate::Subagents {
+            started: 1,
+            running: 1,
+            doing: vec!["Build the game".into()],
+        }),
+    );
+    until(&h.core, "running", |s| {
+        s.conversations[&id].subagents.running == 1
+    })
+    .await;
+    let mut other = settings(BackendKind::ClaudeCode);
+    other.effort = Some("low".into());
+    h.core.send(Intent::ChangeSettings {
+        conversation: id,
+        settings: other,
+    });
+    let s = until(&h.core, "ended", |s| {
+        s.conversations[&id].subagents.running == 0
+    })
+    .await;
+    assert_eq!(s.conversations[&id].subagents.doing, Vec::<String>::new());
+}

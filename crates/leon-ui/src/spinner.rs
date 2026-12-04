@@ -96,28 +96,55 @@ fn between(keys: &[(f32, f32)], t: f32) -> f32 {
     v0 + (v1 - v0) * ((t - t0) / (t1 - t0)).clamp(0., 1.)
 }
 
-/// The square's outline, side 1 round the origin, turned and squashed:
-/// each corner a curve from one side to the next.
-fn outline(f: &Frame) -> Vec<[(f32, f32); 3]> {
+/// The loader's square at `f`: turned, then squashed.
+fn outline(f: &Frame) -> Outline {
     let small = 4. / 48.;
-    let corners = [
-        ((-0.5, -0.5), small),
-        ((0.5, -0.5), small),
-        ((0.5, 0.5), f.corner),
-        ((-0.5, 0.5), small),
-    ];
     let (sin, cos) = f.turn.to_radians().sin_cos();
-    let place = |(x, y): (f32, f32)| (x * cos - y * sin, (x * sin + y * cos) * f.squash);
-    (0..4)
-        .map(|i| {
-            let (p, r) = corners[i];
-            let (prev, _) = corners[(i + 3) % 4];
-            let (next, _) = corners[(i + 1) % 4];
-            // Sides are 1 long: a step of `r` towards a neighbour.
-            let toward = |q: (f32, f32)| (p.0 + (q.0 - p.0) * r, p.1 + (q.1 - p.1) * r);
-            [place(toward(prev)), place(p), place(toward(next))]
-        })
-        .collect()
+    square_outline([small, small, f.corner, small], |(x, y)| {
+        (x * cos - y * sin, (x * sin + y * cos) * f.squash)
+    })
+}
+
+/// A square's outline: per corner, where its curve starts, the corner,
+/// where it ends.
+pub(crate) type Outline = [[(f32, f32); 3]; 4];
+
+/// A square of side 1 round the origin, each corner rounded by its
+/// radius in `radii` (in sides: top left, top right, bottom right, bottom
+/// left), each point then through `place` (a turn, a squash…). The
+/// loader's and the game's square (GAME-1).
+pub(crate) fn square_outline(radii: [f32; 4], place: impl Fn((f32, f32)) -> (f32, f32)) -> Outline {
+    let corners = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
+    std::array::from_fn(|i| {
+        let (p, r) = (corners[i], radii[i]);
+        let prev = corners[(i + 3) % 4];
+        let next = corners[(i + 1) % 4];
+        // Sides are 1 long: a step of `r` towards a neighbour.
+        let toward = |q: (f32, f32)| (p.0 + (q.0 - p.0) * r, p.1 + (q.1 - p.1) * r);
+        [place(toward(prev)), place(p), place(toward(next))]
+    })
+}
+
+/// Fills `outline` in `color`, each point at `at` in the window.
+pub(crate) fn fill_outline(
+    outline: &Outline,
+    at: impl Fn((f32, f32)) -> gpui::Point<Pixels>,
+    color: Rgba,
+    window: &mut Window,
+) {
+    let mut path = PathBuilder::fill();
+    for (i, [from, corner, to]) in outline.iter().enumerate() {
+        if i == 0 {
+            path.move_to(at(*from));
+        } else {
+            path.line_to(at(*from));
+        }
+        path.curve_to(at(*to), at(*corner));
+    }
+    path.close();
+    if let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
 }
 
 /// Paints the shadow, then the square over it, in `bounds`.
@@ -140,19 +167,7 @@ fn paint(bounds: Bounds<Pixels>, frame: &Frame, color: Rgba, window: &mut Window
     );
     let centre = top + side / 2. + frame.drop * side;
     let at = |(x, y): (f32, f32)| point(px(mid + x * side), px(centre + y * side));
-    let mut path = PathBuilder::fill();
-    for (i, [from, corner, to]) in outline(frame).into_iter().enumerate() {
-        if i == 0 {
-            path.move_to(at(from));
-        } else {
-            path.line_to(at(from));
-        }
-        path.curve_to(at(to), at(corner));
-    }
-    path.close();
-    if let Ok(path) = path.build() {
-        window.paint_path(path, color);
-    }
+    fill_outline(&outline(frame), at, color, window);
 }
 
 #[cfg(test)]

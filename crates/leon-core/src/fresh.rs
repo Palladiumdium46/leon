@@ -23,7 +23,7 @@ impl Core {
                 }
             }
         }
-        let item = GhRef::pull_request(&pr.repo, pr.number);
+        let item = pr.item();
         if self.state.linked_prs.get(&item).is_some_and(same) {
             Arc::make_mut(&mut self.state.linked_prs).insert(item, pr.clone());
         }

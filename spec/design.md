@@ -41,7 +41,8 @@ maintainer first.
   Doctor, Connectors, the GitHub lists, the To do page, a new flow) leaves it
   out, and a flow shows it again as it was. Its tabs at the header's height (48), the close
   button at their right. Info is the whole flow's: PR rows under a
-  "Pull requests" section label, then issue rows under "Issues", no box. On Changes and Branch, one line (36) under the tabs names
+  "Pull requests" section label, then issue rows under "Issues", no box;
+  each group's merge rail first, when agents marked an order in it. On Changes and Branch, one line (36) under the tabs names
   the worktree they show, as Zed's two pickers — folder icon, the
   repository (a title picker when the flow works in several), its worktree
   by branch (a branch picker, mono and muted, when that repository has
@@ -80,10 +81,11 @@ maintainer first.
 - Radii: 4 small controls and chips (`rounded(rem(4))`), 6 buttons and rows
   (`rounded_md`), 8 cards (`rounded_lg`), 12 drawers and Doctor cards
   (`rounded_xl`), full for pills and dots.
-- Hairlines are 1 (`border`); a card's or menu's edge `border_strong`. A
-  coloured edge on the left (2–3) marks what needs the user, and only
-  that: a PR, an issue or an agent never carries a permanent colour bar;
-  its icon or name in its colour says it.
+- Hairlines are 1 (`border`); a card's or menu's edge `border_strong`.
+  What needs the user shows by its icon and pill; on the flow diagram, its
+  box's whole outline takes its colour too. No row carries a coloured edge,
+  and a PR, an issue or an agent never carries a permanent colour bar: its
+  icon or name in its colour says it.
 
 ## Typography
 
@@ -148,7 +150,7 @@ hex elsewhere except GitHub's own label colours and the agent palette:
 
 One vocabulary for an agent, a flow and a check:
 
-| State | Mark | Colour | Row edge | Pill / text |
+| State | Mark | Colour | Flow box outline | Pill / text |
 |---|---|---|---|---|
 | Working | the jumping square (loader) | accent | — | "Working…" |
 | Needs you | message icon; filled square | warn | amber | "Needs you" |
@@ -183,10 +185,11 @@ Use these; do not restyle them in place.
 | Small text action | `widgets::text_action` | 11.5, muted, hover `surface_2` and `fg` ("+ Add project", "Remove", "Open in Zed" at the end of a diff's file header, "Mark as unread" at the right of a flow's title bar, hidden when already unread) |
 | Segmented choice | `widgets::segmented` | options side by side, chosen one `accent_soft` |
 | Section label | `widgets::label` | 10.5 uppercase faint |
-| To-do row | `todos_view` | its box 16 (open: muted square; done or ticked: green checked), "<when> → <what>" side by side, then, open and on the To do page only (Info is too narrow), how long it has been open as a pill (`widgets::pill`, "3d", `left::ago`): muted its first two days, `warn` amber from two days, `err` red from a week: the when `fg_muted` as wide as it reads up to 40 %, a faint arrow on its first line, the what as markdown with line breaks kept taking the rest, each wrapping in its own column; on hover a small red bin (`trash-2` 13, `err`) at its end that removes it; done: plain, struck through, muted. Ticked or binned, it goes at once, and the undo note shows (below). A double click on its when or what turns that part into an in-place edit (below). Info: under the PRs and issues, "To do" (a fold toggle: chevron 15 then the label; folded, the open count faint after it, the whole section hidden, the same in every flow), then a row like a to-do's: a faint empty box, "When…" (40 %) → "What to do", Enter in either adds it, then "N done" folded |
+| To-do row | `todos_view`, `todo_info` | Info: an open one is one line (12 in, 6 above and below, radius 6, `surface` on hover): its box, its what as plain text cut with an ellipsis (13), its bin on hover, a faint chevron 13; a click on the text or the chevron unfolds it on `surface`: its whole what (as below), then its when 12 `fg_muted`, each editable in place; a done one as on the page but without the line. On the To do page, each under a `border` line (11 above, 12 below, 14 in like its card's head): its box 16 (open: muted square; done or ticked: green checked), then "WHEN" (10.5, faint, as section labels) on the when's first line, the when 13 `fg_muted` wrapping beside it, over the what (13.5, markdown with line breaks kept; a command in backticks over 52 characters cut to its first 26 and an ellipsis, in full in a code block after the what: `todo_text`); the what alone when it waits for nothing; then, on the To do page only, how long it has been open as a pill (`widgets::pill`, "3d", `left::ago`): muted its first two days, `warn` amber from two days, `err` red from a week; on hover a small red bin (`trash-2` 13, `err`) at its end that removes it; done: plain, struck through, muted. Ticked or binned, it goes at once, and the undo note shows (below). A double click on its when or what turns that part into an in-place edit (below). To do page: a `panel` card per flow, radius 12, `border`, like Doctor's: its head 14 in (chevron, mark, title 14 semibold, project 12 muted, then a 36 × 3 bar of the done share in `fg_muted` on `surface_2` and "1/3 done" 12 muted, then "Open flow"). Info: under the PRs and issues, "To do" (a fold toggle: chevron 15 then the label; folded, the open count faint after it, the whole section hidden, the same in every flow), then a row like a to-do's: a faint empty box, "When…" over "What to do", Enter in either adds it, then "N done" folded |
 | To-dos button | `todos_view::todos_corner` | at the main pane's top right (headers keep 72 free): list icon 15 + how many are open, quiet until hovered, `accent_soft` on the To do page it opens. On a flow with the right pane closed, the button opening that pane (`panel-right` 16) sits right of it, the flow's header keeping 36 more free |
 | In-place edit | `widgets::in_place` | a flow's name in its row, a to-do's part: the text box with no border and no focus ring, on `surface_2`, radius 4, its text at 13 exactly where the text was (its 4 inset taken back), growing with its lines |
 | To do page | `todos_view::render_todos` | a page like the GitHub lists: `pane_header` with "N open", then one foldable group per flow, in the user's order, dragged by its header (`Workspace::group_with`, no count: its mark in its pull requests' colour, `flow_prs::prs_color`, as on its left-pane row, `fg_faint` without any; title 13.5 semibold and project faint, a click on them folding the group as on the rest of the header; on the right "1/3 done" 12 faint and "Open flow" (`gh_rows::flow_link`), the one way to open the flow from there), its open to-do rows; no done ones (they show in the flow's Info) |
+| Merge rail | `info_rail::rail_view` | Info only, the same for pull requests (under "Pull requests") and issues (under "Issues"), and only for a kind with an order agents marked (GH-10; a pull request only waits for pull requests, an issue for issues); without one, that group is unchanged. First "Next: #412" as an `ok` pill (`widgets::pill`, none when nothing can be done now) then "1 of 3 merged" ("1 of 3 closed" for issues; 12 muted), 12 in, 2 above and 4 below; then each item on the rail, in order, as its usual row set in 24, beside a square 14 (radius 3, edge 1.5, 10.5 bold) level with the row's icon on a 2-wide `border_strong` line 20 from the left: done (merged, or a closed issue, as GitHub shows a completed one), filled `merged` with a ✓ in `window`; next, `panel` with an `ok` edge and its number in `ok`; waiting, `panel` with a dashed `fg_faint` edge and its number in `fg_muted`. The group's other items follow as before |
 | State mark | `widgets::mark`, `widgets::status_dot` | see Status |
 | Fold header | `widgets::fold_toggle` | chevron 15 + title; folded state saved |
 | Empty state | `widgets::empty` | 12.5 faint |
@@ -211,7 +214,7 @@ Use these; do not restyle them in place.
 | List of short values in Settings | `settings_fold::fold_patterns` | Diffs' fold patterns: each a chip (mono 12, `surface_2`, radius 4) ending with a cross (`x` 11) that removes it; under them a one-line box (420 wide) and Add, Enter adding too; a value refused says why under the box in `err` red; each change saved at once, no Save button |
 | Notice in a conversation | `transcript` (`Entry::Notice`) | "You answered: …", "Stopped by you", a setting changed: 12 faint, left, where a tool row's name starts (20 in, past its chevron and gap), so an answer reads under the tool it allowed; never centred |
 | Update card | `update_view::update_card` | Doctor's first card while there is something to say about Leon's own update (none when up to date): a Doctor card, `info` icon 16 in `accent`, the title says the state ("Leon 0.5.0 is available", "Updating to…", "…is installed", "…could not be installed"); one row: what it means, muted (the error in `err` red), then its buttons on the right — Update (primary, macOS app only) and Release notes; "Updating…" at 60 %; Restart Leon (primary); Try again and Release notes |
-| Queued message | `queued::queued_lines` | above the message box, one line per message waiting for the answer to end: "Queued" in `accent`, its first line 12 muted, cut with an ellipsis, then "Edit" (none while one is edited) and "Remove" (small text actions). While the agent answers and the box holds text, "Queue" (primary) shows beside Stop |
+| Queued message | `queued::queued_lines` | right above the message box, under what the agent is doing (its running commands, subagents, the agents it waits for), one line per message waiting for the answer to end: "Queued" in `accent`, its first line 12 muted, cut with an ellipsis, then "Edit" (none while one is edited) and "Remove" (small text actions). While the agent answers and the box holds text, "Queue" (primary) shows beside Stop |
 | Question card | composer | amber edge, "QUESTION" label, title, detail (mono 12.5 on `surface_2`, wrapping, one line each: `$ <command>`, then each path), one button per option (first primary) |
 | Hover list | e.g. a flow's PRs (`flow_prs`) | `overlay`, `border_strong`, shadow, 340 wide, body text 13 set on it (it is drawn outside the window's root); PR rows folded to one line |
 | A flow's PRs in its row | `flow_prs::flow_prs` | the leading state's PR icon 13 and how many, in that state's colour; in `warn` amber (the running CI indicator's) while an open one's checks run; in `err` red when an open one is blocked (a failed check, a conflict), red first; no separate mark |
@@ -220,9 +223,11 @@ Use these; do not restyle them in place.
 | Agent tab | `Workspace::tab_button`, `flow_pane::close_tab` | the flow's tab row under its title: its status mark, its name, then a cross (`x` 12, faint, padding 2, radius 4, hover `surface_2`) on the tab shown and on a hovered one, its room kept on the others; the tab shown underlined in `accent`. The Flow tab has no cross |
 | Undo note | `todo_undo.rs` | the flash's box (`flash::toast`) at the window's bottom right, 6 s: "To-do done" or "To-do removed", then "Undo" (12.5, accent); a newer tick or removal takes its place |
 | Icon button | `widgets::icon_button` | an icon 13 muted, its words 11.5 muted after it when given, 3 around, radius 4, hover `surface_2`: the copy button (`clipboard::copy_button`: a code block, the right pane's branch), "Open in Zed" on the right pane's worktree line |
+| Flow box | `flow_card::Card` | 250 × 82, `surface`, radius 10, a 1 `border_strong` edge: a band 27 high in the agent's colour at 13 % (the agent 11 semibold in its colour, "You" as an `ok` pill when the user wrote to it, the model 11 muted at the right), then, 12 in and in the middle of the room left (9 above and below, 7 between its two lines): the name 12.5 semibold and the status pill (`widgets::pill`, its state's colour, "Done" muted, at most 60 % of the line), then the folder icon, the repository in `fg`, "·", the branch icon and the branch mono, 11.5 muted. What needs the user outlines the whole box (1.5) in its colour, in place of the edge |
 | Flow diagram line | `flow_paint::Arrow`, `flow_paint::legend` | 1.6 wide (2.8 while its messages are open), head 9: a prompt `accent` solid, a report `fg_muted` dashed 5/4, a question `warn`. "Hands off to": `fg` at 85 %, 2.2 wide, dashed 7/5, one head at the conversation that carries on, no label. The arrows between a conversation and the one that started it, when it carries on another's work: 22 % opacity, their label too. A hovered box of a chain of hand-offs lights up its own (a box in no chain, nothing): what it does not, boxes, lines and labels, at 13 % opacity, at once; the lines between lit boxes in full, faint ones too. Legend at the bottom left: an 18 × 2 bar in each line's colour and its name, "hands off to" last |
 | Copied | `clipboard::copy` | "✓ Copied" just above the click, 1.2 s |
 | Tooltip | — | none yet; prefer visible text |
+| Game (GAME-1) | `game.rs`, `game/paint.rs`, `game/hud.rs`, `game/card_view.rs`, `game/fx.rs`, `game/pose.rs` | one layer over the whole window, over menus and pickers too, no mouse but its card's, nothing showing the ground; in pixels, not rems (the game's world is the window's pixels). The square 11, `accent`, corners 2, drawn as the loader's square (`spinner::square_outline`), shaped round the middle of its bottom, with two eyes (1.6 × 2.6, rounded, `window`, 4.2 apart, 1.2 above its middle) that look 1.4 ahead and up to 0.9 up or down and blink; outlined 1.5 around in the colour of the power it has (the one lasting longest), the outline blinking at 4 Hz its last 3 s; `fg` for 0.1 s when it picks one up. The destination a flag 12 high (pole 1.5 wide `fg_muted`, pennant a triangle in `ok`), a beacon ring in `ok` (1 wide). Power-ups 12 marks, each in its power's colour: one triangle up (higher jump, `agent_color(3)` yellow), two stacked (double jump, `agent_color(1)` purple), a flat bar a third high (glide, `agent_color(2)` teal), an arrow head right with a dash behind it (dash, `agent_color(6)` orange), an upright bar with a chevron off it (wall jump, `agent_color(4)` pink), three 2 × 2 dots going round each at 9. Dust: squares 2.5 shrinking to 0, `fg_muted`, 45 % fading out; confetti 2 × 3 in `accent`, `ok`, `warn` and `merged`; rings 1.5 wide; afterimages the square in `accent` at 25 % fading out. "+1" 13 semibold `ok` over a flag reached, rising 20 over 0.8 s; a power's name 13 semibold in its colour, rising 16 over 1 s, as they fade. The game's card, a small window floating over Leon (in rems, as the interface): 230 wide, `overlay`, a 1 px `border_strong` edge, radius 10, `shadow_lg`; it starts at the top right, 16 from the right, under the header and the flash's place (header + 12 + 52), and goes where the user drags it by its title bar, inside the window, kept there for the next game (in memory only). Title bar (10 × 6 inside, 7 apart): a grip "⋮⋮" 10 `fg_faint`, the accent status mark 8 (radius 2), "Game" 12 semibold, then two buttons 20 × 20, radius 5, `fg_muted`, `surface_2` and `fg` on hover: "–" folds the card to its title bar (again opens it), × (the Close icon 11) quits the game as its quit key does. Under a 1 px `border` line (10 in from each side): "SCORE" 10.5 `fg_faint`, the score 22 bold `fg` under it, "best 7" 12 `fg_muted` beside (the best since Leon started, in memory only), and at the right, while the flag is timed, a ring 34 (track `surface_2`, 3 wide; the time left 3 wide from its top clockwise) with the seconds 11 bold inside, `ok`, then `warn` from 2 s, `err` from 1 s; nothing there when the flag is not timed. Then a row of chips, one per power running (5 apart, 10 in): 20 high, 7 inside, radius 4, its colour at 18 %, its mark 10, its name and seconds 11.5 semibold in its colour, a bar 2 high along its bottom draining with its time out of the time it had when last picked up; the chip at 35 % every other quarter second in its last 3 s. The card is ground: one solid block. A timed flag (from 10 points) has a ring round it (radius 11, 2.5 wide) that empties clockwise from its top as its time runs out, `ok`, then `warn` from 2 s, `err` from 1 s; its seconds are on the card. A flag may float in the air: it then hovers ±2 every 1.6 s. At 10 points, "Timed flags from now on!" 13 semibold `warn` rises 12 over the square for 2.2 s. Leon out on its own (GAME-2) is the same square with none of the rest: no flag, power-up, card, hint or word, no power outline (its chosen powers are always on, so nothing to show). Settings' game section ends with "Leon alone always has" (13 `fg`) and a box per power (the to-do box: `Passed` in `ok` ticked, `Pending` in `fg_muted` not, 16, its name 13 `fg_muted` beside), saved at once. Every piece is a path, so the game never stands on itself |
 
 ## Icons
 
@@ -252,6 +257,44 @@ Only what shows work going on moves:
   With reduced motion, the loader shows instead. Its status line is in
   `accent` while it works and while it waits for another agent ("Waiting
   for coder 1").
+- **The game** (GAME-1), while the user plays it, frame by frame (drawn
+  between physics steps), sized to read at 11 px. The square: pops in at
+  its start (scale 0 → 1, back-out, 0.25 s, 6 puffs of dust), again when
+  it falls off the window's bottom; stretches to 0.71 × 1.40 on a jump or
+  a wall kick, squashes on landing by its impact k (fall speed / 840):
+  height 1 − 0.5k, width its inverse, none under k 0.15, with 4 + 6k
+  puffs; stretches falling (height up to 1 + 0.25 × speed / 840); every
+  recovery one spring (5 Hz, damping 0.4), width × height kept about 1.
+  Running, it leans up to 12° (5 Hz, damping 0.45: it lags as it starts
+  and rocks past upright as it stops) and drifts up to 3 px behind as it
+  speeds up, ahead as it slows (6 Hz, damping 0.45); idle it breathes
+  (height ±4 % at 0.5 Hz); its eyes look where it goes (10 Hz, damping
+  0.7) and blink 0.12 s about every 3.7 s. It squashes 1.25 × 0.80 with 3
+  puffs when it turns round running, teeters ±5° at 3 Hz standing idle
+  past an edge, spins a full turn in 0.15 s (ease-out) as it dashes in the air (not on the ground: it would roll through the floor), and in 0.28 s (ease-out) on a double jump; standing, it is drawn lifted just enough that a lean or a turn never takes a corner under the floor
+  over a ring growing 3 → 14 under its feet, glides at 1.33 × 0.75
+  swaying ±4° at 2 Hz, puffs at its feet sliding down a wall and 4 puffs
+  at the wall when it kicks off, leaves afterimages (one every 1/40 s, 6
+  kept, fading over 0.15 s) faster than 600 px/s or dashing, puffs behind
+  it near its top speed, folds to 1.4 × 0 in 0.15 s when the game ends.
+  The destination's pennant waves ±1.5 at 2 Hz, a beacon ring every 1.5 s
+  (4 → 20, 0.9 s, ease-out, 30 % fading); reached: 50 ms hit-stop, the
+  flag swells to 1.35 and springs back, 14 confetti, a ring 6 → 36 in
+  0.35 s, "+1" rising 20 over 0.8 s, the next flag popping in 0.3 s later (0 → 1, back-out, 0.35 s). A new or moved flag calls the eye: 5 rings in `ok`, one every 0.4 s, each 6 → 30 over 0.6 s; and for 4 s an arrow (a triangle 6 long, 8 wide, `ok`) 20 from the square's middle points to it, fading in, out over its last 0.8 s, and out as the square gets within 120 of it; a timed flag run out, or one whose ground is gone, puffs (6 dust, a ring 4 → 16) and the next pops in elsewhere.
+  A power-up bobs ±2 (1.33 s) with its three dots going round every
+  1.5 s; picked up: 40 ms hit-stop, the mark shrinks into the square in
+  0.12 s, a ring 4 → 28 in its colour in 0.3 s, its name rising 16 over
+  1 s; a power ending puffs. Down and Jump standing drops it down through what
+  it stands on, stretched, with 3 puffs, where there is room under it;
+  where there is none it squashes a little (0.85). A flow diagram box it
+  stands on is a moving platform: pulled down by its weight, it sinks
+  about 17 px, a few px deeper after a hard landing, and never rises
+  under the square while it stands,
+  its arrows pulling its neighbours after it (the planner about 5 px),
+  and stays down while the square stands; when the square leaves, the
+  diagram springs back where it rested (about a quarter of a second) and
+  stops. No screenshake, no sound. With reduced
+  motion: no dust, confetti, afterimages or hit-stops.
 - Nothing else animates: no fades, no slides.
 
 ## Words

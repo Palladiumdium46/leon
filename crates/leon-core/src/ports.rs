@@ -776,12 +776,19 @@ pub enum AppToolCall {
         /// Absolute path.
         path: PathBuf,
     },
-    /// Link an issue or a pull request to the flow (CTX-2).
+    /// Link an issue or a pull request to the flow (CTX-2), and say what
+    /// must be done before it (GH-10).
     LinkGithub {
         /// Its GitHub link: `https://github.com/owner/name/issues/12` or
         /// `…/pull/12`.
         url: String,
+        /// The links of the issues and pull requests to be done before it,
+        /// in place of those said before (empty: none); `None` leaves them.
+        after: Option<Vec<String>>,
     },
+    /// List the flow's issues and pull requests, with their merge order
+    /// (GH-10).
+    ListGithub,
     /// Add a to-do for the user to the flow (TODO-1).
     AddTodo {
         /// What it waits for: an event, a date, an answer.

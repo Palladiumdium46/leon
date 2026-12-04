@@ -118,6 +118,7 @@ mod tests {
             updated_at: 0,
             folders: Vec::new(),
             links: Vec::new(),
+            after: Vec::new(),
             todo_position,
         };
         let todo = |flow, done| Todo {

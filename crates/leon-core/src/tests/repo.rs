@@ -173,6 +173,7 @@ impl GitHub for FakeGitHub {
             number,
             title: "Retries give up".into(),
             url: String::new(),
+            closed: false,
             labels: vec![],
             updated_at: 0,
             status: None,

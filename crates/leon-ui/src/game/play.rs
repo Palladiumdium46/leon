@@ -1,0 +1,221 @@
+//! A game frame by frame (GAME-1): the ground read again from the last
+//! frame when it changed, the world moved on, the animation fed with what
+//! happened. Everything a frame draws lives here, shared with the paint
+//! closure, so nothing is cloned per frame.
+
+use gpui::Scene;
+
+use super::body::Powers;
+use super::build::{Builder, Prim};
+use super::fx::{Fx, GHOST_SPEED, Ghost};
+use super::ground::Ground;
+use super::pose::{Pose, Shape, State};
+use super::rect::Rect;
+use super::scene::{self, Shapes};
+use super::tuning::{MAX_FRAME, RUN, SIDE};
+use super::world::{Event, NEXT_GOAL, World};
+use crate::game::Weight;
+
+/// How long a destination takes to pop in, and to celebrate once reached.
+pub(crate) const POP_TIME: f32 = 0.35;
+
+#[derive(Debug)]
+pub(crate) struct Play {
+    pub world: World,
+    pub fx: Fx,
+    pub pose: Pose,
+    pub ground: Ground,
+    /// Where the game's words were drawn last: not ground.
+    pub words: Vec<Rect>,
+    previous: Ground,
+    prims: Vec<Prim>,
+    last_prims: Vec<Prim>,
+    builder: Builder,
+    solids: Vec<Rect>,
+}
+
+impl Play {
+    /// A game on the frame `scene` (`scale` device pixels a logical one,
+    /// a window `size`).
+    pub(crate) fn new(
+        frame: (&Scene, f32, (f32, f32)),
+        shapes: &Shapes,
+        seed: u64,
+        (still, alone): (bool, Option<Powers>),
+    ) -> Self {
+        let (scene, scale, (width, height)) = frame;
+        let (mut builder, mut prims, mut solids) = (Builder::default(), Vec::new(), Vec::new());
+        scene::read(scene, scale, (&[], shapes), &mut prims);
+        builder.build(&prims, width, height, &mut solids);
+        let mut ground = Ground::new(width, height);
+        ground.rebuild(width, height, &solids);
+        ground.set_open(&builder.open);
+        ground.set_objects(shapes.objects());
+        let mut play = Self {
+            world: match alone {
+                Some(powers) => World::alone(&ground, seed, still, powers),
+                None => World::new(&ground, seed, still),
+            },
+            fx: Fx::new(still, seed.rotate_left(17)),
+            pose: Pose::new(),
+            ground,
+            words: Vec::new(),
+            previous: Ground::new(width, height),
+            prims: Vec::new(),
+            last_prims: prims,
+            builder,
+            solids,
+        };
+        // Its first events: it pops in.
+        let middle = play.world.body.rect().centre();
+        play.fx.react(&play.world.events, 0., middle);
+        play.pose.react(&play.world.events, 0., (1., false));
+        play
+    }
+
+    /// Reads the last frame; when it differs from the one before, builds
+    /// the ground again and tells the world. Whether it changed.
+    pub(crate) fn read(
+        &mut self,
+        scene: &Scene,
+        scale: f32,
+        (width, height): (f32, f32),
+        shapes: &Shapes,
+    ) -> bool {
+        scene::read(scene, scale, (&self.words, shapes), &mut self.prims);
+        let same_size =
+            (self.ground.width - width).abs() < 0.01 && (self.ground.height - height).abs() < 0.01;
+        if same_size && self.prims == self.last_prims {
+            return false;
+        }
+        self.builder
+            .build(&self.prims, width, height, &mut self.solids);
+        std::mem::swap(&mut self.ground, &mut self.previous);
+        self.ground.rebuild(width, height, &self.solids);
+        self.ground.set_open(&self.builder.open);
+        self.ground.set_objects(shapes.objects());
+        std::mem::swap(&mut self.prims, &mut self.last_prims);
+        self.world.ground_changed(&self.previous, &self.ground);
+        true
+    }
+
+    /// Reads `scene` and builds its ground, timing each, without
+    /// keeping them: the preview's benchmark.
+    #[cfg(feature = "preview")]
+    pub(crate) fn time_ground(
+        &mut self,
+        scene: &Scene,
+        scale: f32,
+        (width, height): (f32, f32),
+    ) -> (std::time::Duration, std::time::Duration, usize, usize) {
+        let started = std::time::Instant::now();
+        scene::read(
+            scene,
+            scale,
+            (&self.words, &Shapes::default()),
+            &mut self.prims,
+        );
+        let read = started.elapsed();
+        let started = std::time::Instant::now();
+        let mut solids = Vec::new();
+        self.builder.build(&self.prims, width, height, &mut solids);
+        self.ground.rebuild(width, height, &solids);
+        (read, started.elapsed(), self.prims.len(), solids.len())
+    }
+
+    /// Moves everything on by a frame of `seconds`.
+    pub(crate) fn advance(&mut self, seconds: f32) {
+        let seconds = seconds.clamp(0., MAX_FRAME);
+        self.world.frame(seconds, &self.ground);
+        let now = self.world.clock;
+        let middle = self.world.body.rect().centre();
+        self.fx.react(&self.world.events, now, middle);
+        let body = &self.world.body;
+        self.pose
+            .react(&self.world.events, now, (body.facing, body.grounded()));
+        self.pose.update(&self.world.body, seconds);
+        let body = &self.world.body;
+        let fast = body.dashing() || body.vx.hypot(body.vy) > GHOST_SPEED;
+        let ghost = fast.then(|| Ghost {
+            born: now,
+            at: self.world.drawn_at(),
+            shape: self.shape(),
+        });
+        let running = body.grounded() && body.vx.abs() > 0.9 * RUN;
+        let puff = if body.sliding() {
+            // Against the wall, at its feet.
+            Some((body.x + SIDE / 2. + body.facing * SIDE / 2., body.y + SIDE))
+        } else {
+            running.then(|| (body.x + SIDE / 2. - body.facing * 4., body.y + SIDE))
+        };
+        self.fx.trail(now, ghost, puff);
+    }
+
+    /// Whether the square is hidden: under a drawer's or a dialog's
+    /// scrim, out of its panels.
+    pub(crate) fn hidden(&self) -> bool {
+        !self.ground.shown(&self.world.body.rect())
+    }
+
+    /// Where the square stands, for the flow diagram: the middle of its
+    /// feet while on the ground, and a landing's impact this frame.
+    pub(crate) fn weight(&self) -> Weight {
+        let body = &self.world.body;
+        let r = body.rect();
+        let landed = self.world.events.iter().find_map(|e| match e {
+            Event::Landed { impact, .. } => Some(*impact),
+            _ => None,
+        });
+        Weight {
+            at: body.grounded().then_some((r.x + SIDE / 2., r.bottom())),
+            landed: landed.unwrap_or(0.),
+        }
+    }
+
+    /// The square's shape now.
+    pub(crate) fn shape(&self) -> Shape {
+        let body = &self.world.body;
+        let idle = body.grounded() && body.vx == 0. && !self.world.input.any();
+        let middle = body.rect().centre().0;
+        let teeter = idle
+            && body
+                .support()
+                .is_some_and(|s| middle < s.x || middle > s.right());
+        let state = State {
+            idle,
+            teeter,
+            gliding: body.gliding(),
+        };
+        let mut shape = self
+            .pose
+            .shape(self.world.clock, state, self.world.quitting);
+        // Standing: drawn lifted just enough that no turned corner goes
+        // under what it stands on.
+        if body.grounded() {
+            shape.lift = shape.reach_below();
+        }
+        shape
+    }
+
+    /// Whether the next frame must come at once: something moves, an
+    /// effect or a spring runs, a power counts down, a destination pops
+    /// in or celebrates. Otherwise only the flag waves, slowly enough
+    /// for a few frames a second.
+    pub(crate) fn busy(&self) -> bool {
+        let now = self.world.clock;
+        let moving = self.world.moving() || self.fx.alive(now) || !self.pose.settled();
+        if !self.world.in_game() {
+            // Leon alone: frames only while something moves.
+            return moving;
+        }
+        moving
+            || self.world.active().next().is_some()
+            || self.world.goal_time.is_some()
+            || now < self.world.goal_since + super::paint::HINT.0
+            || self
+                .world
+                .reached_goal
+                .is_some_and(|(_, at)| now < at + NEXT_GOAL)
+            || now < 0.5
+    }
+}

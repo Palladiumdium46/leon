@@ -57,6 +57,7 @@ Ports and adapters: dependencies point inward, to the core and the domain.
 | 3 | `leon-ui` | Views, input → intents. The only crate that uses GPUI | domain, core |
 | 4 | `leon` (bin) | Builds the adapters, starts the core, starts the UI; Leon's own facts for Doctor (`about.rs`) and updating itself (`update.rs`: `Updater`) | any |
 | — | `xtask` | `cargo xtask ci`, `cargo xtask layers` | no Leon crate |
+| — | `vendor/gpui-pre` | GPUI's published crate, its last frame made public for the game (I37, `vendor/gpui-pre/LEON.md`); `[patch.crates-io]` builds it in place of crates.io's, the workspace excludes it | — |
 
 A new crate goes into both this table and `xtask/src/layers.rs`, or CI fails.
 
@@ -139,6 +140,22 @@ In code: `Flow` (`FlowId`, SQLite table `flows`) and `Conversation`
    linked ones; its issues its linked ones, then those its pull requests
    close (`closingIssuesReferences`). The right pane shows one folder at a
    time (`crates/leon-ui/src/right_folders.rs`).
+   Which link must be done before which (GH-10) is `Flow::after`
+   (`leon_domain::LinkAfter`, SQLite `link_after`, store migration 23, its
+   rows going with either of their `flow_links`; migration 24 dropped the
+   marks between kinds saved before), set by `link_github`'s `after`
+   (`Core::link_github` in `links.rs`: the items named are linked too, the
+   list replaces the item's old one; `leon_domain::set_after` refuses an
+   item after itself, after an item of the other kind — a pull request only
+   waits for pull requests, an issue for issues — or a loop).
+   `leon_domain::merge_rail(kind, …)` orders one kind's marked items (each
+   after what it waits for, ties by link order) and says which are done
+   (merged, or closed: `Issue::closed`), next or waiting; a mark between
+   kinds counts for no rail. `list_github` (`link_list.rs`) gives agents
+   both orders ("Merge order", "Issue order") and the other links; Info
+   draws each rail above the other items of its kind
+   (`crates/leon-ui/src/info_rail.rs`: `listed` and `rail_view`, the same
+   for both kinds), and nothing new without a mark.
    A flow's to-dos (TODO-1, `leon_domain::Todo`, SQLite `todos`) are added by
    the user (`Intent::AddTodo`) or an agent (`add_todo`, the author kept as
    its conversation), marked done or removed by the user or an agent of
@@ -311,6 +328,9 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
 - A pull request's checks count each job once, its latest run: the most
   recently started per name, workflow and event, a status once per context,
   as `gh pr checks` does (`checks.rs`); GitHub's rollup keeps every run.
+- An issue is read with its `state` (`IssueState`: `OPEN`, `CLOSED`,
+  schema read with `gh api graphql` 2026-12-03), kept as `Issue::closed`
+  for the issue rail (GH-10); recorded fixtures without it read as open.
 - Details (the drawer): one query for the issue (body, assignees, comments)
   or the PR (checks, reviewers, comments, description, unresolved review
   threads), by repository and number, read in
@@ -358,10 +378,14 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   `crates/leon-backends/src/claude_subagents.rs`, from its Agent tool calls
   and its `system` task events (`task_started` with `is_backgrounded`,
   `task_progress`, `task_notification`, `background_tasks_changed`; 2.1.332,
-  a real run, 2026-12-03), as `leon_core::Subagents` (started, running, what
+  a real run, 2026-12-03); a background `local_agent` task announced with no
+  Agent call seen (resumed with SendMessage, real run 2026-12-04) counts too;
+  as `leon_core::Subagents` (started, running, what
   each does); `Subagents::shown` makes an idle conversation with one still
   running show as working, and its flow too, while its own status stays idle
-  so a message to it is sent, not queued.
+  so a message to it is sent, not queued. Such a conversation's CLI is not
+  stopped as idle (`crates/leon-core/src/idle.rs`), and any CLI Leon stops
+  (`Core::drop_cli`) ends its subagents' count with it.
 - Coming back to Leon (`crates/leon-ui/src/presence.rs`): the window going
   behind another app sends `Intent::WindowActive(false)`; coming back sends
   nothing until the user's first click (not the one that only raised the
@@ -383,6 +407,154 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   window on a backdrop that blocks the mouse to everything behind.
 - Every pane's top row is 48 px (`widgets::HEADER_HEIGHT`) so the dividers
   line up.
+- The window's content (`crates/leon-ui/src/shell.rs`): it sets the
+  window's rem size (the zoom, SETTINGS-2) on every frame, as
+  gpui-component's root resets it at each frame's start and the cached
+  workspace does not draw every frame. Under
+  gpui-component's `Root`, a thin `Shell` view draws the workspace as a
+  cached view (`AnyView::cached`), and the game beside it while one is
+  open, deferred above every other deferred layer (menus, pickers) so it
+  draws over them. A frame where only the game changed replays the workspace's last
+  drawing: about 0.2 ms instead of 1.2 ms (release, 2720 × 1720 device
+  pixels, the preview's benchmark, 2026-12-03). The workspace still owns
+  the game entity, its keys and its focus.
+- The game (GAME-1): `crates/leon-ui/src/game.rs`, a view taking no
+  mouse but its card's, drawn over the workspace by the shell. Its ground is GPUI's last
+  rendered frame, read each game frame through `Window::rendered_scene`,
+  which GPUI keeps behind `bench-support` and Leon's vendored copy makes
+  public (I37, `vendor/gpui-pre/LEON.md`): `game/scene.rs` turns its quads
+  (GPUI's slices of a rounded quad merged back), glyph and icon sprites,
+  underlines and images into plain pieces with their content mask and
+  paint order (about 3 µs for 1,700 pieces); paths are not readable, so
+  the flow diagram's arrows are not ground, nor a faded arrow's label (the
+  flow view tells where those are; the others' labels are), nor a fill
+  under half opaque unless it is a row, a pill or a chip (64 px high at
+  most) tinted 10 % or more, a see-through unbordered row then solid whole
+  (a selected row); the game draws all its pieces as paths to stay out of
+  it, its words' areas being left out. `game/build.rs` makes the solids only when
+  the pieces differ from the last frame's (about 35 µs): glyphs merged
+  into line boxes, small boxes solid, large fills scenery but for their
+  drawn top and bottom borders (the flow diagram's boxes are solid whole,
+  taken from its layout: the flow view tells the game its area, its
+  boxes' places with an id each (the same from frame to frame) and its
+  labels' places as it draws, `game::Shapes` on the workspace; the game
+  renders before the cached workspace in a frame, so what the flow view
+  told last is what the frame read shows; each box is drawn when the
+  frame drew its quad, so a menu or a drawer over it hides it; the game's
+  card is one solid block the same way), thin upright strips
+  (≤ 10 px wide, over 40 px tall: pane dividers, scrollbars, handles) left
+  out so the square runs from pane to pane; the part of a piece a later
+  opaque fill covers is cut away, and a scrim (a see-through fill over 60 %
+  of the window: a drawer's or a dialog's backdrop; a fill and its border
+  are judged apart, a half-strong border still drawing a card's edges)
+  hides everything drawn
+  before it; while one shows, flags and power-ups go only in the opaque
+  panels drawn over it (`Ground::shown`).
+  `game/ground.rs` holds them with the window's sides and top (its bottom
+  is open) in a 64 px bucket grid, for sweeps, supports and carrying, the
+  named ones (boxes, card) by id; `game/follow.rs` follows those from
+  frame to frame however far or fast they move or the zoom changes: what
+  stands on one rides it (swept, so it slides off what is in the way), one
+  that comes over the square or sweeps past it puts it back on the side
+  it was on, squeezed up, aside or ahead when blocked, never through a
+  named solid; a randomized test runs the real carrying, push-out and
+  physics under moving, panned and zoomed boxes and a square doing
+  anything (300 seeds of 1,200 frames in the suite; 4,000 seeds of 2,400
+  frames once, none failing). Guessing which solid was which from frame
+  to frame (the nearest of the same size, all flow boxes being the same
+  size) and falling back to the shortest way out let the square through
+  a box. The
+  rest is pure and tested without GPUI: `game/input.rs` (keys held),
+  `game/tuning.rs` (the feel's numbers), `game/power.rs` (the five powers,
+  a step's and a frame's events), `game/body.rs` (the square's physics:
+  fixed 1/120 s steps, coyote time, a buffered and variable jump, and the
+  powers: higher and double jump, glide, dash, wall slide and jump),
+  `game/collide.rs` (moves against the ground: corner and ledge help, up
+  through a line or a box only when the square lands on top within its
+  jump, down through what it stands on with Down and Jump only when it
+  fits under it within a jump's height, push-out the way it came, else the
+  shortest, never through a named solid nor past the middle of a line that
+  grew over it; nothing pushed out while dropping through a line or
+  rising through one), `game/lift.rs` (a jump's height from how long it is held: its
+  speed kept while held, 0.035 to 0.115 s, then cut to 45 % and 3.1×
+  gravity when let go), `game/place.rs` (platforms, which a jump or a fall
+  connects), `game/world.rs` (steps fed by the frames with an
+  accumulator, hit-stops, a power picked again adding its time up to 3×,
+  a dash asked for waited for 0.1 s, falling off the bottom back to the
+  start, quitting), `game/alone.rs` (Leon out on its own, GAME-2: the
+  same world with `World::companion` set, no flag, power-up, score or
+  timer, the powers chosen in Settings always on, taken at once when
+  changed; it turns into the game
+  where it stands and back), `game/placing.rs` (a random start on the ground; the
+  destination where the square can get, 40 % of the time floating within
+  a jump over a top it can get to; one power-up more per flag, up to 8,
+  never 3 of a kind) and `game/keep.rs` (the ground read again: the square
+  carried with what it stood on, the game's card included, and out of
+  what came over it; a flag or a power-up keeps its place on the screen,
+  carried with what it stood on, nudged out of what came over it within
+  40 px, else moved elsewhere visibly, its time running on), `game/timer.rs` (from 10 points on, each flag's time:
+  2.5 s plus its way across and up or down at 220 px/s, 2 % less per
+  point past 10, never under 3 s; counted in steps, so hit-stops and an
+  inactive window pause it), `game/fx.rs` (dust, confetti, rings, afterimages, a
+  power's name: fixed buffers, closed-form motion on the game's clock),
+  `game/pose.rs` (squash and stretch springs, lean, drift, breathing,
+  eyes, flips). `game/play.rs` runs a frame and holds what it draws,
+  shared with the paint closure (`Rc<RefCell<…>>`, nothing cloned per
+  frame); `game/paint.rs` draws, the square through
+  `spinner::square_outline`, between its last two steps; `game/hud.rs`
+  lays out the floating words; `game/card.rs` places the game's card
+  (dragged by its title bar, inside the window, folded, closed to quit)
+  and `game/card_view.rs` draws it: the score (a point per flag), the
+  best since Leon started, a timed flag's ring, the powers running. What
+  lasts between games, in memory only, never saved, is the workspace's
+  `game::Kept`: the best score, what the views tell the game, where the
+  card was dropped. Frames come one after
+  the other while something moves, at about 30 a second when only the
+  flag waves and the square breathes, none while Leon is not the active
+  window; Leon alone at rest breathes, blinks and glances as in the game
+  at about 25 frames a second (`game::pace`; each about 0.3 ms of CPU, the
+  workspace replayed, release, the preview's benchmark, 2026-12-04), none
+  while the window is not the active one or Leon is hidden under a
+  drawer's scrim;
+  with nothing open nothing of this exists. The workspace opens the game
+  or Leon alone (`Game::start`, `ToggleGame`, `ToggleCompanion`): the
+  game's shortcut turns Leon alone into the game, and ending a game that
+  began so brings Leon alone back. Its keys
+  (`crates/leon-ui/src/game_keys.rs`) are caught first in
+  `intercept_keys` while it runs (its quit key, Esc by default, and its
+  toggle end it; every other key that types or edits text is dropped,
+  only ⌘/Ctrl shortcuts that edit nothing reach the app, and the focus
+  goes back to the workspace on each key and click, so no text box gets
+  the keyboard), their releases by the workspace root's
+  `capture_key_up`, and a key set to a modifier alone (Dash on Shift) by
+  its `on_modifiers_changed`; GPUI's keystroke for a modifier pressed and
+  let go alone is let through (caught, it stopped the modifiers' change
+  from reaching the game, so Dash stayed down and its next press was
+  lost); opening it moves the focus off any text box. Leon alone
+  (`alone_route`) takes keys only while no text box has the keyboard (any
+  focus but the workspace's), leaves Esc and the game's shortcut to the
+  app, takes no focus, and a click out of a text box, or its key to leave
+  one (`LeaveTextBox`, Esc by default: after closing what is open on top,
+  before Stop; `game_keys::escape_job`), gives the keyboard back to the
+  workspace. The game says where the square stands (`game::Weight`, window
+  pixels, and a landing's impact); the workspace hands it to the flow
+  diagram (`crates/leon-ui/src/flow_weight.rs`), which finds the box under
+  it and says how hard to pull it (20 px, up to 8 more after a hard
+  landing, held while the square stands: the pull never eases off, and
+  the weighed box never rises under the square); `Sim::tick` makes it a
+  moving platform: while a
+  weight is on, and until the diagram is back, each box is tied to where
+  it rested by a weak spring (15 % of the way a step), the weighed one to
+  a place that far under by a stronger one (40 %); its arrows drag its
+  neighbours; once the weight is gone the ties bring every box back and
+  go (within 1 px, put there; held off by a drag, untied and left to the
+  forces); a drag meanwhile makes the layout then the rest. The flow view
+  runs a step whenever the boxes are tied (`Sim::needs_step`): when the
+  square left a still diagram nothing moved, no step ran, and the box
+  stayed down. The square
+  rides the box through `game/follow.rs`. The preview draws the ground
+  outlined over screens and popups and times a game's frames
+  (`preview_game.rs`, `--bench`).
 
 ## Doctor
 

@@ -138,6 +138,8 @@ fn issue_node(issue: &Value) -> Option<Issue> {
         number: issue["number"].as_u64()?,
         title: text(&issue["title"])?,
         url: text(&issue["url"])?,
+        // `IssueState`: OPEN or CLOSED (schema read 2026-12-03).
+        closed: issue["state"].as_str() == Some("CLOSED"),
         labels: labels(issue),
         updated_at: issue["updatedAt"].as_str().and_then(unix_ms).unwrap_or(0),
         status,

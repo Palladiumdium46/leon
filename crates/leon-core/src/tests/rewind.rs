@@ -39,7 +39,15 @@ async fn going_back_drops_later_entries_and_restarts_with_context() {
     });
     next_command(&h, 0).await;
     answer(&h, 0, "Second answer");
-    let s = until(&h.core, "two turns", |s| entries(s, id).len() == 6).await;
+    until(&h.core, "two turns", |s| entries(s, id).len() == 6).await;
+    h.core.send(Intent::Send {
+        conversation: id,
+        text: "Third".into(),
+        images: Vec::new(),
+    });
+    next_command(&h, 0).await;
+    answer(&h, 0, "Third answer");
+    let s = until(&h.core, "three turns", |s| entries(s, id).len() == 9).await;
     assert_eq!(
         entries(&s, id)[3],
         Entry::User {
@@ -71,7 +79,7 @@ async fn going_back_drops_later_entries_and_restarts_with_context() {
     let kept = entries(&s, id);
     assert_eq!(kept[2], Entry::TurnEnd { usage: None });
     assert!(
-        matches!(&kept[3], Entry::Notice { text } if text.starts_with("Went back: 3 later entries"))
+        matches!(&kept[3], Entry::Notice { text } if text.starts_with("Went back: removed your message and, after it, 1 message, 2 answers."))
     );
     assert_eq!(
         kept[4],
@@ -81,6 +89,53 @@ async fn going_back_drops_later_entries_and_restarts_with_context() {
     );
     let stored = h.storage.entries(id).unwrap();
     assert_eq!(stored.len(), 5);
+}
+
+/// The user's last message, edited, keeps the CLI session: nothing the
+/// agent knew is lost, and it is told the new text replaces the old.
+#[tokio::test(flavor = "multi_thread")]
+async fn editing_the_last_message_keeps_the_session() {
+    let h = harness();
+    let id = new_flow(&h, BackendKind::ClaudeCode).await;
+    next_command(&h, 0).await;
+    emit(
+        &h,
+        0,
+        BackendEvent::Ready {
+            cli_session: "session-1".into(),
+        },
+    );
+    answer(&h, 0, "First answer");
+    until(&h.core, "answered", |s| entries(s, id).len() == 3).await;
+
+    h.core.send(Intent::Rewind {
+        conversation: id,
+        entry: 0,
+        text: "Other idea".into(),
+        images: Vec::new(),
+    });
+    let BackendCommand::Send(crate::ports::Prompt { text: message, .. }) =
+        next_command(&h, 0).await
+    else {
+        panic!("expected a message");
+    };
+    assert_eq!(message, format!("{}\n\nOther idea", leon_domain::REPLACES));
+    assert_eq!(h.backends.started.lock().unwrap().len(), 1, "same CLI");
+    let s = until(&h.core, "replaced", |s| entries(s, id).len() == 2).await;
+    let kept = entries(&s, id);
+    assert!(
+        matches!(&kept[0], Entry::Notice { text } if text.starts_with("Replaced your last message; removed after it: 1 answer."))
+    );
+    assert_eq!(
+        kept[1],
+        Entry::User {
+            text: "Other idea".into()
+        }
+    );
+    assert_eq!(
+        s.conversations[&id].conversation.cli_session.as_deref(),
+        Some("session-1")
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

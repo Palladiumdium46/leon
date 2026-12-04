@@ -1,6 +1,7 @@
 //! Renders Leon's main screens offscreen with sample data and saves them as
 //! PNG files. `cargo run -p leon-ui --example screenshots --features preview
-//! -- <folder>`.
+//! -- <folder>`; with `--bench` after the folder, times the game's frames
+//! over the shots named (GAME-1).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -210,6 +211,31 @@ fn flow(id: i64, project: i64, title: &str, unread: bool, pinned: bool) -> Flow 
             vec![
                 leon_domain::GhRef::issue("acme/payments-api", 401),
                 leon_domain::GhRef::pull_request("acme/payments-api", 398),
+                leon_domain::GhRef::pull_request("acme/payments-api", 412),
+                leon_domain::GhRef::pull_request("acme/web-dashboard", 77),
+                leon_domain::GhRef::issue("acme/web-dashboard", 31),
+                leon_domain::GhRef::issue("acme/payments-api", 395),
+            ]
+        } else {
+            Vec::new()
+        },
+        // Its agents marked a merge order (GH-10): #398, then #412, then the
+        // dashboard's #77; and an issue order: #395 (closed), then #401,
+        // then the dashboard's #31. The other flows have none: their Info is
+        // as before.
+        after: if id == 1 {
+            let mark = |link, after| leon_domain::LinkAfter { link, after };
+            let api = |n| leon_domain::GhRef::pull_request("acme/payments-api", n);
+            let web = leon_domain::GhRef::pull_request("acme/web-dashboard", 77);
+            let issue = |n| leon_domain::GhRef::issue("acme/payments-api", n);
+            vec![
+                mark(api(412), api(398)),
+                mark(web, api(412)),
+                mark(issue(401), issue(395)),
+                mark(
+                    leon_domain::GhRef::issue("acme/web-dashboard", 31),
+                    issue(401),
+                ),
             ]
         } else {
             Vec::new()
@@ -444,6 +470,7 @@ fn sample() -> Snapshot {
             issues: vec![
                 leon_domain::GhRef::issue("acme/payments-api", 401),
                 leon_domain::GhRef::issue("acme/web-dashboard", 31),
+                leon_domain::GhRef::issue("acme/payments-api", 395),
             ],
         },
         FlowView {
@@ -561,6 +588,7 @@ fn sample() -> Snapshot {
         git: repo::git(),
         prs: repo::prs(),
         linked_prs: repo::linked_prs(),
+        linked_issues: repo::linked_issues(),
         usage: repo::usage(),
         my_issues: repo::my_issues(),
         my_prs: repo::my_prs(),
@@ -607,15 +635,89 @@ fn main() {
     let _ = std::fs::create_dir_all(&out);
     // The shots named after the folder, else every one: `-- <folder> todos
     // settings` takes a second, all of them about twenty.
-    let only: Vec<String> = std::env::args().skip(2).collect();
+    // `--bench` times the game's frames over these shots instead.
+    let bench = std::env::args().any(|a| a == "--bench");
+    let only: Vec<String> = std::env::args()
+        .skip(2)
+        .filter(|a| a != "--bench")
+        .collect();
     let shots: Vec<_> = shots()
         .into_iter()
+        .chain(game_shots())
         .filter(|(name, _)| only.is_empty() || only.contains(name))
         .collect();
     let (core, _detached) = leon_core::detached(sample());
     gpui_platform::application()
         .with_assets(leon_ui::Assets)
-        .run(move |cx| capture(&core, shots, out, cx));
+        .run(move |cx| {
+            if bench {
+                leon_ui::preview::bench(&core, shots, cx);
+            } else {
+                capture(&core, shots, out, cx);
+            }
+        });
+}
+
+/// The game's shots (GAME-1): played over a conversation, then its ground
+/// outlined over four screens.
+fn game_shots() -> Vec<(String, Shot)> {
+    vec![
+        (
+            "game".to_owned(),
+            Shot::Game(Box::new(Shot::Conversation(FlowId(1))), false),
+        ),
+        (
+            "game-ground".to_owned(),
+            Shot::Game(Box::new(Shot::Conversation(FlowId(1))), true),
+        ),
+        (
+            "game-ground-flow".to_owned(),
+            Shot::Game(Box::new(Shot::Flow(FlowId(1))), true),
+        ),
+        (
+            "game-ground-todos".to_owned(),
+            Shot::Game(Box::new(Shot::Todos), true),
+        ),
+        (
+            "game-ground-settings".to_owned(),
+            Shot::Game(Box::new(Shot::Settings), true),
+        ),
+        // Over a popup: only what it shows is ground.
+        (
+            "game-ground-row-menu".to_owned(),
+            Shot::Game(Box::new(Shot::RowMenu(FlowId(1))), true),
+        ),
+        (
+            "game-ground-picker".to_owned(),
+            Shot::Game(Box::new(Shot::PickerOpen(FlowId(1), "session-model")), true),
+        ),
+        // Last: these leave the drawer open.
+        (
+            "game-ground-diff".to_owned(),
+            Shot::Game(
+                Box::new(Shot::Drawer(FlowId(1), "src/webhooks/retry.rs", false)),
+                true,
+            ),
+        ),
+        (
+            "game-ground-issue".to_owned(),
+            Shot::Game(
+                Box::new(Shot::Detail(Box::new(Detail::Issue(Box::new(
+                    repo::my_issues()[0].clone(),
+                ))))),
+                true,
+            ),
+        ),
+        (
+            "game-ground-pr".to_owned(),
+            Shot::Game(
+                Box::new(Shot::Detail(Box::new(Detail::PullRequest(Box::new(
+                    repo::prs()[std::path::Path::new(repo::API)].clone(),
+                ))))),
+                true,
+            ),
+        ),
+    ]
 }
 
 /// Each screenshot: its file name and the UI state it shows.

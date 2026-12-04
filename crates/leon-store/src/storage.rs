@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use leon_core::ports::{NewConversation, PortError, Storage, WaitingFor};
 use leon_domain::{
     BackendKind, Conversation, ConversationId, ConversationSettings, Flow, FlowId, GhKind, GhRef,
-    Project, ProjectId, TimedEntry, Todo, TodoId,
+    LinkAfter, Project, ProjectId, TimedEntry, Todo, TodoId,
 };
 use rusqlite::{Row, params};
 
@@ -42,17 +42,35 @@ fn kind_text(kind: GhKind) -> &'static str {
     }
 }
 
-/// A stored link; an unknown kind is skipped.
-fn link_row(row: &Row<'_>) -> rusqlite::Result<(i64, Option<GhRef>)> {
-    let kind: String = row.get(1)?;
-    let repo: String = row.get(2)?;
-    let number = u64::try_from(row.get::<_, i64>(3)?).unwrap_or_default();
-    let link = match kind.as_str() {
+/// An item's number as SQLite stores it.
+fn number(item: &GhRef) -> i64 {
+    i64::try_from(item.number).unwrap_or(i64::MAX)
+}
+
+/// The item in columns `at` (kind), `at + 1` (repository) and `at + 2`
+/// (number); an unknown kind is `None`.
+fn item_at(row: &Row<'_>, at: usize) -> rusqlite::Result<Option<GhRef>> {
+    let kind: String = row.get(at)?;
+    let repo: String = row.get(at + 1)?;
+    let number = u64::try_from(row.get::<_, i64>(at + 2)?).unwrap_or_default();
+    Ok(match kind.as_str() {
         "issue" => Some(GhRef::issue(&repo, number)),
         "pull_request" => Some(GhRef::pull_request(&repo, number)),
         _ => None,
-    };
-    Ok((row.get(0)?, link))
+    })
+}
+
+/// A stored link; an unknown kind is skipped.
+fn link_row(row: &Row<'_>) -> rusqlite::Result<(i64, Option<GhRef>)> {
+    Ok((row.get(0)?, item_at(row, 1)?))
+}
+
+/// A stored mark (GH-10); one with an unknown kind is skipped.
+fn mark_row(row: &Row<'_>) -> rusqlite::Result<(i64, Option<LinkAfter>)> {
+    let mark = item_at(row, 1)?
+        .zip(item_at(row, 4)?)
+        .map(|(link, after)| LinkAfter { link, after });
+    Ok((row.get(0)?, mark))
 }
 
 impl Store {
@@ -91,6 +109,7 @@ fn flow_row(row: &Row<'_>) -> rusqlite::Result<Flow> {
         updated_at: row.get(6)?,
         folders: folders(&row.get::<_, String>(7)?),
         links: Vec::new(),
+        after: Vec::new(),
         todo_position: row.get(8)?,
     })
 }
@@ -255,6 +274,18 @@ impl Storage for Store {
                 flow.links.push(link);
             }
         }
+        let mut marks = conn
+            .prepare_cached(
+                "SELECT flow_id, kind, repo, number, after_kind, after_repo, after_number
+                 FROM link_after ORDER BY rowid",
+            )
+            .map_err(err(C))?;
+        for row in marks.query_map([], mark_row).map_err(err(C))? {
+            let (id, mark) = row.map_err(err(C))?;
+            if let (Some(flow), Some(mark)) = (flows.iter_mut().find(|f| f.id.0 == id), mark) {
+                flow.after.push(mark);
+            }
+        }
         Ok(flows)
     }
 
@@ -288,6 +319,7 @@ impl Storage for Store {
             updated_at: now,
             folders: Vec::new(),
             links: Vec::new(),
+            after: Vec::new(),
             todo_position: 0,
         })
     }
@@ -312,17 +344,30 @@ impl Storage for Store {
             ],
         )
         .map_err(err(C))?;
-        // Its links, in their order.
+        // Its links, in their order, then which waits for which (deleting
+        // its links deletes those).
         tx.execute("DELETE FROM flow_links WHERE flow_id = ?1", [c.id.0])
             .map_err(err(C))?;
         for link in &c.links {
             tx.execute(
                 "INSERT OR IGNORE INTO flow_links (flow_id, kind, repo, number) VALUES (?1, ?2, ?3, ?4)",
+                params![c.id.0, kind_text(link.kind), link.repo, number(link)],
+            )
+            .map_err(err(C))?;
+        }
+        for mark in &c.after {
+            tx.execute(
+                "INSERT OR IGNORE INTO link_after
+                 (flow_id, kind, repo, number, after_kind, after_repo, after_number)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     c.id.0,
-                    kind_text(link.kind),
-                    link.repo,
-                    i64::try_from(link.number).unwrap_or(i64::MAX)
+                    kind_text(mark.link.kind),
+                    mark.link.repo,
+                    number(&mark.link),
+                    kind_text(mark.after.kind),
+                    mark.after.repo,
+                    number(&mark.after),
                 ],
             )
             .map_err(err(C))?;
@@ -521,7 +566,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use leon_core::ports::{NewConversation, Storage};
-    use leon_domain::{BackendKind, ConversationSettings, Entry, TimedEntry};
+    use leon_domain::{BackendKind, ConversationSettings, Entry, GhRef, LinkAfter, TimedEntry};
 
     use crate::Store;
 
@@ -560,6 +605,32 @@ mod tests {
             .map(|p| p.collapsed)
             .collect();
         assert_eq!(folded, [true, false]);
+    }
+
+    /// Which link waits for which is saved with the flow, in its order, and
+    /// a new list replaces the old one (GH-10).
+    #[test]
+    fn marks_round_trip_with_their_flow() {
+        let store = Store::open_in_memory().unwrap();
+        let project = store.add_project("api", Path::new("/code/api"), 1).unwrap();
+        let mut flow = store.create_flow(project.id, "Stack", 10).unwrap();
+        let (pr, issue) = (GhRef::pull_request, GhRef::issue);
+        flow.links = vec![issue("acme/api", 12), pr("acme/web", 7), pr("acme/web", 8)];
+        flow.after = vec![
+            LinkAfter {
+                link: pr("acme/web", 8),
+                after: pr("acme/web", 7),
+            },
+            LinkAfter {
+                link: pr("acme/web", 8),
+                after: issue("acme/api", 12),
+            },
+        ];
+        store.update_flow(&flow).unwrap();
+        assert_eq!(store.list_flows().unwrap(), vec![flow.clone()]);
+        flow.after.truncate(1);
+        store.update_flow(&flow).unwrap();
+        assert_eq!(store.list_flows().unwrap(), vec![flow]);
     }
 
     #[test]

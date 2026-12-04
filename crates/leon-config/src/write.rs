@@ -178,6 +178,12 @@ pub fn update(text: &str, settings: &Settings) -> Result<String, String> {
         let key = settings.shortcuts.get(&action).map(value);
         set(&mut doc, "shortcuts", action.id(), key);
     }
+    let powers: Vec<String> = settings
+        .companion_powers
+        .iter()
+        .map(|p| p.id().to_owned())
+        .collect();
+    set(&mut doc, "companion", "powers", list(&powers));
     Ok(doc.to_string())
 }
 
@@ -227,6 +233,28 @@ mod tests {
         );
         // What was written reads back as what was saved.
         assert_eq!(parse(&text).settings, settings);
+    }
+
+    #[test]
+    fn writes_leon_s_powers_when_alone() {
+        let settings = Settings {
+            companion_powers: vec![
+                leon_domain::CompanionPower::Glide,
+                leon_domain::CompanionPower::WallJump,
+            ],
+            ..Settings::default()
+        };
+        let text = update("", &settings).unwrap();
+        assert_eq!(
+            text,
+            "version = 1\n\n[companion]\npowers = [\"glide\", \"wall_jump\"]\n"
+        );
+        assert_eq!(parse(&text).settings, settings);
+        // None: the section goes.
+        assert_eq!(
+            update(&text, &Settings::default()).unwrap(),
+            "version = 1\n"
+        );
     }
 
     #[test]

@@ -26,18 +26,23 @@ mod drag_line;
 mod drawer;
 mod flash;
 mod flow;
+mod flow_card;
 mod flow_model;
 mod flow_paint;
 mod flow_pane;
 mod flow_prs;
 mod flow_row;
 mod flow_tabs;
+mod flow_weight;
 mod form;
+mod game;
+mod game_keys;
 mod gh_detail;
 mod gh_rows;
 mod github;
 mod history;
 mod icons;
+mod info_rail;
 mod info_refs;
 mod keys;
 mod left;
@@ -56,6 +61,8 @@ mod pr_view;
 mod presence;
 #[cfg(feature = "preview")]
 pub mod preview;
+#[cfg(feature = "preview")]
+mod preview_game;
 mod queued;
 mod reviewed;
 mod right;
@@ -68,6 +75,7 @@ mod settings_fold;
 mod settings_keys;
 mod settings_pickers;
 mod settings_view;
+mod shell;
 mod shortcuts;
 mod sound;
 mod spinner;
@@ -78,6 +86,8 @@ mod syntax;
 mod test_data;
 mod theme;
 mod tldr;
+mod todo_info;
+mod todo_text;
 mod todo_undo;
 mod todos_view;
 mod tool_rows;
@@ -90,7 +100,7 @@ mod workspace;
 use std::time::Instant;
 
 use gpui::{App, AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
-use gpui_component::{Root, Theme, ThemeMode};
+use gpui_component::{Theme, ThemeMode};
 use leon_core::CoreHandle;
 
 pub use crate::icons::Assets;
@@ -122,7 +132,7 @@ pub fn run(core: CoreHandle, started: Instant) {
                 // Shortcuts reach the workspace before anything is clicked.
                 let focus = workspace.read(cx).focus.clone();
                 focus.focus(window, cx);
-                cx.new(|cx| Root::new(workspace, window, cx))
+                cx.new(|cx| crate::shell::root(workspace, window, cx))
             });
             if let Err(error) = opened {
                 tracing::error!(%error, "could not open the window");

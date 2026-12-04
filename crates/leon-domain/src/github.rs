@@ -235,6 +235,11 @@ pub struct ReviewThread {
 }
 
 impl PullRequest {
+    /// Which pull request it is.
+    pub fn item(&self) -> GhRef {
+        GhRef::pull_request(&self.repo, self.number)
+    }
+
     /// The checks summed up: failing if any fails, pending if any runs,
     /// passing otherwise; `None` without checks.
     pub fn checks_state(&self) -> Option<CheckState> {
@@ -256,6 +261,8 @@ pub struct Issue {
     pub title: String,
     /// Web URL.
     pub url: String,
+    /// Closed: done, for a pull request that waits for it (GH-10).
+    pub closed: bool,
     /// Labels (GH-4).
     pub labels: Vec<Label>,
     /// Last update, Unix milliseconds.
@@ -434,6 +441,7 @@ mod tests {
             number,
             title: String::new(),
             url: String::new(),
+            closed: false,
             labels: vec![],
             updated_at: 0,
             status: status.map(|(name, order)| BoardOption {

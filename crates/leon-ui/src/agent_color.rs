@@ -30,7 +30,7 @@ pub(crate) fn agent_color(
 
 /// The agent a conversation talks to: its agent file's name, else its
 /// CLI's (the flow diagram's regions follow the same rule).
-fn agent_of(c: &ConversationView) -> String {
+pub(crate) fn agent_of(c: &ConversationView) -> String {
     let settings = &c.conversation.settings;
     settings
         .agent

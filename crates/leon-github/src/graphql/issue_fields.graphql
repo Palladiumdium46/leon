@@ -1,5 +1,5 @@
 fragment issue on Issue {
-  number title url updatedAt
+  number title url state updatedAt
   repository { nameWithOwner }
   labels(first: 20) { nodes { name color } }
   __BOARD__

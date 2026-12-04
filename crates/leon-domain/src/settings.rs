@@ -24,6 +24,62 @@ pub struct Settings {
     /// `[shortcuts]`: the keys the user set, each in place of its action's
     /// default (QUAL-6).
     pub shortcuts: std::collections::BTreeMap<crate::Shortcut, String>,
+    /// `companion.powers`: the power-ups Leon always has when out on its
+    /// own (GAME-2), in [`CompanionPower::ALL`]'s order; none by default.
+    pub companion_powers: Vec<CompanionPower>,
+}
+
+/// A power-up Leon can always have when out on its own (GAME-2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CompanionPower {
+    /// A jump twice as high.
+    HigherJump,
+    /// A second jump in the air.
+    DoubleJump,
+    /// Falling slowly with the jump key held.
+    Glide,
+    /// A short burst, once per time in the air.
+    Dash,
+    /// Sliding down walls and kicking off them.
+    WallJump,
+}
+
+impl CompanionPower {
+    /// Every one, in the order Settings shows them.
+    pub const ALL: [Self; 5] = [
+        Self::HigherJump,
+        Self::DoubleJump,
+        Self::Glide,
+        Self::Dash,
+        Self::WallJump,
+    ];
+
+    /// As the config file writes it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::HigherJump => "higher_jump",
+            Self::DoubleJump => "double_jump",
+            Self::Glide => "glide",
+            Self::Dash => "dash",
+            Self::WallJump => "wall_jump",
+        }
+    }
+
+    /// From the config file's word.
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.id() == id)
+    }
+
+    /// Its name in Settings.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::HigherJump => "Higher jump",
+            Self::DoubleJump => "Double jump",
+            Self::Glide => "Glide",
+            Self::Dash => "Dash",
+            Self::WallJump => "Wall jump",
+        }
+    }
 }
 
 /// An editor Leon opens files and worktrees in (GIT-7).

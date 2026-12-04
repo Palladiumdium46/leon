@@ -138,6 +138,16 @@ pub struct Workspace {
     pub(crate) grip: crate::steady::Grip,
     /// Whether the user is back on Leon since it went behind (NAV-4).
     pub(crate) present: crate::presence::Present,
+    /// The game over the interface, while open (GAME-1), drawn by the
+    /// window's root beside the workspace (`shell`); and what it tells:
+    /// it ended, where the square stands.
+    pub(crate) game: Option<Entity<crate::game::Game>>,
+    pub(crate) game_watch: Vec<gpui::Subscription>,
+    /// What is kept between games, in memory only, never saved: the best
+    /// score since Leon started, what the views tell the game of what they
+    /// draw (the flow diagram's area and boxes, as last drawn), where its
+    /// card was dropped (GAME-1).
+    pub(crate) game_kept: crate::game::Kept,
     started: Option<Instant>,
     _updates: Task<()>,
     _subscriptions: Vec<Subscription>,
@@ -278,6 +288,9 @@ impl Workspace {
             press: crate::click_slop::Press::default(),
             grip: crate::steady::Grip::default(),
             present: std::rc::Rc::new(std::cell::Cell::new(true)),
+            game: None,
+            game_watch: Vec::new(),
+            game_kept: crate::game::Kept::default(),
             started: Some(started),
             _updates: updates,
             _subscriptions: subscriptions,
@@ -314,6 +327,11 @@ impl Workspace {
         }
         self.show_notifications(first_load, cx);
         self.apply_shortcuts(cx);
+        // Leon alone takes the powers chosen at once (GAME-2).
+        if let Some(game) = self.game.clone() {
+            let powers = crate::game::powers_of(&self.snapshot.settings.companion_powers);
+            game.update(cx, |game, cx| game.set_alone_powers(powers, cx));
+        }
         self.show_flash(cx);
         if let Screen::Flow(id) = self.screen
             && self.snapshot.flow(id).is_none()
@@ -447,8 +465,9 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The app's text size (SETTINGS-2): text sizes are in rems.
-        window.set_rem_size(px(16. * self.snapshot.settings.zoom.factor()));
+        // Drawn again: the views shown say again what is solid (GAME-1).
+        *self.game_kept.objects.borrow_mut() = crate::game::Shapes::default();
+        self.flow.shown = None;
         if let Some(started) = self.started.take() {
             window.on_next_frame(move |_window, _cx| {
                 tracing::info!(startup_ms = started.elapsed().as_millis(), "first frame");
@@ -499,11 +518,25 @@ impl Render for Workspace {
             // First to hear the mouse: a click's small moves are not a drag.
             .child(crate::click_slop::guard(&self.press))
             .on_mouse_move(cx.listener(|this, e, window, cx| this.resize_panes(e, window, cx)))
+            // Leon alone (GAME-2): a click out of a text box takes the
+            // keyboard back for Leon; one in a text box gives it the
+            // keyboard after this, as usual.
+            .capture_any_mouse_down(cx.listener(|this, _, window, cx| {
+                if this.game.as_ref().is_some_and(|g| g.read(cx).is_alone()) {
+                    this.focus.focus(window, cx);
+                }
+            }))
             .on_mouse_up(
                 gpui::MouseButton::Left,
                 cx.listener(|this, _, window, cx| {
                     this.panes.resizing = None;
                     this.finish_selection(window, cx);
+                    // While a game runs, a click gives no text box the
+                    // keyboard: it stays with the game (GAME-1); Leon alone
+                    // lets text boxes have it (GAME-2).
+                    if this.game.as_ref().is_some_and(|g| !g.read(cx).is_alone()) {
+                        this.focus.focus(window, cx);
+                    }
                 }),
             )
             .child(self.render_left(window, cx))

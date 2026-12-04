@@ -2,8 +2,10 @@
 
 GPUI changes often and coding agents know it poorly (P1). Copy these patterns
 from Leon's own code instead of guessing the API. Pinned versions:
-`gpui-pre =0.3.12`, `gpui-pre-platform =0.3.12`, `gpui-component =0.10.0`
+`gpui-pre =0.3.15`, `gpui-pre-platform =0.3.15`, `gpui-component =0.12.0`
 (workspace `Cargo.toml`). Upgrading them is a change of its own.
+`gpui-pre` is built from Leon's vendored copy, `vendor/gpui-pre/` (I37):
+upgrading it follows `vendor/gpui-pre/LEON.md`.
 
 | Pattern | Where to copy it from |
 |---|---|
@@ -23,6 +25,9 @@ from Leon's own code instead of guessing the API. Pinned versions:
 | A short message that disappears | `Workspace::show_flash` (timer with `cx.spawn` + `background_executor().timer`) |
 | Canvas with pan, zoom, drag and painted arrows | `crates/leon-ui/src/flow.rs` (`canvas` + `PathBuilder`, mouse and `on_scroll` / `on_pinch` listeners) |
 | A footer row pinned under a scrolling list | `crates/leon-ui/src/nav.rs` (`render_bottom_nav`, after the list in `left.rs`) |
+| A view drawn from its last frame while its parent redraws (cached) | `crates/leon-ui/src/shell.rs` (`AnyView::from(entity).cached(style)`) |
+| Read what the window drew last frame | `crates/leon-ui/src/game/scene.rs` (`window.rendered_scene()`, vendored GPUI) |
+| Animate only while something moves, a few frames a second otherwise | `crates/leon-ui/src/game.rs` → `Render for Game` (`request_animation_frame`, else a timer) |
 | Look at the UI without a screen | `cargo run -p leon-ui --example screenshots --features preview -- <folder>` writes PNGs of the main screens |
 
 Rules:

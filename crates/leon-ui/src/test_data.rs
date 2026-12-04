@@ -16,6 +16,7 @@ pub(crate) fn flow_view(id: FlowId, project: ProjectId) -> FlowView {
             updated_at: 0,
             folders: Vec::new(),
             links: Vec::new(),
+            after: Vec::new(),
             todo_position: 0,
         },
         status: Status::Idle,

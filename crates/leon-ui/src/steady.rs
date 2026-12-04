@@ -79,9 +79,12 @@ pub(crate) fn watch(state: &ListState, grip: &Grip, padding: Rems) -> impl IntoE
 
 /// Pins a list following its end where its last layout drew it.
 fn stop_following(state: &ListState, padding: Pixels) {
+    // Following, the list shows its end, but may still hold the top it was
+    // last drawn from (brought back near its end, not yet drawn anew):
+    // anchored on its end, scrolling back by the height it shows, its
+    // padding aside, pins it on the same top.
+    state.scroll_to_end();
     state.set_follow_mode(FollowMode::Normal);
-    // Following, the list is laid out from its end; scrolling back by the
-    // height it shows, its padding aside, anchors it on the same top.
     state.scroll_by(padding - state.viewport_bounds().size.height);
 }
 

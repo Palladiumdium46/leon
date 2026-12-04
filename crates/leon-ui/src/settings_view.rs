@@ -99,7 +99,18 @@ impl Workspace {
             .child(section(
                 "Shortcuts",
                 "Click a key, then press the new one.",
-                self.shortcut_list(&settings, cx),
+                self.shortcut_list(&settings, false, cx),
+            ))
+            .child(section(
+                "Game shortcuts",
+                "The small game over the interface, and Leon, its square, out on its \
+                 own: their keys, and the power-ups Leon always has when alone.",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .child(self.shortcut_list(&settings, true, cx))
+                    .child(Self::companion_powers(&settings, cx)),
             ))
             .child(section(
                 "Agents and skills",

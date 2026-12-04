@@ -66,10 +66,32 @@ impl Tracker {
         let mine = |r: &&mut Running| r.call == call;
         match v["subtype"].as_str()? {
             "task_started" if v["is_backgrounded"] == true && v["parent_task_id"].is_null() => {
-                let running = self.running.iter_mut().find(mine)?;
-                running.background = true;
-                running.task = v["task_id"].as_str().map(str::to_owned);
-                None
+                let task = v["task_id"].as_str().map(str::to_owned);
+                if let Some(running) = self.running.iter_mut().find(mine) {
+                    running.background = true;
+                    running.task = task;
+                    return None;
+                }
+                // A subagent with no Agent call seen: resumed with
+                // `SendMessage`, or started before this CLI. Its own tasks
+                // and background shell commands are not subagents.
+                let agent = v["task_type"] == "local_agent" && v["owned_by_subagent"] != true;
+                let known = self
+                    .running
+                    .iter()
+                    .any(|r| r.task.is_some() && r.task == task);
+                if !agent || known || task.is_none() {
+                    return None;
+                }
+                self.started += 1;
+                self.running.push(Running {
+                    call: call.to_owned(),
+                    task,
+                    what: v["description"].as_str().unwrap_or_default().to_owned(),
+                    step: None,
+                    background: true,
+                });
+                Some(self.event())
             }
             "task_progress" => {
                 let running = self.running.iter_mut().find(mine)?;
@@ -179,6 +201,45 @@ mod tests {
                 at(0, &[]),
             ]
         );
+    }
+
+    /// A background subagent Leon saw no Agent call for — one resumed with
+    /// `SendMessage`, as Claude Code 2.1.332 reports it (a real run,
+    /// 2026-12-04) — still counts, shows its steps and ends; a background
+    /// shell command or a subagent's own task does not.
+    #[test]
+    fn a_resumed_background_subagent_counts() {
+        let mut tracker = super::Tracker::default();
+        let started = serde_json::json!({ "subtype": "task_started", "task_id": "a1",
+            "tool_use_id": "send-1", "description": "Rebuild the game", "is_backgrounded": true,
+            "task_type": "local_agent", "subagent_type": "general-purpose" });
+        let Some(BackendEvent::Subagents(s)) = tracker.system(&started) else {
+            panic!("no event");
+        };
+        assert_eq!((s.started, s.running), (1, 1));
+        assert_eq!(s.doing, ["Rebuild the game"]);
+        let progress = serde_json::json!({ "subtype": "task_progress", "task_id": "a1",
+            "tool_use_id": "send-1", "description": "Running Read scene" });
+        let Some(BackendEvent::Subagents(s)) = tracker.system(&progress) else {
+            panic!("no event");
+        };
+        assert_eq!(s.doing, ["Rebuild the game: Read scene"]);
+        let shell = serde_json::json!({ "subtype": "task_started", "task_id": "b1",
+            "tool_use_id": "bash-1", "description": "Log", "is_backgrounded": true,
+            "task_type": "local_bash" });
+        assert!(tracker.system(&shell).is_none());
+        let own = serde_json::json!({ "subtype": "task_started", "task_id": "c1",
+            "tool_use_id": "x", "description": "Its own", "is_backgrounded": true,
+            "task_type": "local_agent", "owned_by_subagent": true });
+        assert!(tracker.system(&own).is_none());
+        // Announced twice, it still counts once.
+        assert!(tracker.system(&started).is_none());
+        let done = serde_json::json!({ "subtype": "task_notification", "task_id": "a1",
+            "tool_use_id": "send-1", "status": "completed" });
+        let Some(BackendEvent::Subagents(s)) = tracker.system(&done) else {
+            panic!("no event");
+        };
+        assert_eq!((s.started, s.running), (1, 0));
     }
 
     /// A subagent in the foreground ends with its call; one the CLI no

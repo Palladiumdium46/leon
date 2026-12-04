@@ -4,7 +4,7 @@
 use gpui::{Context, Div, Focusable, FontWeight, SharedString, div, prelude::*};
 use gpui_component::input::Textarea;
 use leon_core::{Acting, Intent};
-use leon_domain::{Comment, GhRef, PullRequest, ReviewThread};
+use leon_domain::{Comment, PullRequest, ReviewThread};
 
 use crate::icons::{Icon, icon};
 use crate::left::since;
@@ -107,7 +107,7 @@ impl Workspace {
         thread: &ReviewThread,
         cx: &mut Context<Self>,
     ) -> Div {
-        let item = GhRef::pull_request(&pr.repo, pr.number);
+        let item = pr.item();
         let footer = div()
             .px_3()
             .py(crate::theme::rem(7.))
@@ -210,7 +210,7 @@ impl Workspace {
                 )
             })
             .when(thread.can_resolve, |d| {
-                let item = GhRef::pull_request(&pr.repo, pr.number);
+                let item = pr.item();
                 d.child(
                     button(
                         SharedString::from(format!("{id}-resolve")),

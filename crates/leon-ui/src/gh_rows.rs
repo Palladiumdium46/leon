@@ -155,7 +155,7 @@ pub(crate) fn pr_row(pr: &PullRequest, fold: Fold, link: Option<AnyElement>) -> 
             .children(link)
     });
     Row {
-        item: GhRef::pull_request(&pr.repo, pr.number),
+        item: pr.item(),
         hover: None,
         icon: pr_icon(pr.state, 16.).into_any_element(),
         title: pr.title.clone(),
@@ -165,12 +165,17 @@ pub(crate) fn pr_row(pr: &PullRequest, fold: Fold, link: Option<AnyElement>) -> 
     .render()
 }
 
-/// An issue Leon has not read yet: its repository and number.
-pub(crate) fn issue_ref_row(item: &GhRef) -> AnyElement {
+/// An issue or a pull request Leon has not read yet: its repository and
+/// number.
+pub(crate) fn ref_row(item: &GhRef) -> AnyElement {
+    let glyph = match item.kind {
+        leon_domain::GhKind::Issue => Icon::Issue,
+        leon_domain::GhKind::PullRequest => Icon::PullRequest,
+    };
     Row {
         item: item.clone(),
         hover: None,
-        icon: icon(Icon::Issue, theme::fg_faint(), 16.).into_any_element(),
+        icon: icon(glyph, theme::fg_faint(), 16.).into_any_element(),
         title: leon_domain::repo_name(&item.repo).to_owned(),
         meta: None,
         muted: false,

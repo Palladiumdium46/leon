@@ -4,7 +4,9 @@
 //! Most go through GPUI's keymap. Three act in a text box or on what runs,
 //! so they are caught first, in `intercept_keys`: Stop, and Send and Add
 //! comment when set to a key other than Enter (with Enter, the text box
-//! sends on Enter itself and Shift+Enter starts a line).
+//! sends on Enter itself and Shift+Enter starts a line). While the game
+//! is open (GAME-1), its keys, its quit key and its own shortcut are
+//! caught there first too, so they reach the game only (`game_keys`).
 
 use std::collections::BTreeMap;
 
@@ -12,9 +14,10 @@ use gpui::{Action, App, Context, Global, KeyBinding, Keystroke, OperatingSystem,
 use leon_core::Intent;
 use leon_domain::{Settings, Shortcut, Status};
 
+use crate::game_keys::{GameRoute, alone_route, game_route};
 use crate::shortcuts::{
     FocusMessage, FocusSearch, GoBack, GoForward, NewFlow, NextFlow, OpenSettings, SendReview,
-    ToggleRightPane, ToggleTodos,
+    ToggleCompanion, ToggleGame, ToggleRightPane, ToggleTodos,
 };
 use crate::workspace::Workspace;
 
@@ -58,11 +61,23 @@ fn action(shortcut: Shortcut) -> Option<(Box<dyn Action>, Option<&'static str>)>
         Shortcut::NextFlow => Box::new(NextFlow),
         Shortcut::ToggleRightPane => Box::new(ToggleRightPane),
         Shortcut::ToggleTodos => Box::new(ToggleTodos),
+        Shortcut::ToggleGame => Box::new(ToggleGame),
+        Shortcut::ToggleCompanion => Box::new(ToggleCompanion),
         Shortcut::GoBack => Box::new(GoBack),
         Shortcut::GoForward => Box::new(GoForward),
         // Once a comment is added, the focus is on the pending review.
         Shortcut::SendReview => return Some((Box::new(SendReview), Some(PENDING_REVIEW))),
-        Shortcut::Send | Shortcut::Stop | Shortcut::AddComment => return None,
+        Shortcut::Send
+        | Shortcut::LeaveTextBox
+        | Shortcut::Stop
+        | Shortcut::AddComment
+        | Shortcut::GameLeft
+        | Shortcut::GameRight
+        | Shortcut::GameJump
+        | Shortcut::GameJumpAlt
+        | Shortcut::GameDown
+        | Shortcut::GameDash
+        | Shortcut::GameQuit => return None,
     };
     Some((action, None))
 }
@@ -99,7 +114,7 @@ pub(crate) fn label(key: &str, os: OperatingSystem) -> Option<String> {
 }
 
 /// Whether `typed` is `key`.
-fn pressed(typed: &Keystroke, key: &str, os: OperatingSystem) -> bool {
+pub(crate) fn pressed(typed: &Keystroke, key: &str, os: OperatingSystem) -> bool {
     Keystroke::parse_with_os(key, os)
         .is_ok_and(|k| k.modifiers == typed.modifiers && k.key == typed.key)
 }
@@ -171,12 +186,59 @@ impl Workspace {
             }
             self.recording = None;
         }
-        if typed.key == "escape" && self.close_top(cx) {
+        if let Some(game) = self.game.clone().filter(|g| !g.read(cx).quitting()) {
+            let route = if game.read(cx).is_alone() {
+                let typing = self.text_focused(window, cx);
+                if typing {
+                    // Leon alone waits while a text box has the keyboard.
+                    game.update(cx, |game, _| game.release_all());
+                }
+                alone_route(typed, &self.snapshot.settings, os, typing)
+            } else {
+                // A text box clicked meanwhile does not keep the keyboard.
+                self.focus.focus(window, cx);
+                game_route(typed, &self.snapshot.settings, os)
+            };
+            match route {
+                GameRoute::Quit => self.end_game(cx),
+                GameRoute::Press(key) => game.update(cx, |game, cx| game.press(key, cx)),
+                GameRoute::Swallow => {}
+                GameRoute::Through => return false,
+                GameRoute::Pass => return self.catch_app_key(typed, window, cx),
+            }
             return true;
         }
+        self.catch_app_key(typed, window, cx)
+    }
+
+    /// The app's own keys caught first: Esc closing what is open on top,
+    /// then Stop, Send and Add comment.
+    fn catch_app_key(
+        &mut self,
+        typed: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let os = cx.platform_info().os;
         let snapshot = std::sync::Arc::clone(&self.snapshot);
         let settings = &snapshot.settings;
         let is = |shortcut| pressed(typed, settings.shortcut(shortcut), os);
+        // What is open on top closes first; then, Leon alone out, the text
+        // box typed in is left, Leon taking the keys again (GAME-2); then
+        // Stop.
+        let alone = self.game.as_ref().is_some_and(|g| g.read(cx).is_alone());
+        let job = crate::game_keys::escape_job(
+            typed.key == "escape" && self.close_top(cx),
+            alone && self.text_focused(window, cx) && is(Shortcut::LeaveTextBox),
+        );
+        match job {
+            crate::game_keys::EscapeJob::Closed => return true,
+            crate::game_keys::EscapeJob::LeaveTextBox => {
+                self.focus.focus(window, cx);
+                return true;
+            }
+            crate::game_keys::EscapeJob::Others => {}
+        }
         if is(Shortcut::Stop)
             && let Some(conversation) = self.current_conversation()
             && self
@@ -205,12 +267,22 @@ impl Workspace {
         true
     }
 
+    /// Whether something other than the workspace itself has the
+    /// keyboard: a text box (GAME-2).
+    pub(crate) fn text_focused(&self, window: &Window, cx: &App) -> bool {
+        window
+            .focused(cx)
+            .is_some_and(|focused| focused != self.focus)
+    }
+
     /// The key typed while `shortcut`'s is being set in Settings becomes
     /// its key; a modifier alone waits for the rest.
     fn record(&mut self, shortcut: Shortcut, typed: &Keystroke, os: OperatingSystem) -> bool {
-        if typed.key.is_empty()
-            || ["shift", "control", "alt", "platform", "function"].contains(&typed.key.as_str())
-        {
+        // A game key may be a modifier alone (Dash on Shift): GPUI types
+        // one when it is let go with nothing pressed meanwhile.
+        let alone = shortcut.is_game()
+            && !matches!(shortcut, Shortcut::ToggleGame | Shortcut::ToggleCompanion);
+        if typed.key.is_empty() || (typed.is_modifier_key() && !alone) {
             return false;
         }
         self.recording = None;

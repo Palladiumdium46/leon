@@ -125,11 +125,7 @@ impl Workspace {
             );
         }
         if let Some((_, entry)) = self.rewind.filter(|(id, _)| *id == conversation) {
-            let later = self
-                .snapshot
-                .transcripts
-                .get(&conversation)
-                .map_or(0, |t| t.entries.len().saturating_sub(entry));
+            let warning = self.rewind_warning(&s, entry);
             column = column.child(
                 div()
                     .flex()
@@ -141,9 +137,7 @@ impl Workspace {
                     .border_1()
                     .border_color(theme::warn())
                     .text_size(crate::theme::rem(12.))
-                    .child(div().flex_1().child(format!(
-                        "Editing an earlier message: sending removes it and the {later} entries after it. Files the agent changed stay as they are."
-                    )))
+                    .child(div().flex_1().child(warning))
                     .child(button(
                         "rewind-cancel",
                         "Cancel",
@@ -167,7 +161,6 @@ impl Workspace {
         } else {
             self.waiting_lines(&s)
         };
-        column = column.children(self.queued_lines(&s, cx));
         if !live.is_empty() {
             column = column.child(
                 div()
@@ -184,6 +177,8 @@ impl Workspace {
                     .child(line),
             );
         }
+        // The messages waiting for the answer to end, right above the box.
+        column = column.children(self.queued_lines(&s, cx));
 
         let settings = s.conversation.settings.clone();
         let [backend, model, effort, permission] = self.setting_pickers(
@@ -320,6 +315,26 @@ impl Workspace {
         }
         self.composer
             .update(cx, |state, cx| state.set_value("", window, cx));
+    }
+
+    /// What sending an edited message of `s` will do (CONV-7, CONV-8): what
+    /// leaves the conversation, and whether the agent keeps its session or
+    /// restarts from a summary, losing part of what it knew.
+    fn rewind_warning(&self, s: &leon_core::ConversationView, entry: usize) -> String {
+        let entries = self
+            .snapshot
+            .transcripts
+            .get(&s.conversation.id)
+            .map_or(&[][..], |t| t.entries.as_slice());
+        let dropped = leon_domain::dropped(entries, entry);
+        match leon_domain::Rewind::of(entries, entry, s.conversation.cli_session.is_some()) {
+            leon_domain::Rewind::KeepsSession => format!(
+                "Editing your last message: sending replaces it, and what came after it ({dropped}) leaves the conversation. The agent keeps its session: it is told your new text replaces the old one and still remembers everything. Files it changed stay as they are."
+            ),
+            leon_domain::Rewind::NewSession => format!(
+                "Editing an earlier message: sending removes it and everything after it ({dropped}). The agent then restarts in a new session that only gets a text summary of the conversation before it: your messages and its answers, not its tool calls, their output or the files it read, so part of what it knew is lost. Files it changed stay as they are."
+            ),
+        }
     }
 
     /// Puts an earlier message of the user back in the message box; sending

@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use leon_domain::{ConversationId, Entry, FlowId, GhRef, Status};
+use leon_domain::{ConversationId, Entry, FlowId, Status};
 
 use crate::app::Core;
 use crate::ports::{AppToolCall, AppToolRequest, NewConversation};
@@ -74,17 +74,8 @@ impl Core {
                 self.find_working_tree(caller, flow, path, crate::folders::Came::Said);
                 Ok(format!("Leon now shows the changes in {shown}."))
             }
-            AppToolCall::LinkGithub { url } => {
-                let item = GhRef::from_url(url.trim()).ok_or_else(|| {
-                    format!(
-                        "{url} is not the link of a GitHub issue or pull request, like \
-                         https://github.com/owner/name/issues/12 or …/pull/12."
-                    )
-                })?;
-                let text = item.text();
-                self.link(flow, item);
-                Ok(format!("Linked {text} to the flow: Leon shows it in Info."))
-            }
+            AppToolCall::LinkGithub { url, after } => self.link_github(flow, &url, after),
+            AppToolCall::ListGithub => Ok(self.list_github(flow)),
             AppToolCall::AddTodo { when, what } => {
                 // An agent's to-do waits for something: a step the user can
                 // take now belongs in its answer (TODO-1).

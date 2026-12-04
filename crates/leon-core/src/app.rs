@@ -6,7 +6,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use leon_domain::{
-    BackendKind, ConversationId, ConversationSettings, Entry, FlowId, Settings, Status, TimedEntry,
+    BackendKind, ConversationId, ConversationSettings, Entry, FlowId, REPLACES, Rewind, Settings,
+    Status, TimedEntry,
 };
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -930,8 +931,10 @@ impl Core {
     }
 
     /// Goes back to before entry `entry`, a message of the user, and sends
-    /// `text` (CONV-7, CONV-8). Works the same on every CLI: the next message
-    /// starts a new CLI session that carries the flow so far.
+    /// `text` (CONV-7, CONV-8). The user's last message keeps the CLI
+    /// session, which is told the new text replaces it, so the agent loses
+    /// nothing; an earlier one starts a new session carrying the flow so
+    /// far as text, on every CLI.
     fn rewind(
         &mut self,
         id: ConversationId,
@@ -952,26 +955,45 @@ impl Core {
         if s.status == Status::Running || !is_user || text.trim().is_empty() {
             return;
         }
+        let rewind = Rewind::of(
+            &transcript.entries,
+            entry,
+            s.conversation.cli_session.is_some(),
+        );
+        let dropped = leon_domain::dropped(&transcript.entries, entry);
         let entries = Arc::make_mut(&mut transcript.entries);
-        let dropped = entries.len() - entry;
         entries.truncate(entry);
         let kept = entries.clone();
-        s.conversation.cli_session = None;
-        s.carry_context = true;
         s.suggestions.clear();
-        self.live.remove(&id);
+        let notice = match rewind {
+            Rewind::KeepsSession => format!(
+                "Replaced your last message; removed after it: {dropped}. The agent kept its session and still remembers them. Files it changed stay as they are."
+            ),
+            Rewind::NewSession => {
+                s.conversation.cli_session = None;
+                s.carry_context = true;
+                format!(
+                    "Went back: removed your message and, after it, {dropped}. The agent restarted in a new session with a text summary of the conversation before it. Files it changed stay as they are."
+                )
+            }
+        };
+        if rewind == Rewind::NewSession {
+            self.drop_cli(id);
+        }
         let storage = Arc::clone(&self.ports.storage);
         Self::report(blocking(|| storage.replace_entries(id, &kept)));
         self.save_conversation(id);
-        self.record(
-            id,
-            Entry::Notice {
-                text: format!(
-                    "Went back: {dropped} later entries removed. Files the agent changed stay as they are."
-                ),
-            },
-        );
-        self.send(id, text, images);
+        self.record(id, Entry::Notice { text: notice });
+        match rewind {
+            Rewind::KeepsSession => {
+                self.mark_read(id);
+                let entry = Entry::User {
+                    text: text.to_owned(),
+                };
+                self.deliver_with(id, entry, &format!("{REPLACES}\n\n{text}"), images);
+            }
+            Rewind::NewSession => self.send(id, text, images),
+        }
     }
 
     fn answer(&mut self, id: ConversationId, question: String, answer: &str) {
@@ -1019,7 +1041,7 @@ impl Core {
         }
         let saved = s.conversation.clone();
         // The CLI reads these choices at start: the next message restarts it.
-        self.live.remove(&id);
+        self.drop_cli(id);
         let storage = Arc::clone(&self.ports.storage);
         Self::report(blocking(|| storage.update_conversation(&saved)));
         self.record(
@@ -1069,7 +1091,7 @@ impl Core {
     /// their CLIs.
     fn forget(&mut self, id: FlowId) {
         for conversation in self.state.conversations_of(id) {
-            self.live.remove(&conversation);
+            self.drop_cli(conversation);
             self.state.conversations.remove(&conversation);
         }
         self.state.flows.retain(|c| c.id != id);
@@ -1113,7 +1135,7 @@ impl Core {
 
     fn on_event(&mut self, id: ConversationId, event: Option<BackendEvent>) {
         let Some(event) = event else {
-            self.live.remove(&id);
+            self.drop_cli(id);
             if self
                 .state
                 .conversations
@@ -1129,6 +1151,17 @@ impl Core {
             return;
         };
         crate::events::apply(self, id, event);
+    }
+
+    /// Stops conversation `id`'s CLI, if one runs; `true` if one did.
+    /// What it ran inside, its subagents included, ends with it (CONV-13).
+    pub(crate) fn drop_cli(&mut self, id: ConversationId) -> bool {
+        let ran = self.live.remove(&id).is_some();
+        if let Some(s) = self.state.conversations.get_mut(&id) {
+            s.subagents.running = 0;
+            s.subagents.doing.clear();
+        }
+        ran
     }
 
     pub(crate) fn finish_turn(

@@ -39,6 +39,8 @@ actions!(
         GoBack,
         GoForward,
         SendReview,
+        ToggleGame,
+        ToggleCompanion,
     ]
 );
 
@@ -173,6 +175,22 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &ToggleTodos, window, cx| {
                 this.toggle_todos(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &ToggleGame, window, cx| {
+                this.toggle_game(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleCompanion, window, cx| {
+                this.toggle_companion(window, cx);
+            }))
+            // A game key let go stops what it did (GAME-1).
+            .capture_key_up(cx.listener(|this, e: &gpui::KeyUpEvent, _, cx| {
+                this.game_key_up(&e.keystroke, cx);
+            }))
+            // A game key set to a modifier alone (Dash on Shift).
+            .on_modifiers_changed(cx.listener(
+                |this, e: &gpui::ModifiersChangedEvent, window, cx| {
+                    this.game_modifiers(e.modifiers, window, cx);
+                },
+            ))
     }
 
     /// The message box on screen: a conversation's, or a new flow's or
@@ -252,9 +270,73 @@ impl Workspace {
         }
     }
 
+    /// Opens the game over the interface, or ends it (GAME-1). The focus
+    /// leaves any text box, so its keys type nowhere.
+    pub(crate) fn toggle_game(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(game) = self.game.clone().filter(|g| !g.read(cx).quitting()) {
+            // Leon alone becomes the game, where it stands (GAME-2).
+            if game.read(cx).is_alone() {
+                game.update(cx, crate::game::Game::join_game);
+                self.focus.focus(window, cx);
+            } else {
+                self.end_game(cx);
+            }
+            return;
+        }
+        self.open_game(false, window, cx);
+    }
+
+    /// Brings Leon out on its own, or sends it away (GAME-2); nothing
+    /// while the game runs.
+    pub(crate) fn toggle_companion(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(game) = self.game.clone().filter(|g| !g.read(cx).quitting()) {
+            if game.read(cx).is_alone() {
+                self.end_game(cx);
+            }
+            return;
+        }
+        self.open_game(true, window, cx);
+    }
+
+    /// Opens the game, or Leon `alone`.
+    fn open_game(&mut self, alone: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // A game ending meanwhile lets go of what it weighed on.
+        self.flow.weigh(crate::game::Weight::NONE);
+        let powers = alone.then_some(self.snapshot.settings.companion_powers.as_slice());
+        let game = crate::game::Game::start(self.game_kept.clone(), powers, window, cx);
+        self.game_watch = vec![
+            // Folded away, it goes.
+            cx.subscribe(&game, |this, _, _: &crate::game::Finished, cx| {
+                this.game = None;
+                this.game_watch.clear();
+                this.flow.weigh(crate::game::Weight::NONE);
+                cx.notify();
+            }),
+            // Where the square stands weighs on the flow diagram.
+            cx.subscribe(&game, |this, _, weight: &crate::game::Weight, cx| {
+                if this.flow.weigh(*weight) {
+                    cx.notify();
+                }
+            }),
+        ];
+        self.game = Some(game);
+        // Leon alone leaves the keyboard where it is: text boxes keep it.
+        if !alone {
+            self.focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Ends the game, whatever it is doing.
+    pub(crate) fn end_game(&mut self, cx: &mut Context<Self>) {
+        if let Some(game) = &self.game {
+            game.update(cx, crate::game::Game::quit);
+        }
+    }
+
     /// Opens the To do page, or leaves it for the place opened before
     /// (TODO-3); with none, the main pane is left empty.
-    fn toggle_todos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_todos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.screen != Screen::Todos {
             self.open_screen(Screen::Todos, window, cx);
             return;

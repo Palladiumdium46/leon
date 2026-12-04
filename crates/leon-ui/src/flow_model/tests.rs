@@ -11,6 +11,7 @@ use leon_domain::{
 use super::{EdgeKind, FlowModel, Node, Pt, Rect, Step, View, bends, build};
 
 mod handoffs;
+mod weight;
 
 fn conversation(id: i64, started_by: Option<i64>) -> ConversationView {
     ConversationView {
@@ -261,7 +262,7 @@ fn boxes_settle_apart_and_bounce_back() {
     };
     // Pulled away along its arrow and let go: back near its place.
     let mut pulled = sim.clone();
-    pulled.tick(Some((s(4), away(1.4))));
+    pulled.tick(&[(s(4), away(1.4))], None);
     assert_eq!(pulled.positions()[&s(4)], away(1.4));
     pulled.settle();
     // Nothing pulls the diagram to the middle: measured from the planner.
@@ -284,7 +285,7 @@ fn boxes_settle_apart_and_bounce_back() {
             x: hub.x + dx * cos - dy * sin,
             y: hub.y + dx * sin + dy * cos,
         };
-        dragged.tick(Some((s(4), at)));
+        dragged.tick(&[(s(4), at)], None);
     }
     dragged.settle();
     let (now, there) = (dragged.positions()[&s(1)], dragged.positions()[&s(4)]);

@@ -41,6 +41,14 @@ const SCALE: f32 = LENGTH / (IDEAL - 2. * RADIUS);
 const SETTLE: usize = 3000;
 /// Smallest gap between two boxes.
 const GAP: f32 = 44.;
+/// While the game's square weighs on a box, and until the diagram is back,
+/// every box is tied to where it rested by a weak spring (this share of
+/// the way a step)…
+const ANCHOR: f32 = 0.15;
+/// …and the weighed box to a place a little under that, by a stronger one.
+const PULL: f32 = 0.4;
+/// Back within this of where they rested, the boxes are put there.
+const HOME: f32 = 1.;
 
 /// A flow's boxes, moving under the forces.
 #[derive(Debug, Clone)]
@@ -52,6 +60,11 @@ pub(crate) struct Sim {
     step: Vec<Pt>,
     /// Pairs of boxes joined by an arrow.
     springs: Vec<(usize, usize)>,
+    /// Where each box rested when the game's square came on the diagram,
+    /// while it weighs or the diagram goes back (GAME-1).
+    rest: Option<Vec<Pt>>,
+    /// Whether the square weighed at the last step.
+    weighed: bool,
 }
 
 impl Sim {
@@ -63,6 +76,8 @@ impl Sim {
             at: Vec::new(),
             step: Vec::new(),
             springs: Vec::new(),
+            rest: None,
+            weighed: false,
         };
         sim.update(model);
         sim.settle();
@@ -98,52 +113,98 @@ impl Sim {
                 (None, None) => start[i],
             })
             .collect();
+        // A weight on: the boxes kept keep their rest, a new one rests
+        // where it starts.
+        self.rest = self.rest.as_ref().map(|rest| {
+            (0..nodes.len())
+                .map(|i| old(&nodes[i]).map_or(at[i], |o| rest[o]))
+                .collect()
+        });
         self.size = nodes.iter().map(|n| size_of(*n)).collect();
         self.step = vec![Pt { x: 0., y: 0. }; nodes.len()];
         (self.nodes, self.at, self.springs) = (nodes, at, springs);
         // One step tells whether they move, so the diagram keeps going.
-        self.tick(None);
+        self.tick(&[], None);
     }
 
     /// Runs the forces until the flow is still.
     pub(crate) fn settle(&mut self) {
         for _ in 0..SETTLE {
-            if !self.tick(None) {
+            if !self.tick(&[], None) {
                 break;
             }
         }
     }
 
-    /// Whether some box still moves.
-    pub(crate) fn moving(&self) -> bool {
-        self.step.iter().any(|v| v.x.hypot(v.y) > STILL * SCALE)
+    /// Whether the boxes are tied to where they rested: a weight is on, or
+    /// the diagram is on its way back.
+    pub(crate) fn tied(&self) -> bool {
+        self.rest.is_some()
     }
 
-    /// One step of the forces; `held` is a box the user drags, kept under
-    /// the mouse. Whether anything still moves.
-    pub(crate) fn tick(&mut self, held: Option<(Node, Pt)>) -> bool {
-        let held = held.and_then(|(node, top_left)| {
-            let i = self.nodes.iter().position(|n| *n == node)?;
-            Some((
-                i,
-                Pt {
-                    x: top_left.x + self.size[i].x / 2.,
-                    y: top_left.y + self.size[i].y / 2.,
-                },
-            ))
-        });
+    /// Whether a step must run: a box dragged, a weight on, the boxes tied
+    /// (a weight just gone is seen only by a step, even when all was
+    /// still), or something moving.
+    pub(crate) fn needs_step(&self, dragging: bool, weight: Option<(Node, f32)>) -> bool {
+        dragging || weight.is_some() || self.tied() || self.moving()
+    }
+
+    /// Whether some box still moves, or the diagram is on its way back to
+    /// where it rested before the game's square weighed on it.
+    pub(crate) fn moving(&self) -> bool {
+        self.step.iter().any(|v| v.x.hypot(v.y) > STILL * SCALE)
+            || (self.rest.is_some() && !self.weighed)
+    }
+
+    /// One step of the forces; `held` are boxes kept where given (their
+    /// top-left corner): the one the user drags, under the mouse.
+    /// `weight`: the box the game's square stands on and how far under its
+    /// rest it is pulled (GAME-1): a moving platform. While it weighs, and
+    /// until all is back, each box is tied to where it rested (`ANCHOR`),
+    /// the weighed one to a place `weight.1` under it (`PULL`): it sinks,
+    /// its arrows pull its neighbours after it, and once the weight is
+    /// gone the ties bring every box back. Whether anything still moves, a
+    /// held box included.
+    pub(crate) fn tick(&mut self, held: &[(Node, Pt)], weight: Option<(Node, f32)>) -> bool {
+        let held: Vec<(usize, Pt)> = held
+            .iter()
+            .filter_map(|(node, top_left)| {
+                let i = self.nodes.iter().position(|n| n == node)?;
+                Some((
+                    i,
+                    Pt {
+                        x: top_left.x + self.size[i].x / 2.,
+                        y: top_left.y + self.size[i].y / 2.,
+                    },
+                ))
+            })
+            .collect();
         let before = self.at.clone();
-        let force = self.forces();
+        let mut force = self.forces();
+        self.tie(weight, &mut force);
         for i in 0..self.nodes.len() {
-            match held {
-                Some((h, at)) if h == i => self.at[i] = at,
-                _ => add(&mut self.at[i], force[i].x, force[i].y),
+            match held.iter().find(|(h, _)| *h == i) {
+                Some((_, at)) => self.at[i] = *at,
+                None => add(&mut self.at[i], force[i].x, force[i].y),
             }
         }
         let fixed: Vec<bool> = (0..self.nodes.len())
-            .map(|i| held.is_some_and(|(h, _)| h == i))
+            .map(|i| held.iter().any(|(h, _)| *h == i))
             .collect();
         apart(&mut self.at, &self.size, &fixed);
+        // The box the square stands on never rises under it: its springs
+        // settling may nudge it up a hair, the square would bounce.
+        if let Some(w) = weight.and_then(|(node, _)| self.nodes.iter().position(|n| *n == node))
+            && !fixed[w]
+        {
+            self.at[w].y = self.at[w].y.max(before[w].y);
+        }
+        if !held.is_empty() {
+            self.rest_after_drag(weight, &held);
+        }
+        let moved_held = held.iter().any(|(i, at)| {
+            (before[*i].x - at.x).abs() + (before[*i].y - at.y).abs() > STILL * SCALE
+        });
         // What moved, once kept apart: forces held still by another box
         // move nothing.
         self.step = self
@@ -162,7 +223,74 @@ impl Sim {
                 }
             })
             .collect();
-        held.is_some() || self.moving()
+        self.home();
+        moved_held || self.moving()
+    }
+
+    /// Adds the ties to where the boxes rested, while a weight is on or
+    /// its after-effect lasts; the rest is taken when a weight comes.
+    fn tie(&mut self, weight: Option<(Node, f32)>, force: &mut [Pt]) {
+        let weighed = weight
+            .and_then(|(node, depth)| Some((self.nodes.iter().position(|n| *n == node)?, depth)));
+        self.weighed = weighed.is_some();
+        if self.weighed && self.rest.is_none() {
+            self.rest = Some(self.at.clone());
+        }
+        let Some(rest) = &self.rest else {
+            return;
+        };
+        for (i, (f, r)) in force.iter_mut().zip(rest).enumerate() {
+            let (k, depth) = match weighed {
+                Some((w, depth)) if w == i => (PULL, depth),
+                _ => (ANCHOR, 0.),
+            };
+            add(
+                f,
+                k * (r.x - self.at[i].x),
+                k * (r.y + depth - self.at[i].y),
+            );
+        }
+    }
+
+    /// The user dragged boxes while the square weighed (or the diagram went
+    /// back): the layout now is the one to rest in; the weighed box keeps
+    /// how far it was under its rest, unless it is the one dragged.
+    fn rest_after_drag(&mut self, weight: Option<(Node, f32)>, held: &[(usize, Pt)]) {
+        let Some(rest) = &mut self.rest else {
+            return;
+        };
+        let weighed = weight.and_then(|(node, _)| self.nodes.iter().position(|n| *n == node));
+        for (i, r) in rest.iter_mut().enumerate() {
+            let dragged = held.iter().any(|(h, _)| *h == i);
+            if Some(i) == weighed && !dragged {
+                r.x = self.at[i].x;
+            } else {
+                *r = self.at[i];
+            }
+        }
+    }
+
+    /// No weight and every box back within `HOME` of where it rested: put
+    /// there, the ties gone; still short of it, untied.
+    fn home(&mut self) {
+        let Some(rest) = &self.rest else {
+            return;
+        };
+        if self.weighed {
+            return;
+        }
+        let back = rest
+            .iter()
+            .zip(&self.at)
+            .all(|(r, a)| (r.x - a.x).abs() <= HOME && (r.y - a.y).abs() <= HOME);
+        if back {
+            self.at.clone_from(rest);
+            self.rest = None;
+        } else if !self.step.iter().any(|v| v.x.hypot(v.y) > STILL * SCALE) {
+            // Held off by the forces (a box dragged meanwhile): they settle
+            // it from here, untied.
+            self.rest = None;
+        }
     }
 
     /// How far the forces move each box this step.

@@ -211,7 +211,7 @@ impl Workspace {
         let rows = prs
             .iter()
             .map(|pr| {
-                let item = GhRef::pull_request(&pr.repo, pr.number);
+                let item = pr.item();
                 let link = self.flow_for_pr(pr).map(|f| flow_link(&item.text(), f, cx));
                 pr_row(pr, crate::gh_rows::Fold::Never, link)
             })

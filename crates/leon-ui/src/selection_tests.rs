@@ -458,6 +458,54 @@ fn a_click_or_a_drag_with_nothing_new_leaves_the_list_following(cx: &mut TestApp
     assert!(area(&view, 1, cx).top() < before.top(), "the list followed");
 }
 
+/// Brought back within a pixel of its end (by letting go of a drag, by the
+/// wheel), the list follows again but keeps the top it was drawn from until
+/// it is drawn anew, which an idle conversation is not: a press must not
+/// move it.
+#[gpui::test]
+fn a_press_once_back_near_the_end_leaves_the_text_still(cx: &mut TestAppContext) {
+    let earlier = "x ".repeat(2000);
+    let (view, cx) = Setup {
+        answers: &[&earlier, FIRST, SECOND],
+        guard: true,
+        following: true,
+        todos: &[],
+    }
+    .open(cx);
+    view.update(cx, |v, _| {
+        let state = &v.state;
+        // Drawn from half a pixel above its end.
+        state.set_follow_mode(gpui::FollowMode::Normal);
+        state.scroll_by(px(24.) - state.viewport_bounds().size.height);
+        let top = state.logical_scroll_top();
+        state.set_follow_mode(gpui::FollowMode::Tail);
+        state.scroll_to(gpui::ListOffset {
+            offset_in_item: top.offset_in_item - px(0.5),
+            ..top
+        });
+    });
+    draw(cx);
+    let top = |cx: &mut VisualTestContext| view.read_with(cx, |v, _| v.state.logical_scroll_top());
+    let before = top(cx);
+    assert!(view.read_with(cx, |v, _| v.state.is_following_tail()));
+    assert!(before.item_ix < 3, "drawn from {before:?}, not its end");
+    let position = at(&view, 1, 0., 6., cx);
+    cx.simulate_event(MouseDownEvent {
+        position,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Left,
+        click_count: 1,
+        first_mouse: false,
+    });
+    draw(cx);
+    let after = top(cx);
+    let moved = after.offset_in_item - before.offset_in_item;
+    assert!(
+        after.item_ix == before.item_ix && moved.abs() <= px(1.),
+        "the list moved from {before:?} to {after:?}"
+    );
+}
+
 /// gpui-base: a point over no text view (the gap between two answers, a
 /// tool row, padding) is given to the view with the lowest top above it in
 /// the whole window, whatever its column, and every view painted between

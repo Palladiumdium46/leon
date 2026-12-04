@@ -10,7 +10,7 @@ use gpui::{
     MouseButton, MouseDownEvent, MouseMoveEvent, PlatformInput, WindowBounds, WindowOptions, point,
     px, size,
 };
-use gpui_component::{Root, Theme, ThemeMode};
+use gpui_component::{Theme, ThemeMode};
 use leon_core::{CoreHandle, Intent};
 use leon_domain::FlowId;
 
@@ -18,6 +18,7 @@ use leon_domain::{LineKind, ReviewComment};
 
 use crate::diff_view::{DiffSource, DraftAt};
 use crate::github::GhList;
+pub use crate::preview_game::bench;
 use crate::right::{Pending, RightTab};
 use crate::workspace::{Screen, Tab, Workspace};
 
@@ -84,6 +85,9 @@ pub enum Shot {
     /// moved through the others, a frame apart, still held: a drag under
     /// way. It ends without a drop.
     Drag(Box<Shot>, Vec<(f32, f32)>),
+    /// A shot with the game open over it, played a few frames (GAME-1);
+    /// with the ground it reads outlined when `true` (a debug shot).
+    Game(Box<Shot>, bool),
 }
 
 impl Workspace {
@@ -101,6 +105,7 @@ impl Workspace {
         self.right.tabs.clear();
         self.panes.right_open = true;
         self.right.drawer = None;
+        self.game = None;
         crate::message_input::write_in(&self.composer, String::new(), window, cx);
         // A details drawer from an earlier shot does not stay open.
         if self.snapshot.detail.is_some() {
@@ -181,6 +186,8 @@ impl Workspace {
                     _ => RightTab::Changes,
                 };
                 self.right.tabs.insert(*id, tab);
+                // A to-do unfolded, beside folded ones (TODO-2).
+                self.todos.unfolded.insert(leon_domain::TodoId(2));
             }
             Shot::Review(id) => {
                 self.select(*id, cx);
@@ -248,7 +255,7 @@ impl Workspace {
                 });
             }
             Shot::Settings => self.open_screen(Screen::Settings, window, cx),
-            Shot::Drag(shot, _) => self.preview(shot, window, cx),
+            Shot::Drag(shot, _) | Shot::Game(shot, _) => self.preview(shot, window, cx),
             Shot::Rename(id) => {
                 self.select(*id, cx);
                 self.start_rename(*id, window, cx);
@@ -270,6 +277,65 @@ impl Workspace {
         self.core.send(Intent::View(None));
         cx.notify();
     }
+}
+
+/// Sets a shot up in `window`, then gives it a first frame.
+pub(crate) async fn show(
+    window: AnyWindowHandle,
+    view: &gpui::Entity<Workspace>,
+    shot: &Shot,
+    cx: &mut AsyncApp,
+) {
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.preview(shot, window, cx));
+        // A first frame: what sizes itself from its laid-out text (a
+        // growing text box) settles by the shot's.
+        window.draw(cx).clear(cx);
+    })
+    .ok();
+    cx.background_executor()
+        .timer(Duration::from_millis(500))
+        .await;
+}
+
+/// Opens the offscreen window with the workspace in it; `None` (and the
+/// app quits) when it cannot. A background app: no Dock icon, never the
+/// active one, so the user's own window keeps the keyboard meanwhile.
+pub(crate) fn open(
+    core: &CoreHandle,
+    cx: &mut App,
+) -> Option<(
+    gpui::WindowHandle<gpui_component::Root>,
+    gpui::Entity<Workspace>,
+)> {
+    cx.set_activation_policy(gpui::ActivationPolicy::Accessory);
+    gpui_component::init(cx);
+    Theme::change(ThemeMode::Dark, None, cx);
+    crate::theme::install(cx);
+    let bounds = Bounds {
+        origin: point(px(-10_000.), px(-10_000.)),
+        size: size(px(1360.), px(860.)),
+    };
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        focus: false,
+        // Never on screen: macOS pulls a window placed off every screen
+        // back to the nearest edge, where the user would see it.
+        show: false,
+        ..WindowOptions::default()
+    };
+    let mut workspace = None;
+    let opened = cx.open_window(options, |window, cx| {
+        let view = cx.new(|cx| Workspace::new(core, Instant::now(), window, cx));
+        workspace = Some(view.clone());
+        cx.new(|cx| crate::shell::root(view, window, cx))
+    });
+    if let (Ok(window), Some(view)) = (opened, workspace) {
+        return Some((window, view));
+    }
+    tracing::error!("could not open the preview window");
+    cx.quit();
+    None
 }
 
 /// Presses the mouse at `path`'s first point and moves it through the
@@ -306,46 +372,19 @@ async fn drag(window: AnyWindowHandle, path: &[(f32, f32)], cx: &mut AsyncApp) {
 }
 
 /// Opens an offscreen window, saves each shot as `<out>/<name>.png`, then
-/// quits the app. A background app: no Dock icon, never the active one, so
-/// the user's own window keeps the keyboard while it runs.
+/// quits the app.
 pub fn capture(core: &CoreHandle, shots: Vec<(String, Shot)>, out: PathBuf, cx: &mut App) {
-    cx.set_activation_policy(gpui::ActivationPolicy::Accessory);
-    gpui_component::init(cx);
-    Theme::change(ThemeMode::Dark, None, cx);
-    crate::theme::install(cx);
-    let bounds = Bounds {
-        origin: point(px(-10_000.), px(-10_000.)),
-        size: size(px(1360.), px(860.)),
-    };
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
-        focus: false,
-        show: true,
-        ..WindowOptions::default()
-    };
-    let mut workspace = None;
-    let opened = cx.open_window(options, |window, cx| {
-        let view = cx.new(|cx| Workspace::new(core, Instant::now(), window, cx));
-        workspace = Some(view.clone());
-        cx.new(|cx| Root::new(view, window, cx))
-    });
-    let (Ok(window), Some(view)) = (opened, workspace) else {
-        tracing::error!("could not open the preview window");
-        cx.quit();
+    let Some((window, view)) = open(core, cx) else {
         return;
     };
     cx.spawn(async move |cx| {
         for (name, shot) in shots {
-            cx.update_window(window.into(), |_, window, cx| {
-                view.update(cx, |view, cx| view.preview(&shot, window, cx));
-                // A first frame: what sizes itself from its laid-out text
-                // (a growing text box) settles by the shot's.
-                window.draw(cx).clear(cx);
-            })
-            .ok();
-            cx.background_executor().timer(Duration::from_millis(500)).await;
+            show(window.into(), &view, &shot, cx).await;
             if let Shot::Drag(_, path) = &shot {
                 drag(window.into(), path, cx).await;
+            }
+            if let Shot::Game(_, ground) = &shot {
+                crate::preview_game::start(window.into(), &view, *ground, cx).await;
             }
             let image = cx.update_window(window.into(), |_, window, cx| {
                 window.draw(cx).clear(cx);

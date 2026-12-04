@@ -163,6 +163,25 @@ const MIGRATIONS: &[&str] = &[
         fingerprint TEXT NOT NULL,
         PRIMARY KEY (folder, tab, path)
     ) STRICT;",
+    // 23: which of a flow's links must be done before which, as its agents
+    // marked them (GH-10), in the order given; a link's marks go with it.
+    "CREATE TABLE link_after (
+        flow_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        after_kind TEXT NOT NULL,
+        after_repo TEXT NOT NULL,
+        after_number INTEGER NOT NULL,
+        PRIMARY KEY (flow_id, kind, repo, number, after_kind, after_repo, after_number),
+        FOREIGN KEY (flow_id, kind, repo, number)
+          REFERENCES flow_links (flow_id, kind, repo, number) ON DELETE CASCADE,
+        FOREIGN KEY (flow_id, after_kind, after_repo, after_number)
+          REFERENCES flow_links (flow_id, kind, repo, number) ON DELETE CASCADE
+    ) STRICT;",
+    // 24: a pull request only waits for pull requests, an issue for issues
+    // (GH-10): the marks between kinds saved before go.
+    "DELETE FROM link_after WHERE kind <> after_kind;",
 ];
 
 /// Latest schema version this build knows.
@@ -389,6 +408,89 @@ mod tests {
         conn.execute("DELETE FROM conversations WHERE id = 2", [])
             .unwrap();
         assert_eq!(continues(&conn), [(1, None), (3, None)]);
+    }
+
+    /// A mark goes with either of its links, and so with their flow
+    /// (GH-10).
+    #[test]
+    fn marks_go_with_their_links() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        for sql in &MIGRATIONS[..22] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 22).unwrap();
+        conn.execute_batch(
+            "INSERT INTO projects (id, name, path, added_at) VALUES (1, 'api', '/code/api', 0);
+             INSERT INTO flows (id, project_id, title, updated_at) VALUES (1, 1, 'Stack', 0), (2, 1, 'Other', 0);
+             INSERT INTO flow_links (flow_id, kind, repo, number) VALUES
+               (1, 'pull_request', 'acme/api', 1), (1, 'pull_request', 'acme/api', 2),
+               (1, 'issue', 'acme/api', 3), (2, 'pull_request', 'acme/api', 1),
+               (2, 'pull_request', 'acme/api', 2);",
+        )
+        .unwrap();
+        run(&mut conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO link_after VALUES
+               (1, 'pull_request', 'acme/api', 2, 'pull_request', 'acme/api', 1),
+               (1, 'pull_request', 'acme/api', 2, 'issue', 'acme/api', 3),
+               (2, 'pull_request', 'acme/api', 2, 'pull_request', 'acme/api', 1);",
+        )
+        .unwrap();
+        // Not linked to the flow: refused.
+        assert!(
+            conn.execute_batch(
+                "INSERT INTO link_after VALUES
+                   (1, 'pull_request', 'acme/api', 9, 'pull_request', 'acme/api', 1);"
+            )
+            .is_err()
+        );
+        let count = |conn: &Connection| -> i64 {
+            conn.query_row("SELECT COUNT(*) FROM link_after", [], |row| row.get(0))
+                .unwrap()
+        };
+        conn.execute(
+            "DELETE FROM flow_links WHERE flow_id = 1 AND kind = 'issue'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(count(&conn), 2);
+        conn.execute("DELETE FROM flows WHERE id = 2", []).unwrap();
+        assert_eq!(count(&conn), 1);
+    }
+
+    /// The marks between a pull request and an issue saved before go; the
+    /// others stay (GH-10).
+    #[test]
+    fn marks_between_kinds_go() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        for sql in &MIGRATIONS[..23] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 23).unwrap();
+        conn.execute_batch(
+            "INSERT INTO projects (id, name, path, added_at) VALUES (1, 'api', '/code/api', 0);
+             INSERT INTO flows (id, project_id, title, updated_at) VALUES (1, 1, 'Stack', 0);
+             INSERT INTO flow_links (flow_id, kind, repo, number) VALUES
+               (1, 'pull_request', 'acme/api', 1), (1, 'pull_request', 'acme/api', 2),
+               (1, 'issue', 'acme/api', 3), (1, 'issue', 'acme/api', 4);
+             INSERT INTO link_after VALUES
+               (1, 'pull_request', 'acme/api', 2, 'pull_request', 'acme/api', 1),
+               (1, 'pull_request', 'acme/api', 2, 'issue', 'acme/api', 3),
+               (1, 'issue', 'acme/api', 4, 'pull_request', 'acme/api', 1),
+               (1, 'issue', 'acme/api', 4, 'issue', 'acme/api', 3);",
+        )
+        .unwrap();
+        run(&mut conn).unwrap();
+        let left: Vec<(i64, i64)> = conn
+            .prepare("SELECT number, after_number FROM link_after ORDER BY rowid")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(left, [(2, 1), (4, 3)]);
     }
 
     /// Projects keep the order they showed in, by name, as their place.

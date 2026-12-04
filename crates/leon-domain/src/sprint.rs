@@ -58,6 +58,7 @@ mod tests {
             number: 1,
             title: String::new(),
             url: String::new(),
+            closed: false,
             labels: vec![],
             updated_at: 0,
             status: None,

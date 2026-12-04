@@ -171,6 +171,8 @@ pub struct RunningTool {
     pub name: String,
     /// A command, a path.
     pub detail: String,
+    /// What it is for ("Check the Redis load"), when the CLI says it.
+    pub purpose: Option<String>,
     /// When it started.
     pub since: i64,
 }
@@ -213,11 +215,13 @@ pub fn running_tools(entries: &[TimedEntry]) -> Vec<RunningTool> {
             Entry::Tool {
                 name,
                 detail,
+                purpose,
                 output: None,
                 ..
             } => Some(RunningTool {
                 name: name.clone(),
                 detail: detail.clone(),
+                purpose: purpose.clone(),
                 since: e.at,
             }),
             _ => None,
@@ -339,7 +343,7 @@ mod tests {
                 id: format!("t{at}"),
                 name: name.into(),
                 detail: "cargo test".into(),
-                purpose: None,
+                purpose: (name == "Ran").then(|| "Run the tests".into()),
                 output: output.map(Into::into),
                 failed: false,
             },
@@ -349,11 +353,24 @@ mod tests {
             tool(2, "Ran", None),
             tool(3, "Edited", None),
         ];
-        let names: Vec<(String, i64)> = running_tools(&entries)
+        let names: Vec<(String, Option<String>, i64)> = running_tools(&entries)
             .into_iter()
-            .map(|RunningTool { name, since, .. }| (name, since))
+            .map(
+                |RunningTool {
+                     name,
+                     purpose,
+                     since,
+                     ..
+                 }| (name, purpose, since),
+            )
             .collect();
-        assert_eq!(names, [("Ran".to_owned(), 2), ("Edited".to_owned(), 3)]);
+        assert_eq!(
+            names,
+            [
+                ("Ran".to_owned(), Some("Run the tests".to_owned()), 2),
+                ("Edited".to_owned(), None, 3)
+            ]
+        );
         assert_eq!(running_tools(&entries[..1]), Vec::new());
     }
 

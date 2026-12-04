@@ -66,9 +66,10 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
   unread and do not notify.
 - **NAV-5** Each flow's row says what it asks of the user: working
   (a loader, a little square jumping over its shadow, also on the agent's
-  tab; on its Flow box, its colour going round it; "Working…"), needs you — an answer or a decision — (amber
-  edge, "Needs you"), to review — done and not looked at yet — (green edge,
-  "To review"), failed (red), or nothing. A folded project shows its most
+  tab; on its Flow box, its colour going round it; "Working…"), needs you — an answer or a decision — (amber,
+  "Needs you"), to review — done and not looked at yet — (green,
+  "To review"), failed (red), or nothing, by its icon and pill, with no
+  coloured edge. A folded project shows its most
   pressing colour. The line under its title says only that state, and its
   pull requests (NAV-6): no agent count, no time; a quiet flow is one line,
   its title, with its pull requests at the end of it.
@@ -134,8 +135,16 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
   its turn ends (stopped, or the CLI never said) no longer shows as running:
   it reads "No result: its turn ended first".
 - **CONV-7** Go back to an earlier message: everything after it is dropped from
-  the conversation.
-- **CONV-8** Edit the last message (= go back to before it, send the new text).
+  the conversation, and the agent restarts in a new CLI session given only
+  a text summary of the conversation before it (messages and answers, not
+  tool calls or what it read), so part of what it knew is lost. A warning
+  over the message box says so before sending, with what will be dropped
+  ("1 message, 2 answers, 3 tool calls"); a note says it after. Files the
+  agent changed stay as they are.
+- **CONV-8** Edit the last message (= go back to before it, send the new
+  text), also right after stopping its turn: the agent keeps its CLI
+  session, told the new text replaces the old one, so it loses nothing.
+  Without a session to resume, it goes as CONV-7. The warning says which.
 - **CONV-9** Agent questions and permission requests appear as cards to answer
   with a click, as in Copilot and Claude Code. A permission request shows
   what it would allow, whole, to judge it: the command, and the paths it
@@ -161,8 +170,10 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
   read the answer from its start; a conversation with an answer not read
   yet opens there.
 - **CONV-16** While an agent works, the bottom of its conversation, just
-  above the message box, shows live what it does this moment: each command
-  or edit it runs and for how long, its running
+  above its queued messages and the message box, shows live what it does
+  this moment: each command or edit it runs, as its row in the conversation
+  says it (what it is for, else its name, then the command), and for how
+  long, its running
   subagents, or "Thinking…"; under its plan when it keeps one. Below, and
   also while it does nothing itself, each agent it waits for — one it asked
   that has not answered yet — with that agent's state ("Waiting for coder 1 ·
@@ -181,8 +192,8 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
   go to the agent with the message; they stay with the draft (CONV-1) until
   it is sent.
 - **CONV-19** A message written while the agent is answering can be sent
-  (Enter, or Queue beside Stop): it waits, shown as "Queued" above the
-  message box, one line each, with "Edit" and "Remove". Edit puts the
+  (Enter, or Queue beside Stop): it waits, shown as "Queued" right above the
+  message box, under what the agent is doing, one line each, with "Edit" and "Remove". Edit puts the
   message alone in the message box, what was written there put aside; sent
   again, it goes back to its place among the others and what was written
   comes back. When the answer ends, all of them go as one
@@ -234,19 +245,19 @@ flow**: one item in the left pane (D5).
   them) and those they opened have a tab; a cross on the tab closes it,
   and the conversation stays in the flow and its diagram.
 - **FLOW-4** A flow diagram is the flow's main tab: one box per conversation
-  (plus a "You" box), each box saying the repository and branch its agent
-  works in (CTX-2), a green "You" at the bottom right of the boxes of the
-  conversations the user wrote to, so they stand out from those only agents
-  talk to, arrows for the prompts sent and the reports returned, a dashed
+  (plus a "You" box). A box is a band in its agent's colour (the agent, a
+  green "You" on the conversations the user wrote to, so they stand out
+  from those only agents talk to, and the model), then the conversation's
+  name with its status, then the repository and branch its agent works in
+  (CTX-2); there are arrows for the prompts sent and the reports returned, a dashed
   "hands off to" line from a conversation to the one that carries on its
   work (FLOW-1), a
   highlighted arrow for a question waiting for you, and live status on each
   box, with "To review" or "Needs you" on the agent whose answer or question
   waits for you; while an agent works, its colour goes round its box's
   border, starting from the band at its top, in place of the
-  loader. What needs you shows with the
-  left pane's icon (a green check for "To review") and coloured line along
-  the box's left side, exactly as the left pane shows them. Click a box to open its
+  loader. What needs you outlines the whole box in the left pane's colour
+  for it (green for "To review", amber for "Needs you", red for an error). Click a box to open its
   conversation; click an arrow to read its prompts or reports. Each agent has
   its own colour, the same in the right pane. Laid out by forces, after the
   "force" mode of CS Academy's graph editor: boxes push each other away, the
@@ -376,17 +387,27 @@ flow**: one item in the left pane (D5).
   (Changes, Branch) and kept across restarts; once the file gets a new edit
   its diff changes, the mark goes and it unfolds again.
 - **GH-1** Status of each of the flow's PRs.
-
-### To-dos
-
+- **GH-10** An agent marks that one of the flow's pull requests must be
+  merged before another, like a stack of pull requests, or that one of its
+  issues must be closed before another, with Leon's `link_github` tool;
+  a pull request only waits for pull requests, an issue only for issues. It
+  reads what is linked and the order Leon shows with `list_github`, to
+  change it. Info then shows those pull requests as a numbered rail, in
+  merge order: merged ones checked in the merged colour, the next one to
+  merge outlined green, the ones still waiting dashed, and "Next: #412 · 1
+  of 3 merged" above it. Issues marked so get the same rail under Issues:
+  closed ones checked, the next one to close outlined green, "Next: #31 ·
+  1 of 3 closed". Without any such mark, Info shows its pull requests and
+  issues as before.
 - **TODO-1** A flow keeps to-dos: later steps for the user, each waiting
   for something — not an agent's own plan while it works (CONV-14). A to-do
   has a when (what it waits for: a deploy, a review, someone's answer, a
-  date) and a what (the action), and reads "<when> → <what>": the when, as
-  wide as it reads up to 40 % of the row, the what beside it, each wrapping
-  on several lines when long; on the To do page, at the row's end, how long
-  it has been open ("3d"), grey its first two days, amber from two days,
-  red from a week.
+  date) and a what (the action). On the To do page, "When" and the when
+  sit small over the what (Info: TODO-2), and at the row's end how long it
+  has been open ("3d"), grey its first two days,
+  amber from two days, red from a week. A command in backticks longer than about 50
+  characters shows cut in the what, and in full in a block under it, with
+  a copy button.
   The user adds one in the flow's Info tab, the when optional; an agent
   adds one with Leon's `add_todo` tool, which needs both, and refuses a
   to-do that waits for nothing (a step the user can take now belongs in the
@@ -404,15 +425,18 @@ flow**: one item in the left pane (D5).
   leaving the box saves it, Esc gives up.
 - **TODO-2** Info (CTX-1) shows, under the flow's pull requests and issues,
   its open to-dos under "To do", with a box to add one; the done ones fold
-  under "N done". A to-do's what shows as markdown, its line breaks kept.
+  under "N done". Each open to-do is one line, its what cut, so the list
+  shows at a glance; a click unfolds it: its whole what, as markdown with
+  its line breaks kept, then its when.
   The "To do" heading folds the whole section, in every flow, kept across
   restarts; folded, it still says how many are open.
 - **TODO-3** A button at the top right of the main pane, just left of the
   right pane, says how many to-dos are open in every flow; it opens the To
-  do page in the main pane: one foldable group per flow with open to-dos
+  do page in the main pane, and clicked again there goes back to the place
+  before: one foldable card per flow with open to-dos
   (the flow's title and project, marked in its pull requests' colour as on
-  its left-pane row; on the right how many of its to-dos are done, "1/3
-  done", and "Open flow", which opens it), its open to-dos, each
+  its left-pane row; on the right a short bar and how many of its to-dos
+  are done, "1/3 done", and "Open flow", which opens it), its open to-dos, each
   marked done there; done to-dos show only in the flow's Info. The user drags a group by its header to move it among the others, as a
   project in the left pane (NAV-2); the order is kept across restarts, and
   a flow given its first open to-do comes last.
@@ -606,6 +630,51 @@ flow**: one item in the left pane (D5).
   typed, Enter, Enter. Where there is room, a button shows its key faint
   after its label ("Send ↵", "Stop esc", "Send review ↵").
 - **OSS-1** Open source.
+
+### Game
+
+- **GAME-1** A small game over the whole interface, on a shortcut (⌘⇧G by
+  default, again to end it), on macOS and Linux: a one-off run each time it
+  starts. While it runs, the top right of the window says the game is on,
+  with a very small scoreboard under it: one point per flag reached, and
+  the best score since Leon started (kept in memory only, never saved). A small square, like the
+  loader's, appears at a starting point picked at random, and the user moves
+  it with A and D, jumps with Space or W, and drops faster with S. Esc quits
+  the game whatever it is doing. Each key is changed in Settings, where the
+  game's keys have their own section. What is visible in the window is the
+  ground — text, boxes, buttons, lines — with nothing drawn to show it: the
+  square stands, runs, bumps and jumps on what is already there. It can jump
+  up through a line of text or a box from below only when there is room to
+  land on top within its jump; under a paragraph too tall to clear, or where
+  the gap between two lines is too small for it, it bumps its head. Some of
+  the interface is not ground, so moving around stays easy: the square runs
+  from one pane to the next without hitting a wall, and the flow diagram's
+  arrows are not ground. Landing on a box of the flow diagram weighs on it:
+  the diagram's forces move it and its neighbours while the square stands
+  there. Falling off the bottom of the window brings the square back to its
+  starting point. A destination is marked somewhere on screen; reaching it
+  marks a new one. From 10 points on, each flag must be reached in a
+  limited time, shown as it runs out; past it, the flag disappears and is
+  marked somewhere else. Power-ups sit here and there, picked up by touching them,
+  each for a while: a higher jump, a double jump, a glide, a dash (with its
+  own key, Shift by default) and a wall jump. It should feel like a real
+  platformer: tight, forgiving controls (coyote time, jump buffering,
+  variable jump height) and a lively square (stretching as it jumps,
+  squashing as it lands, leaning and drifting as it runs), with dust,
+  trails and celebrations, without sound. The interface stays live while
+  playing (agents keep writing); the ground follows what is drawn, frame by
+  frame. While playing, the game's keys go to the game only. With the game
+  off, it costs nothing.
+
+- **GAME-2** Leon, the game's square, can also come out on its own, on a
+  shortcut of its own (changed in Settings, again to send it away): just
+  the character, free to move around the interface with the game's keys and
+  ground, with no flag, no power-up, no score and no game card — a small
+  companion. Settings chooses which power-ups Leon always has when out
+  on its own (higher jump, double jump, glide, dash, wall jump; none by
+  default). It takes the keys only while no text box has the focus: in a
+  text box, typing works as usual and Leon waits. It stays out until sent
+  away, and costs next to nothing while it rests.
 
 ## Layout *(proposal)*
 

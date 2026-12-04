@@ -102,6 +102,9 @@ pub struct Flow {
     /// the issue it was started for (GH-2), then those its agents linked
     /// (CTX-2).
     pub links: Vec<crate::GhRef>,
+    /// Which of its links must be done before which, as its agents marked
+    /// them (GH-10), each item's in the order given.
+    pub after: Vec<crate::LinkAfter>,
     /// Its group's place on the To do page, which the user changes by
     /// dragging (TODO-3).
     pub todo_position: i64,
@@ -185,6 +188,7 @@ mod tests {
             updated_at: 0,
             folders: Vec::new(),
             links: Vec::new(),
+            after: Vec::new(),
             todo_position: 0,
         };
         let now = 100 * ARCHIVE_KEPT_MS;

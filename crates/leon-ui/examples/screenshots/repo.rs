@@ -240,6 +240,25 @@ pub fn linked_prs() -> Arc<HashMap<leon_domain::GhRef, PullRequest>> {
     )]))
 }
 
+/// An issue linked to the first flow, closed already: the first of its
+/// issue rail (GH-10).
+pub fn linked_issues() -> Arc<HashMap<leon_domain::GhRef, Issue>> {
+    let closed = Issue {
+        number: 395,
+        title: "Retry delays are not logged".into(),
+        closed: true,
+        status: None,
+        priority: None,
+        iterations: Vec::new(),
+        labels: vec![label("bug", "d73a4a")],
+        ..my_issues()[0].clone()
+    };
+    Arc::new(HashMap::from([(
+        leon_domain::GhRef::issue("acme/payments-api", 395),
+        closed,
+    )]))
+}
+
 /// What the CLIs said of their plan limits (DOCTOR-2).
 pub fn usage() -> Arc<Vec<leon_domain::PlanUsage>> {
     let window = |minutes, used, hours: i64| leon_domain::LimitWindow {
@@ -345,6 +364,7 @@ pub fn my_issues() -> Arc<Vec<Issue>> {
         number,
         title: String::from(title),
         url: String::new(),
+        closed: false,
         labels,
         updated_at: crate::hours_ago(hours),
         status,

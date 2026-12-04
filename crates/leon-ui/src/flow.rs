@@ -18,7 +18,6 @@ use leon_domain::{ConversationId, FlowId};
 use crate::flow_model::{self, Edge, EdgeKind, Node, Pt, Rect, View, rect, status_text};
 use crate::flow_paint::{Arrow, legend};
 use crate::row_menu::MenuFor;
-use crate::spinner::status_mark;
 use crate::theme;
 use crate::widgets::{button, primary};
 use crate::workspace::{Tab, Workspace};
@@ -42,6 +41,32 @@ pub(crate) struct FlowState {
     drag: Option<Drag>,
     /// Where the canvas was last painted, in window coordinates.
     area: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// The game's square weighing on a box (GAME-1).
+    load: crate::flow_weight::Load,
+    /// The flow whose diagram was last drawn, if the workspace showed one
+    /// when it last drew.
+    pub(crate) shown: Option<FlowId>,
+}
+
+impl FlowState {
+    /// The game's square stands at `weight`; whether to draw again. On the
+    /// diagram shown, whether it is on a box is decided at once, from the
+    /// diagram as last laid out, so a box starts sinking on the frame after
+    /// the square lands, walks or falls on it, and is let go as promptly.
+    pub(crate) fn weigh(&mut self, weight: crate::game::Weight) -> bool {
+        let now = std::time::Instant::now();
+        let moved = self.load.set(weight, now);
+        let Some(id) = self.shown else {
+            return moved;
+        };
+        let (Some(sim), Some((view, _))) = (self.sims.get(&id), self.views.get(&id)) else {
+            return moved;
+        };
+        let was = self.load.weighed();
+        self.load
+            .pull(id, self.area.get(), *view, &sim.positions(), now);
+        moved || self.load.weighed() != was
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -92,21 +117,33 @@ impl Workspace {
         // The forces keep acting: a box let go bounces back, or finds a new
         // place when dragged far enough (FLOW-6). A frame is asked for as
         // long as something moves.
-        let held = self
+        let dragged = self
             .flow
             .held
             .filter(|(flow, _, _)| *flow == id)
             .map(|(_, node, at)| (node, at));
+        self.flow.shown = Some(id);
         let sim = self
             .flow
             .sims
             .entry(id)
             .or_insert_with(|| flow_model::Sim::new(&model));
         sim.update(&model);
-        if held.is_some() || sim.moving() {
-            if cx.reduce_motion() {
+        // The box the game's square stands on is pulled down (GAME-1).
+        let now = std::time::Instant::now();
+        let view_now = self.flow.views.get(&id).map(|v| v.0);
+        let weight = view_now.and_then(|view| {
+            self.flow
+                .load
+                .pull(id, self.flow.area.get(), view, &sim.positions(), now)
+        });
+        let held: Vec<(Node, Pt)> = dragged.into_iter().collect();
+        // Tied to its rest (a weight on, or just gone): a step, so the
+        // weight's going is seen even when all was still (GAME-1).
+        if sim.needs_step(!held.is_empty(), weight) {
+            if cx.reduce_motion() && weight.is_none() {
                 sim.settle();
-            } else if sim.tick(held) {
+            } else if sim.tick(&held, weight) {
                 window.request_animation_frame();
             }
         }
@@ -138,6 +175,31 @@ impl Workspace {
         };
         // The arrows between two boxes go as one bundle, under one label;
         // those of one kind going both ways share one line.
+        // Where it is and its boxes, as laid out now: solid objects for the
+        // game (GAME-1).
+        if let Some(area) = area {
+            let (ox, oy) = (f32::from(area.origin.x), f32::from(area.origin.y));
+            let mut shapes = self.game_kept.objects.borrow_mut();
+            shapes.area = Some(crate::game::Rect::new(
+                ox,
+                oy,
+                f32::from(area.size.width),
+                f32::from(area.size.height),
+            ));
+            shapes.boxes = rects
+                .iter()
+                .map(|(node, r)| {
+                    let at = view.to_screen(Pt { x: r.x, y: r.y });
+                    let rect = crate::game::Rect::new(
+                        ox + at.x,
+                        oy + at.y,
+                        r.w * view.scale,
+                        r.h * view.scale,
+                    );
+                    (game_id(id, *node), rect)
+                })
+                .collect();
+        }
         let drawing = flow_model::draw(&model, &rects);
         // What the box under the mouse lights up; the rest fades.
         let lit = self
@@ -256,6 +318,27 @@ impl Workspace {
                     )
             })
             .collect::<Vec<_>>();
+        // Where faded arrows have their labels: nothing there is ground
+        // (GAME-1); the others' are.
+        if let Some(area) = area {
+            let (ox, oy) = (f32::from(area.origin.x), f32::from(area.origin.y));
+            self.game_kept.objects.borrow_mut().labels = drawing
+                .labels
+                .iter()
+                .filter(|(_, lines)| lines.iter().map(|l| strength[*l]).fold(1., f32::min) < 0.99)
+                .map(|(spot, _)| {
+                    let at = view.to_screen(*spot);
+                    // Its pill hangs from 8 above its spot, a line of text
+                    // high: room kept all round.
+                    crate::game::Rect::new(
+                        ox + at.x - 60. * s,
+                        oy + at.y - 8. * s - 3.,
+                        120. * s,
+                        26. * s + 6.,
+                    )
+                })
+                .collect();
+        }
         let review = to_review(&model, &conversations, flow.flow.unread);
         let boxes: Vec<AnyElement> = model
             .nodes
@@ -420,13 +503,7 @@ impl Workspace {
         let waiting_for: Vec<String> = self.waited(conversation).map(|x| x.name.clone()).collect();
         // What it asks of the user, as the left pane shows it (NAV-5).
         let attention = leon_domain::Attention::of(conversation.shown_status(), review);
-        let (messages, tools) = self
-            .snapshot
-            .transcripts
-            .get(&sid)
-            .map_or((0, 0), |t| leon_domain::activity(&t.entries));
         let (model, effort) = self.model_and_effort(settings);
-        let model = format!("{model} · effort {effort}");
         // Where it works: the repository and branch of its worktree, else
         // of the checkout its CLI runs in (CTX-2).
         let place = {
@@ -435,16 +512,28 @@ impl Workspace {
                 .as_ref()
                 .unwrap_or(&conversation.conversation.working_dir);
             let git = self.snapshot.git.get(folder);
-            let repo = crate::right_folders::folder_name(folder, git);
-            Some(match git.and_then(|g| g.branch.as_deref()) {
-                Some(branch) => format!("{repo} · {branch}"),
-                None => repo,
-            })
+            (
+                crate::right_folders::folder_name(folder, git),
+                git.and_then(|g| g.branch.clone()),
+            )
         };
         let agent = crate::agent_color::agent_color(conversations, conversation);
         let circles =
             conversation.shown_status() == leon_domain::Status::Running && !cx.reduce_motion();
         let unread = conversation.conversation.unread;
+        let card = crate::flow_card::Card {
+            agent: crate::agent_color::agent_of(conversation),
+            color: agent,
+            model: [model, effort]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · "),
+            talked,
+            name: conversation.name.clone().into(),
+            status: crate::flow_card::status(attention, status_text(conversation, &waiting_for)),
+            place,
+        };
         shell
             // Its right-click menu: mark it unread (NAV-4).
             .when(!unread, |d| {
@@ -460,35 +549,19 @@ impl Workspace {
             .rounded(px(10. * s))
             .line_height(gpui::relative(1.25))
             .bg(theme::surface())
-            // Room for the border, drawn over the box below.
-            .p(px(10. * s + 2.))
             .flex()
             .flex_col()
-            .gap(px(3. * s))
             .cursor_pointer()
-            // The agent's colour, as a band along the top, its corners
-            // following the box's; going round the box while it works.
-            .when(!circles, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .top(px(2.))
-                        .left(px(2.))
-                        .right(px(2.))
-                        .h(px(4. * s))
-                        // The box's inner curve: its radius less its border.
-                        .rounded_t(px((10. * s - 2.).max(0.)))
-                        .bg(agent),
-                )
-            })
+            .children(card.render(s))
             // The border, as a layer: GPUI paints a box's own border over
-            // its children, which would hide the line below.
-            .child(edge(s).border_2().border_color(theme::border_strong()))
-            // What needs the user: the left pane's coloured line, over the
-            // border's left side and following its curve.
-            .when_some(crate::flow_row::attention_edge(attention), |d, color| {
-                d.child(edge(s).border_l(px(3. * s)).border_color(color))
+            // its children. What needs the user outlines the whole box in
+            // its colour.
+            .child(match crate::flow_row::attention_edge(attention) {
+                Some(color) => edge(s).border(px(1.5)).border_color(color),
+                None => edge(s).border_1().border_color(theme::border_strong()),
             })
+            // While it works, its colour goes round the border, from the
+            // band.
             .when(circles, |d| {
                 d.child(crate::flow_paint::circling(
                     SharedString::from(format!("circling-{}", sid.0)),
@@ -497,140 +570,6 @@ impl Workspace {
                     (4. * s).max(2.),
                 ))
             })
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6. * s))
-                    .text_size(px(13. * s))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    // The left pane's icon, the green check for an answer
-                    // to read; none while its colour goes round the box,
-                    // the loader when motion is reduced.
-                    .children(match attention {
-                        leon_domain::Attention::Working if circles => None,
-                        leon_domain::Attention::Working => Some(status_mark(
-                            SharedString::from(format!("spin-flow-{}", sid.0)),
-                            conversation.shown_status(),
-                        )),
-                        _ => Some(
-                            crate::flow_row::attention_icon(attention)
-                                .size(px(14. * s))
-                                .flex_none()
-                                .into_any_element(),
-                        ),
-                    })
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .text_color(agent)
-                            .child(conversation.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(5. * s))
-                            .rounded(px(4.))
-                            .bg(theme::surface_2())
-                            .text_size(px(10.5 * s))
-                            .text_color(theme::fg_muted())
-                            .child(settings.backend.display_name()),
-                    ),
-            )
-            .child(
-                div()
-                    .font_family(theme::MONO)
-                    .text_size(px(11. * s))
-                    .text_color(theme::fg_faint())
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .child(model),
-            )
-            .children(place.map(|place| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(5. * s))
-                    .font_family(theme::MONO)
-                    .text_size(px(11. * s))
-                    .text_color(theme::fg_muted())
-                    .child(
-                        crate::icons::folder(false, theme::fg_muted(), 11.)
-                            .size(px(11. * s))
-                            .flex_none(),
-                    )
-                    .child(
-                        div()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .child(place),
-                    )
-            }))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6. * s))
-                    .text_size(px(12. * s))
-                    .text_color(match conversation.shown_status() {
-                        // Still at work, through the agents it waits for.
-                        leon_domain::Status::Running => theme::accent(),
-                        leon_domain::Status::Idle if !waiting_for.is_empty() => theme::accent(),
-                        leon_domain::Status::NeedsInput => theme::warn(),
-                        leon_domain::Status::Error => theme::err(),
-                        leon_domain::Status::Idle => theme::fg_muted(),
-                    })
-                    .child(
-                        div()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .child(status_text(conversation, &waiting_for)),
-                    )
-                    // Which agent has an answer or a question for the user,
-                    // as the left pane says it of the flow (NAV-5).
-                    .children(crate::flow_row::attention_pill(attention, s)),
-            )
-            // Its activity, and "You" at the bottom right.
-            .child(
-                div()
-                    .mt_auto()
-                    .flex()
-                    .items_center()
-                    .gap(px(6. * s))
-                    .text_size(px(11. * s))
-                    .text_color(theme::fg_faint())
-                    .child(
-                        div()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .child({
-                                // The plan's progress, when the agent keeps one.
-                                let done = conversation
-                                    .plan
-                                    .iter()
-                                    .filter(|p| p.status == leon_domain::StepStatus::Done)
-                                    .count();
-                                let plan = if conversation.plan.is_empty() {
-                                    String::new()
-                                } else {
-                                    format!(" · plan {done}/{}", conversation.plan.len())
-                                };
-                                format!("{messages} messages · {tools} tool calls{plan}")
-                            }),
-                    )
-                    .child(div().flex_1())
-                    .when(talked, |d| d.child(you_chip(s))),
-            )
             .into_any_element()
     }
 
@@ -979,21 +918,14 @@ fn to_review(
 }
 
 /// A layer over a whole box, following its corners, for a border.
-/// "You", in the "You" box's green, on the box of a conversation the user
-/// wrote to: it stands out from those only agents talk to (FLOW-4).
-fn you_chip(scale: f32) -> gpui::Div {
-    div()
-        .flex_none()
-        .px(px(5. * scale))
-        .rounded(px(4.))
-        // Filled, so it shows even zoomed out.
-        .bg(theme::ok())
-        .text_size(px(10.5 * scale))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme::window())
-        .child("You")
-}
-
 fn edge(scale: f32) -> gpui::Div {
     div().absolute().inset_0().rounded(px(10. * scale))
+}
+
+/// A flow box's id for the game: the same from frame to frame (GAME-1).
+fn game_id(flow: FlowId, node: Node) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (flow, node).hash(&mut hasher);
+    hasher.finish()
 }

@@ -19,7 +19,9 @@ pub(crate) struct Rect {
     pub h: f32,
 }
 
-const NODE: Pt = Pt { x: 250., y: 112. };
+// The band (27), then 9 above, the name's line, 7, the place's line and
+// 9 below.
+const NODE: Pt = Pt { x: 250., y: 82. };
 const YOU: Pt = Pt { x: 140., y: 56. };
 
 /// A box's width and height.

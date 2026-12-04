@@ -11,6 +11,7 @@ const MESSAGE_AGENT: &str = "message_agent";
 const RENAME_FLOW: &str = "rename_flow";
 const SET_WORKING_DIRECTORY: &str = "set_working_directory";
 const LINK_GITHUB: &str = "link_github";
+const LIST_GITHUB: &str = "list_github";
 
 /// What every conversation is told (CTX-3): Leon shows the user the
 /// agents' work only as well as they keep it up to date.
@@ -25,7 +26,10 @@ there.
 - Once the subject of the flow is clear, and when it changes, call `rename_flow` \
 with a short title.
 - Each time you create a GitHub issue or pull request, or start working on one, call \
-`link_github` with its link.
+`link_github` with its link; when a pull request must wait for others to be merged first \
+(stacked pull requests, an order to merge in), or an issue for others to be closed, name them \
+in its `after` (a pull request only after pull requests, an issue only after issues); \
+`list_github` shows what is linked and the orders Leon shows, to read before changing them.
 - When a step is left for the user to do later, once something outside the work happens \
 (someone's answer, a date, an outside event), call `add_todo` with its `when` and `what`; \
 `list_todos` shows the flow's to-dos first, so none is added twice. A step the user can take \
@@ -104,7 +108,10 @@ pub(crate) fn list() -> Value {
             "name": LINK_GITHUB,
             "description": "Link a GitHub issue or pull request to this flow: Leon then shows \
                 it in the flow's Info, with its state, labels and checks. Call it each time \
-                you create an issue or a pull request, or start working on one.",
+                you create an issue or a pull request, or start working on one. When a pull \
+                request must wait for others to be merged first (stacked pull requests, an \
+                order to merge in), or an issue for others to be closed, give them in \
+                `after`: Leon shows them in that order.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -113,9 +120,27 @@ pub(crate) fn list() -> Value {
                         "description": "Its link: https://github.com/<owner>/<repo>/issues/<n> \
                             or …/pull/<n>.",
                     },
+                    "after": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "For a pull request, the links of the pull requests \
+                            to merge before it, e.g. the one a stacked pull request builds on; \
+                            for an issue, the links of the issues to close before it. Never \
+                            the other kind. Replaces the list given before for this one; [] \
+                            clears it; left out, it stays. Those not linked yet are linked \
+                            too.",
+                    },
                 },
                 "required": ["url"],
             },
+        }),
+        json!({
+            "name": LIST_GITHUB,
+            "description": "List the issues and pull requests linked to this flow, as Leon \
+                shows them in Info: each with its link and state, and the orders set with \
+                `link_github`'s `after`, the pull requests' merge order and the issues' order \
+                (done, next, waiting for which). Read it before changing an order.",
+            "inputSchema": { "type": "object", "properties": {}, "required": [] },
         }),
     ];
     tools.extend(crate::todo_tools::list());
@@ -200,7 +225,9 @@ pub(crate) fn parse(name: &str, arguments: &Value) -> Result<AppToolCall, ToolEr
         },
         LINK_GITHUB => AppToolCall::LinkGithub {
             url: text(arguments, "url")?,
+            after: optional_texts(arguments, "after")?,
         },
+        LIST_GITHUB => AppToolCall::ListGithub,
         _ => return crate::todo_tools::parse(name, arguments).unwrap_or(Err(ToolError::Unknown)),
     })
 }
@@ -236,6 +263,20 @@ fn optional_text(arguments: &Value, key: &str) -> Result<Option<String>, ToolErr
     }
 }
 
+/// An optional list of strings: left out or null is `None`.
+fn optional_texts(arguments: &Value, key: &str) -> Result<Option<Vec<String>>, ToolError> {
+    let wrong = || ToolError::Arguments(format!("`{key}` must be a list of strings"));
+    match arguments.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| item.as_str().map(str::to_owned).ok_or_else(wrong))
+            .collect::<Result<_, _>>()
+            .map(Some),
+        Some(_) => Err(wrong()),
+    }
+}
+
 /// A required absolute path argument.
 fn path(arguments: &Value, key: &str) -> Result<PathBuf, ToolError> {
     let path = PathBuf::from(text(arguments, key)?);
@@ -250,130 +291,4 @@ fn path(arguments: &Value, key: &str) -> Result<PathBuf, ToolError> {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::{Value, json};
-
-    use super::{ToolError, list, parse};
-
-    #[test]
-    fn every_listed_tool_parses_its_required_arguments() {
-        let samples = json!({
-            "agent": "coder", "prompt": "do it", "conversation": 3, "text": "more",
-            "title": "Title", "path": "/repo", "url": "https://github.com/acme/api/issues/1",
-            "when": "Once QA is green", "what": "Merge", "todo": 4,
-        });
-        let tools = list()["tools"].as_array().cloned().unwrap_or_default();
-        assert_eq!(tools.len(), 9);
-        for tool in tools {
-            let name = tool["name"].as_str().unwrap_or_default();
-            let mut arguments = json!({});
-            for key in tool["inputSchema"]["required"].as_array().unwrap() {
-                let key = key.as_str().unwrap();
-                arguments[key] = samples[key].clone();
-            }
-            assert!(parse(name, &arguments).is_ok(), "{name} with {arguments}");
-        }
-    }
-
-    #[test]
-    fn bad_arguments_say_what_is_wrong() {
-        let cases: &[(&str, Value, &str)] = &[
-            (
-                "start_agent",
-                json!({ "agent": 3, "prompt": "p" }),
-                "`agent` must be a string",
-            ),
-            (
-                "start_agent",
-                json!({ "agent": "a", "prompt": 3 }),
-                "`prompt` is required",
-            ),
-            (
-                "start_agent",
-                json!({ "agent": "a", "prompt": "p", "working_directory": "rel" }),
-                "`working_directory` must be an absolute path",
-            ),
-            (
-                "message_agent",
-                json!({ "conversation": " ", "text": "t" }),
-                "`conversation` is required",
-            ),
-            ("link_github", json!({}), "`url` is required"),
-            (
-                "message_agent",
-                json!({ "conversation": 3 }),
-                "`text` is required",
-            ),
-            ("rename_flow", json!("title"), "`title` is required"),
-            ("rename_flow", Value::Null, "`title` is required"),
-            (
-                "set_working_directory",
-                json!({ "path": "src" }),
-                "`path` must be an absolute path",
-            ),
-        ];
-        for (name, arguments, expected) in cases {
-            match parse(name, arguments) {
-                Err(ToolError::Arguments(message)) => {
-                    assert!(message.contains(expected), "{name} {arguments}: {message}");
-                }
-                other => panic!("{name} {arguments}: {other:?}"),
-            }
-        }
-    }
-
-    #[test]
-    fn a_left_out_null_or_blank_agent_working_directory_or_continues_means_none() {
-        for value in [None, Some(Value::Null), Some(json!("")), Some(json!(" "))] {
-            let mut arguments = json!({ "prompt": "p" });
-            if let Some(value) = value {
-                arguments["agent"] = value.clone();
-                arguments["working_directory"] = value.clone();
-                arguments["continues"] = value;
-            }
-            assert_eq!(
-                parse("start_agent", &arguments),
-                Ok(leon_core::ports::AppToolCall::StartAgent {
-                    agent: None,
-                    prompt: "p".to_owned(),
-                    working_directory: None,
-                    for_user: false,
-                    continues: None,
-                }),
-                "{arguments}"
-            );
-        }
-    }
-
-    /// The conversation a new one carries on is named as for
-    /// `message_agent`: its name, or its id as text or as a number.
-    #[test]
-    fn continues_takes_a_name_or_an_id() {
-        let cases: &[(Value, Result<Option<&str>, &str>)] = &[
-            (json!("coder 2"), Ok(Some("coder 2"))),
-            (json!("14"), Ok(Some("14"))),
-            (json!(14), Ok(Some("14"))),
-            (json!(true), Err("`continues` must be a string")),
-        ];
-        for (value, expected) in cases {
-            let parsed = parse("start_agent", &json!({ "prompt": "p", "continues": value }));
-            match (parsed, expected) {
-                (Ok(leon_core::ports::AppToolCall::StartAgent { continues, .. }), Ok(name)) => {
-                    assert_eq!(continues.as_deref(), *name, "{value}");
-                }
-                (Err(ToolError::Arguments(message)), Err(wanted)) => {
-                    assert!(message.contains(wanted), "{value}: {message}");
-                }
-                (other, _) => panic!("{value}: {other:?}"),
-            }
-        }
-    }
-
-    #[test]
-    fn unknown_tool() {
-        assert_eq!(
-            parse("delete_everything", &json!({})),
-            Err(ToolError::Unknown)
-        );
-    }
-}
+mod tests;

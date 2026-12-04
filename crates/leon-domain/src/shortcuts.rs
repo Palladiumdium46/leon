@@ -33,11 +33,33 @@ pub enum Shortcut {
     AddComment,
     /// Send the pending review, once a comment is added.
     SendReview,
+    /// Start or end the game (GAME-1).
+    ToggleGame,
+    /// Bring Leon out on its own, or send it away (GAME-2).
+    ToggleCompanion,
+    /// With Leon alone out, leave the text box being typed in, so Leon
+    /// takes the keys again (GAME-2).
+    LeaveTextBox,
+    /// In the game, run left.
+    GameLeft,
+    /// In the game, run right.
+    GameRight,
+    /// In the game, jump.
+    GameJump,
+    /// In the game, jump too: a second key for it.
+    GameJumpAlt,
+    /// In the game, fall faster; with Jump while standing, drop down
+    /// through what it stands on; with a dash, its way down.
+    GameDown,
+    /// In the game, dash: a short burst, once per jump.
+    GameDash,
+    /// End the game, whatever it is doing.
+    GameQuit,
 }
 
 impl Shortcut {
     /// Every action, in the order Settings lists them.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 23] = [
         Self::Send,
         Self::Stop,
         Self::AddComment,
@@ -51,7 +73,34 @@ impl Shortcut {
         Self::ToggleTodos,
         Self::GoBack,
         Self::GoForward,
+        Self::ToggleGame,
+        Self::ToggleCompanion,
+        Self::LeaveTextBox,
+        Self::GameLeft,
+        Self::GameRight,
+        Self::GameJump,
+        Self::GameJumpAlt,
+        Self::GameDown,
+        Self::GameDash,
+        Self::GameQuit,
     ];
+
+    /// The game's own keys (GAME-1), listed apart from the app's in Settings.
+    pub fn is_game(self) -> bool {
+        matches!(
+            self,
+            Self::ToggleGame
+                | Self::ToggleCompanion
+                | Self::LeaveTextBox
+                | Self::GameLeft
+                | Self::GameRight
+                | Self::GameJump
+                | Self::GameJumpAlt
+                | Self::GameDown
+                | Self::GameDash
+                | Self::GameQuit
+        )
+    }
 
     /// As the config file writes it.
     pub fn id(self) -> &'static str {
@@ -69,6 +118,16 @@ impl Shortcut {
             Self::Stop => "stop",
             Self::AddComment => "add_comment",
             Self::SendReview => "send_review",
+            Self::ToggleGame => "game",
+            Self::ToggleCompanion => "companion",
+            Self::LeaveTextBox => "leave_text_box",
+            Self::GameLeft => "game_left",
+            Self::GameRight => "game_right",
+            Self::GameJump => "game_jump",
+            Self::GameJumpAlt => "game_jump_alt",
+            Self::GameDown => "game_down",
+            Self::GameDash => "game_dash",
+            Self::GameQuit => "game_quit",
         }
     }
 
@@ -93,6 +152,16 @@ impl Shortcut {
             Self::Stop => "Stop agent",
             Self::AddComment => "Add review comment",
             Self::SendReview => "Send review",
+            Self::ToggleGame => "Start or end",
+            Self::ToggleCompanion => "Leon alone",
+            Self::LeaveTextBox => "Leave a text box",
+            Self::GameLeft => "Left",
+            Self::GameRight => "Right",
+            Self::GameJump => "Jump",
+            Self::GameJumpAlt => "Jump, 2nd key",
+            Self::GameDown => "Down",
+            Self::GameDash => "Dash",
+            Self::GameQuit => "Quit",
         }
     }
 
@@ -112,7 +181,15 @@ impl Shortcut {
             Self::GoBack => primary("cmd-[", "ctrl-["),
             Self::GoForward => primary("cmd-]", "ctrl-]"),
             Self::Send | Self::AddComment | Self::SendReview => "enter",
-            Self::Stop => "escape",
+            Self::Stop | Self::GameQuit | Self::LeaveTextBox => "escape",
+            Self::ToggleGame => primary("cmd-shift-g", "ctrl-shift-g"),
+            Self::ToggleCompanion => primary("cmd-shift-l", "ctrl-shift-l"),
+            Self::GameLeft => "a",
+            Self::GameRight => "d",
+            Self::GameJump => "space",
+            Self::GameJumpAlt => "w",
+            Self::GameDown => "s",
+            Self::GameDash => "shift",
         }
     }
 }

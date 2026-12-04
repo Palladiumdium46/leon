@@ -441,3 +441,25 @@ key faint after its label where there is room. Proposed as "Settings page"
 or "config.toml only", and "faint key in the button" or "tooltip on hover";
 chosen by the maintainer on 2026-12-01: "Settings page", "Faint key in the
 button".
+
+**I36 — The game reads the window through GPUI's `test-support` feature
+(GAME-1).** `Window::render_to_image`, the only way GPUI gives to read
+what the window shows, is compiled in only with `test-support`, so the app
+enables it on `gpui` and `gpui_platform`. Proposed as "ship it", "drop the
+game" or "find another way"; chosen by the maintainer on 2026-12-03: "Yes
+ship it. but also investigate if there is other solution. it is important
+that the game feature has 0 impact on the performance of Leon, when the
+game is not running".
+
+**I37 — GPUI's `gpui-pre` crate is vendored in the repo, with its last
+frame made public (GAME-1). Replaces I36.** `vendor/gpui-pre/` holds the
+published crate, unchanged but for the accessor to the last rendered frame
+(`Window::rendered_scene`), which upstream keeps behind `bench-support`;
+`[patch.crates-io]` points Cargo at it. The game builds its ground from that
+frame instead of reading pixels through `test-support`, which the app no
+longer enables. Proposed as "keep the test-support game", "a full Zed fork"
+or "a one-crate copy"; chosen by the maintainer on 2026-12-03: "ok for
+keeping it inside leon repo. just document this well. but I feel the
+advantage of doing this (perf and portability) is worth the price", "the
+last frame seemed the best solution and the cost if it's simply coping a
+crate and edit it with only 3 lines, this seems doable".

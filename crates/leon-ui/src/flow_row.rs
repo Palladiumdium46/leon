@@ -103,16 +103,11 @@ impl Workspace {
             // Under its project, set in from it; pinned, at the pane's edge.
             .mr_1()
             .ml(crate::theme::rem(if show_project { 4. } else { 14. }))
-            .pl(crate::theme::rem(6.))
+            // Where the text sat beside the coloured edge rows once had.
+            .pl(crate::theme::rem(8.))
             .pr_2()
             .py(crate::theme::rem(5.))
             .rounded_md()
-            // What needs the user shows as a coloured edge too.
-            .border_l_2()
-            .border_color(attention_edge(attention).unwrap_or(Rgba {
-                a: 0.,
-                ..theme::accent()
-            }))
             .cursor_pointer()
             .when(selected, |s| s.bg(theme::accent_soft()))
             .when(!selected, |s| s.hover(|s| s.bg(theme::surface_2())))

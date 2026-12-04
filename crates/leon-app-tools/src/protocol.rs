@@ -206,6 +206,7 @@ mod tests {
                 "rename_flow",
                 "set_working_directory",
                 "link_github",
+                "list_github",
                 "add_todo",
                 "list_todos",
                 "mark_todo_done",
