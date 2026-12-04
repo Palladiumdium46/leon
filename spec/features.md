@@ -645,9 +645,10 @@ flow**: one item in the left pane (D5).
   the game, alone only, in the game only). What is visible in the window is the
   ground — text, boxes, buttons, lines — with nothing drawn to show it: the
   square stands, runs, bumps and jumps on what is already there. It can jump
-  up through a line of text or a box from below only when there is room to
-  land on top within its jump; under a paragraph too tall to clear, or where
-  the gap between two lines is too small for it, it bumps its head. Some of
+  up through a line of text or a box from below when its jump takes it to a
+  place above where it fits: on top of it, or above what lies just over it
+  (the text close over a selected row or a message's edge); under a
+  paragraph too tall to clear, it bumps its head. Some of
   the interface is not ground, so moving around stays easy: the square runs
   from one pane to the next without hitting a wall, and the flow diagram's
   arrows are not ground. Landing on a box of the flow diagram weighs on it:

@@ -153,7 +153,7 @@ fn it_goes_up_through_ground_only_where_it_can_land_on_top() {
         double: true,
         ..Powers::default()
     };
-    let cases: [Case; 6] = [
+    let cases: [Case; 7] = [
         // One line above the head: through it, standing on it.
         ("a line", vec![line], Powers::default(), None, 340. - SIDE),
         // A paragraph too tall to clear: a bump, back on the floor.
@@ -172,13 +172,26 @@ fn it_goes_up_through_ground_only_where_it_can_land_on_top() {
             None,
             200. - SIDE,
         ),
-        // Two lines a gap smaller than the square apart: a bump.
+        // Two lines a gap smaller than the square apart: through both,
+        // standing on the upper one.
         (
             "a tight gap",
             tight.to_vec(),
             Powers::default(),
             None,
-            ON_FLOOR,
+            320. - SIDE,
+        ),
+        // A box with its text close over it (a selected row, a message's
+        // bottom edge): through both too.
+        (
+            "a box under text",
+            vec![
+                Rect::new(0., 320., 800., 32.),
+                Rect::new(0., 304., 800., 14.),
+            ],
+            Powers::default(),
+            None,
+            304. - SIDE,
         ),
         // A line too high for one jump: the double jump gets through it.
         ("out of reach", vec![high_line], double, None, ON_FLOOR),

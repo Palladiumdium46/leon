@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.7
+
+- **Leon**: jumps up through a selected row or a message box from below, landing above the text close over them.
+
 ## v0.12.6
 
 - **Settings**: each group of Leon shortcuts has a bold title.
