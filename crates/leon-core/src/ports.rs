@@ -116,6 +116,10 @@ pub trait Storage: Send + Sync + 'static {
     fn restore_todo(&self, todo: &Todo) -> Result<(), PortError>;
     /// Changes a to-do's `(when, what)`.
     fn edit_todo(&self, id: TodoId, when_what: (&str, &str)) -> Result<(), PortError>;
+    /// The game's best streak of flags (GAME-1); 0 before the first.
+    fn game_best(&self) -> Result<u32, PortError>;
+    /// Keeps `best` as the game's best streak.
+    fn save_game_best(&self, best: u32) -> Result<(), PortError>;
     /// Folds or unfolds a GitHub list's group.
     fn set_folded_group(&self, key: &str, folded: bool) -> Result<(), PortError>;
     /// Removes a project from Leon with its flows, their conversations

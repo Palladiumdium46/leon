@@ -286,6 +286,7 @@ impl Core {
                 .collect(),
         );
         self.state.flows = Self::report(flows).unwrap_or_default();
+        self.state.game_best = Self::report(blocking(|| storage.game_best())).unwrap_or_default();
         self.load_todos();
         self.load_reviewed();
         self.load_plan_usage();
@@ -432,6 +433,7 @@ impl Core {
             Intent::SetReviewed(file, reviewed) => self.set_reviewed(file, reviewed),
             Intent::RemoveProject(id) => self.remove_project(id),
             Intent::FoldGroup(key, folded) => self.fold_group(key, folded),
+            Intent::GameBest(streak) => self.game_best(streak),
             Intent::Rename(id, title) => self.edit(id, |c| title.trim().clone_into(&mut c.title)),
             Intent::Pin(id, pinned) => self.edit(id, |c| c.pinned = pinned),
             Intent::Archive(id, archived) => self.archive(id, archived),
@@ -1097,6 +1099,17 @@ impl Core {
         self.state.flows.retain(|c| c.id != id);
         if self.state.todos.iter().any(|t| t.flow == id) {
             Arc::make_mut(&mut self.state.todos).retain(|t| t.flow != id);
+        }
+    }
+
+    /// Keeps `streak` as the game's best when past it.
+    fn game_best(&mut self, streak: u32) {
+        if streak <= self.state.game_best {
+            return;
+        }
+        let storage = Arc::clone(&self.ports.storage);
+        if Self::report(blocking(|| storage.save_game_best(streak))).is_some() {
+            self.state.game_best = streak;
         }
     }
 

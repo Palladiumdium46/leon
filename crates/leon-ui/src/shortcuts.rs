@@ -291,6 +291,10 @@ impl Workspace {
                 this.flow.weigh(crate::game::Weight::NONE);
                 cx.notify();
             }),
+            // A best streak beaten is kept across restarts.
+            cx.subscribe(&game, |this, _, best: &crate::game::Best, _| {
+                this.core.send(leon_core::Intent::GameBest(best.0));
+            }),
             // Where the square stands weighs on the flow diagram.
             cx.subscribe(&game, |this, _, weight: &crate::game::Weight, cx| {
                 if this.flow.weigh(*weight) {

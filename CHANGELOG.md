@@ -3,6 +3,11 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.3
+
+- **Game**: your best streak is kept across restarts and updates.
+- **Game**: the selected flow's box in the left pane is solid ground at every zoom.
+
 ## v0.12.2
 
 - **Game**: the score is your streak of flags; a timed flag missed brings it back to 10, and best is your longest streak.

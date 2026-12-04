@@ -504,11 +504,13 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   `spinner::square_outline`, between its last two steps; `game/hud.rs`
   lays out the floating words; `game/card.rs` places the game's card
   (dragged by its title bar, inside the window, folded, closed to quit)
-  and `game/card_view.rs` draws it: the score (a point per flag), the
-  best since Leon started, a timed flag's ring, the powers running. What
-  lasts between games, in memory only, never saved, is the workspace's
-  `game::Kept`: the best score, what the views tell the game, where the
-  card was dropped. Frames come one after
+  and `game/card_view.rs` draws it: the score (the streak of flags, back
+  to 10 when a timed flag runs out), the best streak, a timed flag's
+  ring, the powers running. What lasts between games is the workspace's
+  `game::Kept`: the best streak, what the views tell the game, where the
+  card was dropped. Only the best is saved: a streak past it is sent as
+  `Intent::GameBest`, kept in SQLite `game` (store migration 25) and
+  read back into `Snapshot::game_best` at start. Frames come one after
   the other while something moves, at about 30 a second when only the
   flag waves and the square breathes, none while Leon is not the active
   window; Leon alone at rest breathes, blinks and glances as in the game

@@ -179,7 +179,7 @@ fn nothing_under_a_scrim_is_ground_and_things_go_in_its_panel() {
 }
 
 #[test]
-fn a_tinted_row_is_solid_whole_and_an_opaque_bar_is_scenery() {
+fn an_opaque_bar_and_a_wash_are_scenery() {
     let tint = |at: Rect, opaque: bool| Prim {
         kind: Kind::Fill {
             shows: true,
@@ -190,10 +190,7 @@ fn a_tinted_row_is_solid_whole_and_an_opaque_bar_is_scenery() {
         clip: WINDOW,
         order: 1,
     };
-    // A selected row, 56 high, see-through: solid whole.
-    let row = Rect::new(10., 100., 250., 56.);
-    assert_eq!(build(&[tint(row, false)]), vec![row]);
-    // A header bar as high, opaque: scenery.
+    // A header bar, opaque: scenery (a tinted row is an object: `scene`).
     assert_eq!(build(&[tint(Rect::new(0., 0., 600., 48.), true)]), vec![]);
     // A see-through wash over a pane: scenery.
     assert_eq!(

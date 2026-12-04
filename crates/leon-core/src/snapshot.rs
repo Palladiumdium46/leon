@@ -36,6 +36,8 @@ pub struct Snapshot {
     pub folders: Arc<Vec<crate::ports::AgentFolder>>,
     /// The GitHub lists' folded groups, by key (GH-2, GH-3).
     pub folded_groups: Arc<std::collections::HashSet<String>>,
+    /// The game's best streak of flags, kept across restarts (GAME-1).
+    pub game_best: u32,
     /// Every flow's to-dos, in the order added (TODO-1).
     pub todos: Arc<Vec<leon_domain::Todo>>,
     /// The files marked reviewed in a diff, each with its diff's

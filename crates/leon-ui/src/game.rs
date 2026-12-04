@@ -87,6 +87,7 @@ use power::Powers;
 /// draw, where the game's card was last dropped.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Kept {
+    /// The best streak, as kept across restarts and beaten since.
     pub best: Rc<Cell<u32>>,
     pub objects: Objects,
     pub card_at: Rc<Cell<Option<(f32, f32)>>>,
@@ -125,8 +126,16 @@ pub(crate) fn pace(busy: bool, alone: bool, seen: bool) -> Pace {
     }
 }
 
+/// The app's zoom in `window` (1 at 100 %): its rem over 16 px.
+pub(crate) fn zoom(window: &Window) -> f32 {
+    f32::from(window.rem_size()) / 16.
+}
+
 /// The game is over, folded away: it can go.
 pub(crate) struct Finished;
+
+/// The best streak of flags was just beaten: this many (GAME-1).
+pub(crate) struct Best(pub u32);
 
 /// An open game: the overlay's view.
 pub(crate) struct Game {
@@ -175,6 +184,7 @@ impl Weight {
 }
 
 impl EventEmitter<Finished> for Game {}
+impl EventEmitter<Best> for Game {}
 impl EventEmitter<Weight> for Game {}
 
 impl Game {
@@ -199,11 +209,12 @@ impl Game {
         );
         let card = card::Card::new(kept.card_at.get());
         // Where the card will be: no start, flag or power-up under it.
-        let zoom = f32::from(window.rem_size()) / 16.;
+        let zoom = zoom(window);
         let size = (card::WIDTH * zoom, card::HEIGHT * zoom);
         let (x, y) = card.corner((width, height), size, card_view::card_top(window));
         let mut shapes = kept.objects.borrow().clone();
         shapes.card = Some(Rect::new(x, y, size.0, size.1));
+        shapes.zoom = zoom;
         let powers = powers_of(alone.unwrap_or_default());
         let play = Play::new(
             frame,
@@ -373,6 +384,7 @@ impl Game {
             let started = Instant::now();
             let mut shapes = self.kept.objects.borrow().clone();
             shapes.card = self.drawn.get();
+            shapes.zoom = zoom(window);
             let read = play.read(
                 window.rendered_scene(),
                 window.scale_factor(),
@@ -409,9 +421,13 @@ impl Game {
 
 impl Render for Game {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let best = self.kept.best.get();
         let Some((busy, finished)) = self.advance(window) else {
             return div().into_any_element();
         };
+        if self.kept.best.get() > best {
+            cx.emit(Best(self.kept.best.get()));
+        }
         if finished {
             cx.emit(Weight::NONE);
             cx.emit(Finished);

@@ -502,6 +502,18 @@ async fn folded_groups_are_saved() {
     until(&h.core, "unfolded", |s| s.folded_groups.is_empty()).await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_game_s_best_is_kept_only_when_beaten() {
+    let h = harness();
+    until(&h.core, "loaded", |s| s.loaded).await;
+    h.core.send(Intent::GameBest(14));
+    until(&h.core, "kept", |s| s.game_best == 14).await;
+    h.core.send(Intent::GameBest(11));
+    h.core.send(Intent::GameBest(15));
+    until(&h.core, "beaten", |s| s.game_best == 15).await;
+    assert_eq!(*h.storage.game_best.lock().unwrap(), 15);
+}
+
 /// Images put in a message are saved with the conversation's files and go
 /// to the CLI with the text; one that cannot be saved is left out (CONV-18).
 #[tokio::test(flavor = "multi_thread")]

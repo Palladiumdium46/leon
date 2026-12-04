@@ -182,6 +182,11 @@ const MIGRATIONS: &[&str] = &[
     // 24: a pull request only waits for pull requests, an issue for issues
     // (GH-10): the marks between kinds saved before go.
     "DELETE FROM link_after WHERE kind <> after_kind;",
+    // 25: the game's best streak of flags (GAME-1), one row.
+    "CREATE TABLE game (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        best INTEGER NOT NULL
+    ) STRICT;",
 ];
 
 /// Latest schema version this build knows.

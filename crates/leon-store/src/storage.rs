@@ -7,7 +7,7 @@ use leon_domain::{
     BackendKind, Conversation, ConversationId, ConversationSettings, Flow, FlowId, GhKind, GhRef,
     LinkAfter, Project, ProjectId, TimedEntry, Todo, TodoId,
 };
-use rusqlite::{Row, params};
+use rusqlite::{OptionalExtension as _, Row, params};
 
 use crate::Store;
 
@@ -387,6 +387,27 @@ impl Storage for Store {
             .map_err(err(C))
     }
 
+    fn game_best(&self) -> Result<u32, PortError> {
+        const C: &str = "reading the game's best";
+        let best: Option<u32> = self
+            .lock()
+            .query_row("SELECT best FROM game WHERE id = 1", [], |row| row.get(0))
+            .optional()
+            .map_err(err(C))?;
+        Ok(best.unwrap_or(0))
+    }
+
+    fn save_game_best(&self, best: u32) -> Result<(), PortError> {
+        self.lock()
+            .execute(
+                "INSERT INTO game (id, best) VALUES (1, ?1)
+                 ON CONFLICT (id) DO UPDATE SET best = excluded.best",
+                [best],
+            )
+            .map(drop)
+            .map_err(err("saving the game's best"))
+    }
+
     fn set_folded_group(&self, key: &str, folded: bool) -> Result<(), PortError> {
         let sql = if folded {
             "INSERT OR IGNORE INTO folded_groups (key) VALUES (?1)"
@@ -551,7 +572,6 @@ impl Store {
     /// Whether a flow exists (used by tests and checks).
     #[cfg(test)]
     fn has_flow(&self, id: FlowId) -> bool {
-        use rusqlite::OptionalExtension as _;
         self.lock()
             .query_row("SELECT 1 FROM flows WHERE id = ?1", [id.0], |_| Ok(()))
             .optional()
@@ -795,6 +815,15 @@ mod tests {
         assert!(!store.has_flow(gone.id));
         assert!(store.has_flow(kept.id));
         assert_eq!(store.entries(conversation.id).unwrap(), Vec::new());
+    }
+
+    #[test]
+    fn the_game_s_best_is_kept() {
+        let store = Store::open_in_memory().unwrap();
+        assert_eq!(store.game_best().unwrap(), 0);
+        store.save_game_best(14).unwrap();
+        store.save_game_best(17).unwrap();
+        assert_eq!(store.game_best().unwrap(), 17);
     }
 
     #[test]

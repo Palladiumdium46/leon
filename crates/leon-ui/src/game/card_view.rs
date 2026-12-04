@@ -348,7 +348,7 @@ impl Game {
     pub(super) fn card_view(&self, window: &Window, cx: &mut Context<Self>) -> gpui::AnyElement {
         let room = window.viewport_size();
         let room = (f32::from(room.width), f32::from(room.height));
-        let zoom = f32::from(window.rem_size()) / 16.;
+        let zoom = super::zoom(window);
         let size = self.drawn.get().map_or(
             (super::card::WIDTH * zoom, super::card::HEIGHT * zoom),
             |at| (at.w, at.h),

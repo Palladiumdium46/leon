@@ -93,6 +93,8 @@ pub(crate) struct State {
     pub folders: Arc<Vec<crate::ports::AgentFolder>>,
     /// The GitHub lists' folded groups (GH-2, GH-3).
     pub folded_groups: Arc<std::collections::HashSet<String>>,
+    /// The game's best streak of flags (GAME-1).
+    pub game_best: u32,
     /// Every flow's to-dos (TODO-1).
     pub todos: Arc<Vec<leon_domain::Todo>>,
     /// The files marked reviewed in a diff (GIT-8).
@@ -379,6 +381,7 @@ impl State {
             commands: Arc::clone(&self.commands),
             folders: Arc::clone(&self.folders),
             folded_groups: Arc::clone(&self.folded_groups),
+            game_best: self.game_best,
             todos: Arc::clone(&self.todos),
             reviewed: Arc::clone(&self.reviewed),
             options: Arc::clone(&self.options),

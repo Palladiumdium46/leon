@@ -14,6 +14,9 @@ pub enum Intent {
     /// Fold (`true`) or unfold a group — a GitHub list's group, Info's Now
     /// or Where — kept across restarts.
     FoldGroup(String, bool),
+    /// The game's streak of flags reached this many (GAME-1): kept as the
+    /// best when past it, across restarts.
+    GameBest(u32),
     /// The flow shown in the main pane (`None`: none): loads its
     /// transcripts and git state.
     View(Option<FlowId>),

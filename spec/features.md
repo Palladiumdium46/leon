@@ -637,8 +637,7 @@ flow**: one item in the left pane (D5).
   default, again to end it), on macOS and Linux: a one-off run each time it
   starts. While it runs, the top right of the window says the game is on,
   with a very small scoreboard under it: the score is the streak of flags
-  reached, and the best streak since Leon started (kept in memory only,
-  never saved). A small square, like the
+  reached, and the best streak ever, kept across restarts and updates. A small square, like the
   loader's, appears at a starting point picked at random, and the user moves
   it with A and D, jumps with Space or W, and drops faster with S. Esc quits
   the game whatever it is doing. Each key is changed in Settings, where the

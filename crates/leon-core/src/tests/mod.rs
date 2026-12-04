@@ -38,6 +38,7 @@ struct FakeStorage {
     conversations: Mutex<Vec<Conversation>>,
     entries: Mutex<HashMap<ConversationId, Vec<TimedEntry>>>,
     folded: Mutex<std::collections::BTreeSet<String>>,
+    game_best: Mutex<u32>,
     todos: Mutex<Vec<leon_domain::Todo>>,
     plan_usage: Mutex<Vec<leon_domain::PlanUsage>>,
     reviewed: Mutex<Vec<leon_domain::Reviewed>>,
@@ -172,6 +173,13 @@ impl Storage for FakeStorage {
     }
     fn folded_groups(&self) -> Result<Vec<String>, PortError> {
         Ok(self.folded.lock().unwrap().iter().cloned().collect())
+    }
+    fn game_best(&self) -> Result<u32, PortError> {
+        Ok(*self.game_best.lock().unwrap())
+    }
+    fn save_game_best(&self, best: u32) -> Result<(), PortError> {
+        *self.game_best.lock().unwrap() = best;
+        Ok(())
     }
     fn set_folded_group(&self, key: &str, folded: bool) -> Result<(), PortError> {
         let mut set = self.folded.lock().unwrap();

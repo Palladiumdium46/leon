@@ -4,9 +4,9 @@
 //! - Text is solid by the line: the glyphs of one line, a word gap apart,
 //!   merge into one box, so the square stands on a line, not between
 //!   letters. Icons are glyphs too.
-//! - Small boxes (buttons, chips, pills, selected rows, avatars, lines)
-//!   are solid whole: no side over [`BIG`]; so are the boxes a view says
-//!   are objects (the flow diagram's), whatever their size.
+//! - Small boxes (buttons, chips, pills, avatars, lines) are solid whole:
+//!   no side over [`BIG`]; so are objects, whatever their size: the boxes
+//!   a view tells of (the flow diagram's) and tinted rows (a selected one).
 //! - Large fills (panes, cards, the message box, the window) are scenery:
 //!   only their top and bottom borders, when drawn, are solid, as thin
 //!   floors; their side borders are not, nor a thin upright line taller
@@ -20,11 +20,9 @@
 
 use super::rect::Rect;
 
-/// A box with both sides longer than this is a large fill…
+/// A box with both sides longer than this is a large fill (a tinted row
+/// is read as an object instead: `scene::read`).
 pub(crate) const BIG: f32 = 40.;
-/// …but a see-through tinted one no taller than this is a row, solid
-/// whole.
-pub(crate) const ROW: f32 = 64.;
 /// An upright strip this thin…
 const THIN: f32 = 10.;
 /// …and taller than this is a divider, a scrollbar or a handle at a
@@ -114,20 +112,14 @@ impl Builder {
                 Kind::Glyph | Kind::Line | Kind::Object => pieces.push(at),
                 Kind::Image if at.w.min(at.h) <= BIG => pieces.push(at),
                 Kind::Image => edges(at, [1., 0., 1., 0.], &mut |r| pieces.push(r)),
-                Kind::Fill {
-                    shows,
-                    opaque,
-                    border,
-                } => {
+                Kind::Fill { shows, border, .. } => {
                     let bordered = border.iter().any(|w| *w > 0.);
                     if !shows && !bordered {
                         continue;
                     }
-                    // A tinted row (a selected one) is an object, however
-                    // wide; an opaque bar that high (a header) and a
-                    // bordered card are scenery, edges aside.
-                    let row = shows && !opaque && !bordered && at.h <= ROW;
-                    let small = at.w.min(at.h) <= BIG || row;
+                    // An opaque bar (a header) and a bordered card are
+                    // scenery, edges aside.
+                    let small = at.w.min(at.h) <= BIG;
                     let divider = at.w <= THIN && at.h > TALL;
                     if small && !divider {
                         pieces.push(at);

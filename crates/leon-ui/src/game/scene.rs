@@ -10,9 +10,12 @@
 
 use gpui::{Bounds, ContentMask, ScaledPixels, Scene};
 
-use super::build::{Kind, OPAQUE, Prim, ROW};
+use super::build::{Kind, OPAQUE, Prim};
 use super::rect::Rect;
 
+/// A see-through tinted fill, unbordered, no taller than this at 100 %
+/// is a row (a selected one): an object, solid whole however wide.
+pub(crate) const ROW: f32 = 64.;
 /// A fill or a glyph fainter than this is not ground…
 const SHOWS: f32 = 0.5;
 /// …but a row, a pill or a chip (no taller than `ROW`) tinted this much
@@ -29,13 +32,27 @@ const EDGE_SHOWS: f32 = 0.3;
 /// what it told last is what the frame the game reads shows. The game's card is one solid block too, whatever it shows inside. Each
 /// box has an id, the same from frame to frame, so the game follows it
 /// however far it moves.
-#[derive(Debug, Default, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Shapes {
     pub area: Option<Rect>,
     pub boxes: Vec<(u64, Rect)>,
     pub card: Option<Rect>,
     /// Where faded arrows have their labels: nothing there counts.
     pub labels: Vec<Rect>,
+    /// The app's zoom (1 at 100 %): rows grow with it.
+    pub zoom: f32,
+}
+
+impl Default for Shapes {
+    fn default() -> Self {
+        Self {
+            area: None,
+            boxes: Vec::new(),
+            card: None,
+            labels: Vec::new(),
+            zoom: 1.,
+        }
+    }
 }
 
 /// The game card's id among the objects.
@@ -89,22 +106,26 @@ pub(crate) fn read(
     // Counted over the interface's quads only, so the game's words leave
     // the others' keys alone from frame to frame.
     let quads = scene.quads.iter().filter(|q| !mine(&q.bounds));
+    let row = ROW * shapes.zoom;
     for (i, q) in quads.enumerate() {
         let alpha = q.background.as_solid().map(|c| c.a);
-        let faint = if q.bounds.size.height.0 / scale <= ROW {
-            TINT_SHOWS
-        } else {
-            SHOWS
-        };
+        let low = q.bounds.size.height.0 / scale <= row;
+        let faint = if low { TINT_SHOWS } else { SHOWS };
         let shows = alpha.map_or(!q.background.is_transparent(), |a| a > faint);
         let edge = q.border_color.a > EDGE_SHOWS;
         let w = |e: ScaledPixels| if edge { e.0 / scale } else { 0. };
         let b = &q.border_widths;
         let at = rect(&q.bounds);
-        let kind = Kind::Fill {
-            shows,
-            opaque: alpha.is_some_and(|a| a >= OPAQUE),
-            border: [w(b.top), w(b.right), w(b.bottom), w(b.left)],
+        let opaque = alpha.is_some_and(|a| a >= OPAQUE);
+        let border = [w(b.top), w(b.right), w(b.bottom), w(b.left)];
+        let kind = if shows && !opaque && low && border.iter().all(|w| *w <= 0.) {
+            Kind::Object
+        } else {
+            Kind::Fill {
+                shows,
+                opaque,
+                border,
+            }
         };
         let prim = Prim {
             kind,
@@ -193,7 +214,7 @@ mod tests {
     use gpui::Scene;
 
     use super::{Shapes, read};
-    use crate::game::build::Kind;
+    use crate::game::build::{Kind, Prim};
     use crate::game::rect::Rect;
 
     /// The diagram's boxes are solid from its own layout, whatever the
@@ -207,7 +228,7 @@ mod tests {
                 (2, Rect::new(1050., 120., 110., 36.)),
             ],
             card: Some(Rect::new(900., 60., 230., 120.)),
-            labels: Vec::new(),
+            ..Shapes::default()
         };
         let mut out = Vec::new();
         read(&Scene::default(), 2., (&[], &shapes), &mut out);
@@ -257,12 +278,29 @@ mod tests {
         scene.insert_primitive(tall(400., 0.3, 300.));
         let mut out = Vec::new();
         read(&scene, 1., (&[], &Shapes::default()), &mut out);
-        let shown: Vec<f32> = out
-            .iter()
-            .filter(|p| matches!(p.kind, Kind::Fill { shows: true, .. }))
-            .map(|p| p.at.x)
-            .collect();
-        assert_eq!(shown, vec![10., 100., 300.]);
+        let shown = |out: &[Prim], kind: fn(&Kind) -> bool| -> Vec<f32> {
+            out.iter()
+                .filter(|p| kind(&p.kind))
+                .map(|p| p.at.x)
+                .collect()
+        };
+        let fill = |k: &Kind| matches!(k, Kind::Fill { shows: true, .. });
+        let object = |k: &Kind| *k == Kind::Object;
+        assert_eq!(shown(&out, fill), vec![10.]);
+        // The tinted ones are rows: objects, solid whole.
+        assert_eq!(shown(&out, object), vec![100., 300.]);
+        // A selected row of two lines, 66 high at 125 % zoom: a row too;
+        // as high at 100 %, a fill too faint to be ground.
+        let mut scene = Scene::default();
+        scene.insert_primitive(tall(10., 0.15, 66.));
+        let zoomed = Shapes {
+            zoom: 1.25,
+            ..Shapes::default()
+        };
+        read(&scene, 1., (&[], &zoomed), &mut out);
+        assert_eq!(shown(&out, object), vec![10.]);
+        read(&scene, 1., (&[], &Shapes::default()), &mut out);
+        assert!(shown(&out, object).is_empty() && shown(&out, fill).is_empty());
         // A see-through fill with a half-strong border (the user's own
         // message): its border is read (its fill, a bordered card's, is
         // scenery to `build`).
