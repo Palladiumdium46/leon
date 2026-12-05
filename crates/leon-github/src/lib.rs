@@ -26,7 +26,7 @@ use std::fmt::Display;
 use std::path::Path;
 
 use leon_core::ports::{GitHub, PortError, SearchPath, inherited_path};
-use leon_domain::{FileDiff, Issue, PullRequest, parse_diff};
+use leon_domain::{Check, FileDiff, Issue, PullRequest, parse_diff};
 
 use crate::run::{GhError, gh};
 
@@ -118,18 +118,17 @@ impl GitHub for GhCli {
         }
     }
 
-    fn doctor(&self) -> leon_domain::DoctorSection {
-        use leon_domain::{DoctorCheck, Health, version_check};
+    fn doctor(&self, needed: bool) -> leon_domain::DoctorSection {
+        use leon_domain::{DoctorCheck, Health, Host, version_check};
         let path = (self.path)();
         let args =
             |list: &[&str]| -> Vec<String> { list.iter().map(|s| (*s).to_owned()).collect() };
         let mut checks = Vec::new();
         match gh(path, &args(&["--version"]), None) {
-            Err(GhError::Missing) => checks.push(
-                DoctorCheck::new(Health::Problem, "Not installed", "Leon needs the GitHub CLI").fix(
-                    "Install the GitHub CLI (`gh`, https://cli.github.com), then run `gh auth login`",
-                ),
-            ),
+            Err(GhError::Missing) => checks.push(Host::GitHub.not_installed(
+                needed,
+                "Install the GitHub CLI (`gh`, https://cli.github.com), then run `gh auth login`",
+            )),
             Err(error) => checks.push(DoctorCheck::new(
                 Health::Problem,
                 "Installed",
@@ -141,8 +140,7 @@ impl GitHub for GhCli {
                 // Exit status 0 when an account is logged in (gh 2.101.0).
                 checks.push(match gh(path, &args(&["auth", "status"]), None) {
                     Ok(_) => DoctorCheck::new(Health::Ok, "Logged in", "yes"),
-                    Err(_) => DoctorCheck::new(Health::Problem, "Logged in", "no")
-                        .fix("Run `gh auth login` in a terminal"),
+                    Err(_) => Host::GitHub.logged_out(needed),
                 });
             }
         }
@@ -152,7 +150,12 @@ impl GitHub for GhCli {
         }
     }
 
-    fn pull_request(&self, dir: &Path, branch: &str) -> Result<Option<PullRequest>, PortError> {
+    fn pull_request(
+        &self,
+        dir: &Path,
+        _repo: Option<&str>,
+        branch: &str,
+    ) -> Result<Option<PullRequest>, PortError> {
         let error = |cause: &dyn Display| {
             PortError::new(
                 "reading the pull request",
@@ -162,6 +165,27 @@ impl GitHub for GhCli {
         match gh((self.path)(), &query::pull_request(branch), Some(dir)) {
             Ok(json) => parse::pull_request(&json, branch).map_err(|e| error(&e)),
             Err(GhError::NoGitHubRepo) => Ok(None),
+            Err(e) => Err(error(&e)),
+        }
+    }
+
+    /// ⚠️ not verified: `gh` was not installed to run this query
+    /// (2026-12-05); its fields are those of the pull request's checks.
+    fn branch_checks(
+        &self,
+        dir: &Path,
+        _repo: Option<&str>,
+        branch: &str,
+    ) -> Result<Vec<Check>, PortError> {
+        let error = |cause: &dyn Display| {
+            PortError::new(
+                "reading the branch's checks",
+                format!("branch {branch} in {}: {cause}", dir.display()),
+            )
+        };
+        match gh((self.path)(), &query::branch_checks(branch), Some(dir)) {
+            Ok(json) => parse::branch_checks(&json).map_err(|e| error(&e)),
+            Err(GhError::NoGitHubRepo) => Ok(Vec::new()),
             Err(e) => Err(error(&e)),
         }
     }
@@ -218,18 +242,24 @@ impl GitHub for GhCli {
         self.change("requesting a Copilot review", repo, number, &args)
     }
 
-    fn comment(&self, repo: &str, number: u64, body: &str) -> Result<(), PortError> {
-        let args = query::comment(repo, number, body);
-        self.change("posting a comment", repo, number, &args)
+    fn comment(&self, item: &leon_domain::GhRef, body: &str) -> Result<(), PortError> {
+        let args = query::comment(&item.repo, item.number, body);
+        self.change("posting a comment", &item.repo, item.number, &args)
     }
 
-    fn reply_to_thread(&self, thread: &str, body: &str) -> Result<(), PortError> {
+    fn reply_to_thread(
+        &self,
+        _repo: &str,
+        _number: u64,
+        thread: &str,
+        body: &str,
+    ) -> Result<(), PortError> {
         gh((self.path)(), &query::reply_to_thread(thread, body), None)
             .map(drop)
             .map_err(|e| PortError::new("answering a review thread", e))
     }
 
-    fn resolve_thread(&self, thread: &str) -> Result<(), PortError> {
+    fn resolve_thread(&self, _repo: &str, _number: u64, thread: &str) -> Result<(), PortError> {
         gh((self.path)(), &query::resolve_thread(thread), None)
             .map(drop)
             .map_err(|e| PortError::new("resolving a review thread", e))
@@ -295,23 +325,24 @@ mod tests {
 
     // Windows starts a program found on Leon's own `PATH` too, whatever
     // `PATH` the child gets: gh cannot be hidden this way there.
-    /// Leon needs the GitHub CLI: missing, it is a problem, said so.
+    /// The GitHub CLI missing is a problem only while a project is on
+    /// GitHub (DOCTOR-1).
     #[cfg(unix)]
     #[test]
-    fn without_gh_doctor_says_leon_needs_it() {
+    fn without_gh_doctor_says_whether_it_is_needed() {
         #[allow(clippy::unnecessary_wraps, reason = "a `SearchPath`")]
         fn nowhere() -> Option<&'static OsString> {
             static EMPTY: OnceLock<OsString> = OnceLock::new();
             Some(EMPTY.get_or_init(|| OsString::from("/nonexistent-leon-test")))
         }
-        let section = GhCli::new(nowhere).doctor();
+        let section = GhCli::new(nowhere).doctor(true);
         assert_eq!(section.health(), Health::Problem);
+        assert_eq!(section.checks[0].name, "Not installed");
+        let section = GhCli::new(nowhere).doctor(false);
+        assert_eq!(section.health(), Health::Info);
         assert_eq!(
-            (
-                section.checks[0].name.as_str(),
-                section.checks[0].detail.as_str()
-            ),
-            ("Not installed", "Leon needs the GitHub CLI")
+            section.checks[0].detail,
+            "optional: needed only for projects on GitHub"
         );
     }
 
@@ -329,10 +360,13 @@ mod tests {
         let gh = fake_cli(&temp);
         let folder = temp.path();
 
-        assert_eq!(gh.doctor().health(), Health::Ok);
+        assert_eq!(gh.doctor(true).health(), Health::Ok);
         assert_eq!(gh.latest_release("acme/leon").unwrap().version, "0.4.2");
         assert_eq!(
-            gh.pull_request(folder, "feature").unwrap().unwrap().state,
+            gh.pull_request(folder, None, "feature")
+                .unwrap()
+                .unwrap()
+                .state,
             PrState::Open
         );
         assert_eq!(gh.my_issues().unwrap().len(), 4);
@@ -347,9 +381,11 @@ mod tests {
         assert!(error.message.contains("too large to show"), "{error}");
 
         gh.request_copilot_review("acme/api", 12).unwrap();
-        gh.comment("acme/api", 12, "Looks good").unwrap();
-        gh.reply_to_thread("PRRT_1", "Fixed").unwrap();
-        gh.resolve_thread("PRRT_1").unwrap();
+        let pr = leon_domain::GhRef::pull_request("acme/api", 12);
+        gh.comment(&pr, "Looks good").unwrap();
+        gh.reply_to_thread("acme/api", 12, "PRRT_1", "Fixed")
+            .unwrap();
+        gh.resolve_thread("acme/api", 12, "PRRT_1").unwrap();
         gh.set_draft("acme/api", 12, true).unwrap();
         gh.set_draft("acme/api", 12, false).unwrap();
 
@@ -365,8 +401,8 @@ mod tests {
         assert_eq!(error.context, "downloading Leon");
         assert!(error.message.contains("missing.dmg"), "{error}");
 
-        assert_eq!(gh.pull_request(folder, "no-repo").unwrap(), None);
-        let invalid = gh.pull_request(folder, "bad-json").unwrap_err();
+        assert_eq!(gh.pull_request(folder, None, "no-repo").unwrap(), None);
+        let invalid = gh.pull_request(folder, None, "bad-json").unwrap_err();
         assert_eq!(invalid.context, "reading the pull request");
         assert!(invalid.message.contains("expected"), "{invalid}");
 

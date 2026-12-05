@@ -3676,6 +3676,7 @@ dependencies = [
  "leon-domain",
  "leon-git",
  "leon-github",
+ "leon-gitlab",
  "leon-store",
  "leon-ui",
  "tempfile",
@@ -3772,6 +3773,15 @@ dependencies = [
  "leon-domain",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "leon-gitlab"
+version = "0.14.1"
+dependencies = [
+ "leon-core",
+ "leon-domain",
+ "serde_json",
 ]
 
 [[package]]

@@ -253,6 +253,7 @@ mod tests {
             updated_at: 0,
             status: None,
             priority: None,
+            milestone: None,
             iterations,
             assignees: vec![],
             body: String::new(),

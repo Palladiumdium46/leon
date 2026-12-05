@@ -96,6 +96,7 @@ pub(crate) fn pr(number: u64, state: PrState) -> PullRequest {
         checks: vec![],
         rollup: None,
         reviewers: vec![],
+        approved_by: vec![],
         comments: vec![],
         body: String::new(),
         threads: vec![],

@@ -223,20 +223,28 @@ fn detached_head_has_no_branch() {
 }
 
 #[test]
-fn github_origin_is_read_from_the_repository() {
+fn origin_is_read_from_the_repository() {
     let repo = repo();
     let dir = repo.path();
     let git_cli = GitCli::default();
+    assert_eq!(git_cli.origin(dir), None);
 
     let cases = [
         ("git@github.com:acme/api.git", Some("acme/api")),
         ("https://github.com/acme/api", Some("acme/api")),
-        ("https://gitlab.com/acme/api.git", None),
+        (
+            "https://gitlab.com/acme/api.git",
+            Some("gitlab.com/acme/api"),
+        ),
+        ("https://example.org/acme/api.git", None),
     ];
     git(dir, &["remote", "add", "origin", cases[0].0]);
     for (url, expected) in cases {
         git(dir, &["remote", "set-url", "origin", url]);
-        assert_eq!(git_cli.github_repo(dir).as_deref(), expected, "{url}");
+        let origin = git_cli.origin(dir);
+        assert_eq!(origin.as_deref(), Some(url));
+        let repo = origin.and_then(|o| leon_domain::repo_of_remote(&o, leon_domain::named_gitlab));
+        assert_eq!(repo.as_deref(), expected, "{url}");
     }
 }
 

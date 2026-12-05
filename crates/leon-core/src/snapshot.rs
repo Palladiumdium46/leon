@@ -49,6 +49,9 @@ pub struct Snapshot {
     pub git: Arc<HashMap<PathBuf, GitView>>,
     /// Pull request of each folder's branch (NAV-6, GH-1, CTX-2).
     pub prs: Arc<HashMap<PathBuf, PullRequest>>,
+    /// The latest pipeline's jobs or checks of each folder's branch that
+    /// has no request (HOST-5).
+    pub branch_checks: Arc<HashMap<PathBuf, Vec<leon_domain::Check>>>,
     /// Issues linked to flows, as GitHub last gave them (CTX-2).
     pub linked_issues: Arc<HashMap<GhRef, Issue>>,
     /// Pull requests linked to flows, as GitHub last gave them (CTX-2).
@@ -105,8 +108,8 @@ pub struct Snapshot {
     pub usage: Arc<Vec<leon_domain::PlanUsage>>,
     /// The editors installed, where files and worktrees open (GIT-7).
     pub editors: Arc<Vec<leon_domain::Editor>>,
-    /// The GitHub repository (`owner/name`) of each project, from its
-    /// `origin`: an issue starts a flow in its repository's project.
+    /// The repository of each project on its host, from its `origin`: an
+    /// issue starts a flow in its repository's project (HOST-1).
     pub project_repos: Arc<HashMap<ProjectId, String>>,
     /// The Project workspaces, by project: the projects whose folder holds
     /// a shared file Leon reads (PW-1, PW-2).
@@ -174,6 +177,8 @@ impl Snapshot {
 pub enum Acting {
     /// Asking Copilot to review a pull request.
     CopilotReview(GhRef),
+    /// Approving a merge request (GL-2).
+    Approve(GhRef),
     /// Marking a pull request a draft, or ready.
     Draft(GhRef),
     /// Posting a comment on a pull request or an issue.
@@ -303,7 +308,8 @@ pub struct Notification {
 /// Git state of a folder.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GitView {
-    /// `owner/name` of its GitHub repository, from `origin` (CTX-2).
+    /// Its repository on its host, from `origin` (CTX-2, HOST-1):
+    /// `owner/name` on GitHub, `<host>/<path>` on GitLab.
     pub repo: Option<String>,
     /// Current branch (CONV-24).
     pub branch: Option<String>,
@@ -375,6 +381,7 @@ mod tests {
             checks: vec![],
             rollup: None,
             reviewers: vec![],
+            approved_by: vec![],
             comments: vec![],
             body: String::new(),
             threads: vec![],

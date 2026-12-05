@@ -53,9 +53,9 @@ pub use flow::{
 pub use frontmatter::frontmatter;
 pub use github::{
     BoardOption, Check, CheckState, Comment, GhKind, GhRef, Issue, Label, PrState, PullRequest,
-    ReviewThread, issues_by_status, prs_by_repo, repo_name,
+    ReviewThread, by_repo, issues_by_status, prs_by_repo, repo_name,
 };
-pub use host::repo_address;
+pub use host::{Host, named_gitlab, repo_address, repo_of_remote};
 pub use known::{Item, ItemKind, item_file, profile_file};
 pub use limits::{LimitWindow, PlanUsage, window_name, with_model_windows};
 pub use mcp::{McpServer, mcp_servers_map, split_command};

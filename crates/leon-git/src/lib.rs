@@ -99,13 +99,8 @@ impl Git for GitCli {
     }
 
     fn origin(&self, dir: &Path) -> Option<String> {
-        git_line((self.path)(), dir, &["remote", "get-url", "origin"])
-            .ok()
-            .filter(|url| !url.is_empty())
-    }
-
-    fn github_repo(&self, dir: &Path) -> Option<String> {
-        github_repo_of(&self.origin(dir)?)
+        let url = git_line((self.path)(), dir, &["remote", "get-url", "origin"]).ok()?;
+        (!url.is_empty()).then_some(url)
     }
 
     fn default_base(&self, dir: &Path) -> Option<String> {
@@ -176,32 +171,6 @@ impl Git for GitCli {
     }
 }
 
-/// `owner/name` from a GitHub remote URL: `git@github.com:o/n.git`,
-/// `https://github.com/o/n(.git)`, `ssh://git@github.com/o/n.git`.
-fn github_repo_of(url: &str) -> Option<String> {
-    let url = url.trim();
-    let (authority, rest) = if let Some((_, after_scheme)) = url.split_once("://") {
-        after_scheme.split_once('/')?
-    } else {
-        url.split_once(':')?
-    };
-    let host = authority
-        .rsplit_once('@')
-        .map_or(authority, |(_, host)| host);
-    let host = match host.split_once(':') {
-        Some((host, port)) if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) => host,
-        Some(_) => return None,
-        None => host,
-    };
-    if !host.eq_ignore_ascii_case("github.com") {
-        return None;
-    }
-    let repo = rest.trim_end_matches('/').trim_end_matches(".git");
-    let (owner, name) = repo.split_once('/')?;
-    (!owner.is_empty() && !name.is_empty() && !name.contains('/'))
-        .then(|| format!("{owner}/{name}"))
-}
-
 /// Working tree against `HEAD` (staged and unstaged), plus untracked files
 /// that `.gitignore` does not exclude, sorted by path.
 fn changes(path: Option<&OsString>, dir: &Path) -> Result<Vec<FileDiff>, String> {
@@ -252,31 +221,6 @@ fn diff(path: Option<&OsString>, dir: &Path, revs: &[&str]) -> Result<Vec<FileDi
     args.push("--");
     let output = git(path, dir, &args)?;
     Ok(parse_diff(&String::from_utf8_lossy(&output)))
-}
-
-#[cfg(test)]
-mod remote_tests {
-    use super::github_repo_of;
-
-    #[test]
-    fn github_remotes_give_owner_and_name() {
-        let cases = [
-            ("git@github.com:acme/api.git", Some("acme/api")),
-            ("https://github.com/acme/api.git", Some("acme/api")),
-            ("https://github.com/acme/api", Some("acme/api")),
-            ("ssh://git@github.com/acme/api.git\n", Some("acme/api")),
-            ("https://alice@github.com/acme/api.git", Some("acme/api")),
-            ("ssh://alice@github.com:22/acme/api.git", Some("acme/api")),
-            ("https://gitlab.com/acme/api.git", None),
-            ("https://notgithub.com/acme/api.git", None),
-            ("https://github.com.evil/acme/api.git", None),
-            ("https://github.com@evil.com/acme/api.git", None),
-            ("https://github.com/acme", None),
-        ];
-        for (url, expected) in cases {
-            assert_eq!(github_repo_of(url).as_deref(), expected, "{url}");
-        }
-    }
 }
 
 #[cfg(test)]
