@@ -134,13 +134,14 @@ impl RightState {
 }
 
 /// Whether flow `id` has nothing for Info: no pull request, issue, open
-/// to-do or Projects touched (CTX-1, PW-12).
+/// to-do, Projects touched or Learned (CTX-1, PW-12, PW-14).
 pub(crate) fn nothing_for_info(snapshot: &leon_core::Snapshot, id: FlowId) -> bool {
     snapshot.flow(id).is_none_or(|view| {
         view.issues.is_empty()
             && snapshot.prs_of(view).is_empty()
             && leon_domain::open_todos(&snapshot.todos, Some(id)) == 0
             && crate::touched_info::touched_rows(snapshot, id).is_none()
+            && crate::learned_info::flow_learned(snapshot, id).is_empty()
     })
 }
 
@@ -323,10 +324,12 @@ impl Workspace {
             .flex()
             .flex_col()
             // Its pull requests and issues, in a Project workspace the
-            // members it touched (PW-12), then its to-dos (TODO-2).
+            // members it touched (PW-12), then its to-dos (TODO-2) and
+            // what it learned (PW-14).
             .children(self.info_refs(view, cx))
             .children(self.touched_section(id))
             .child(self.todo_section(id, cx))
+            .children(self.learned_section(id, cx))
             .into_any_element()
     }
 

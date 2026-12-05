@@ -195,7 +195,8 @@ mod tests {
     }
 
     /// What Info has keeps a flow from being bare: a pull request, an issue
-    /// or an open to-do (CTX-1), Projects touched (PW-12).
+    /// or an open to-do (CTX-1), Projects touched (PW-12), something
+    /// Learned and not undone (PW-14).
     #[test]
     fn a_flow_is_bare_only_with_nothing_for_info() {
         use std::collections::HashMap;
@@ -207,12 +208,24 @@ mod tests {
         use crate::test_data::flow_view;
 
         type Fill = fn(&mut Snapshot);
+        fn learned(undone: bool) -> Arc<Vec<leon_domain::Noted>> {
+            Arc::new(vec![leon_domain::Noted {
+                id: leon_domain::NotedId(1),
+                flow: FlowId(1),
+                kind: leon_domain::NoteKind::Lesson,
+                line: "Run the migrations first.".to_owned(),
+                file: "lessons/migrations.md".to_owned(),
+                written: None,
+                at: 0,
+                undone,
+            }])
+        }
         let id = FlowId(1);
         let empty = Snapshot {
             flows: vec![flow_view(id, leon_domain::ProjectId(1))].into(),
             ..Snapshot::default()
         };
-        let cases: [(&str, Fill, bool); 2] = [
+        let cases: [(&str, Fill, bool); 4] = [
             ("nothing", |_| {}, true),
             (
                 "Projects touched",
@@ -224,6 +237,8 @@ mod tests {
                 },
                 false,
             ),
+            ("Learned", |s| s.noted = learned(false), false),
+            ("Learned, undone", |s| s.noted = learned(true), true),
         ];
         for (what, fill, bare) in cases {
             let mut snapshot = empty.clone();

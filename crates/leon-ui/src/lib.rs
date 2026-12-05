@@ -48,6 +48,7 @@ mod icons;
 mod info_rail;
 mod info_refs;
 mod keys;
+mod learned_info;
 mod left;
 mod leon_mouse;
 mod limits_view;
