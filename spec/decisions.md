@@ -637,6 +637,8 @@ one host alone has: "Also add 'Approve' for GitLab merge requests"; GitHub
 keeps its Copilot review, and approving a GitHub pull request was not
 asked.
 
+**I50 — Answers after the first build of the Project workspace and GitLab (PW-3, PW-14, USE-2, HOST-3).** Asked on 2026-12-05, once both were built, the maintainer answered. Renaming a member renames its profile: "yes rename it". `leon stats` on Windows, where the release build is a windowed program and prints nothing in a terminal: "doc it", its output is redirected to a file. The two git calls on the core loop when a Project workspace conversation starts outside every member's folder: "leave it". The folder last cloned into, kept in Leon's store (migration 28) and offered as "Into <folder>" or "Another folder…" because GPUI's folder picker cannot open at a given folder: "ok". Adding to a feature note through `remember`: "no", the agent edits its file. The choices made while building: "all fine" (tests against expected values rather than snapshots; "+ Add project" as a menu of three entries; a member's "Clone" registering it as a project; "Remove" for a member; an unreadable shared file shown as a short notice; GitLab issues shown whatever the sprint filter; a GitLab thread not on a line of code kept a thread; `remember` refusing an unknown member, group or skill and a fact about a member with no profile; only the map counted against its 75 lines; the page's numbers read when it opens; at most 200 repositories listed before a search).
+
 **I55 — Leon builds and runs on Windows (PLAT-1). Changes D9's "maybe" for
 Windows.** The same app as on macOS and Linux, built for
 `x86_64-pc-windows-msvc` and released as `leon.exe` in a zip. What differs
