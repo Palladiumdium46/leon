@@ -25,6 +25,9 @@ pub(crate) enum MenuFor {
     Conversation(ConversationId),
     /// "+ Add project" in the left pane's Projects header.
     AddProject,
+    /// Where to clone the repositories asked for (HOST-3): the folder last
+    /// cloned into, or another.
+    CloneInto,
 }
 
 impl Workspace {
@@ -41,6 +44,7 @@ impl Workspace {
                 cx,
                 move |this, _, _| this.core.send(Intent::MarkConversationUnread(id)),
             )],
+            MenuFor::CloneInto => self.clone_into_items(cx),
             MenuFor::AddProject => vec![
                 menu_item("add-folder", "Add a folder…", false, cx, |_, _, cx| {
                     Self::add_project(cx);
@@ -310,7 +314,7 @@ fn separator() -> AnyElement {
 }
 
 /// One entry of a right-click menu: closes the menu, then runs `on_pick`.
-fn menu_item(
+pub(crate) fn menu_item(
     key: &'static str,
     text: impl Into<gpui::SharedString>,
     danger: bool,
