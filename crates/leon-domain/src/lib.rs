@@ -64,7 +64,9 @@ pub use known::{Item, ItemKind, item_file, profile_file};
 pub use limits::{LimitWindow, PlanUsage, window_name, with_model_windows};
 pub use mcp::{McpServer, mcp_servers_map, split_command};
 pub use merge_rail::{LinkAfter, Rail, RailState, RailStep, Refused, merge_rail, set_after};
-pub use noted::{Keep, Note, NoteKind, Noted, NotedId, add_learned, keep, remove_learned};
+pub use noted::{
+    Keep, Note, NoteKind, Noted, NotedId, add_learned, fact_profile, keep, remove_learned,
+};
 pub use path_part::is_one_path_part;
 pub use plan::{PlanStep, StepStatus};
 pub use profile::{Profile, Section};

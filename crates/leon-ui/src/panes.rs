@@ -216,6 +216,7 @@ mod tests {
                 line: "Run the migrations first.".to_owned(),
                 file: "lessons/migrations.md".to_owned(),
                 written: None,
+                text: None,
                 at: 0,
                 undone,
             }])
