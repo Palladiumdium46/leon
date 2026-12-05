@@ -71,6 +71,7 @@ fn conversation(id: i64, who: Who) -> ConversationView {
             folder: None,
             tab_closed: false,
             failed: false,
+            stopped: false,
         },
         status: Status::Idle,
         subagents: leon_core::Subagents::default(),

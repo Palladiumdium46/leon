@@ -124,6 +124,7 @@ fn conversation(
             folder: None,
             tab_closed: false,
             failed: false,
+            stopped: false,
         },
         status,
         subagents: if id == 1 {
