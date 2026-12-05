@@ -20,10 +20,10 @@ use leon_domain::Settings;
 fn main() -> anyhow::Result<()> {
     let started = Instant::now();
     let helper = std::env::args().nth(1);
-    // The app's log file (SETTINGS-6); the helpers Leon starts log to
-    // stderr only.
+    // The app's log file (SETTINGS-6); the helpers Leon starts, and
+    // `leon stats`, log to stderr only.
     let log_file = dirs::data_dir()
-        .filter(|_| !matches!(helper.as_deref(), Some("mcp" | "hold")))
+        .filter(|_| !matches!(helper.as_deref(), Some("mcp" | "hold" | "stats")))
         .map(|dir| dir.join("leon").join("logs").join("leon.log"));
     let debug_log = logs::init(log_file.clone());
     match helper.as_deref() {
@@ -32,6 +32,8 @@ fn main() -> anyhow::Result<()> {
         // Leon runs each CLI under `leon hold <dir> -- <cli> <args…>`, which
         // outlives Leon (I24).
         Some("hold") => hold(),
+        // The user compares flows in a terminal (USE-2).
+        Some("stats") => stats(),
         _ => app(started, log_file, debug_log).inspect_err(|error| {
             // In the file too: a Windows release has no console.
             if !logs::CONSOLE {
@@ -118,6 +120,39 @@ fn app(
     core.send(leon_core::Intent::RunDoctor);
     leon_ui::run(core, started);
     Ok(())
+}
+
+/// `leon stats`: the stats of every flow of the project whose folder holds
+/// the current one, as "Copy stats" copies them (USE-2). Reads the store
+/// beside a running Leon: SQLite's WAL lets readers in while it writes.
+fn stats() -> anyhow::Result<()> {
+    use leon_core::ports::Storage as _;
+    use std::io::Write as _;
+    let store = open_store(&data_dir()?)?;
+    // The same folder however it is written (a link, a drive letter's case).
+    let canonical =
+        |path: &std::path::Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let here = std::env::current_dir().context("reading the current folder")?;
+    let projects: Vec<_> = store
+        .list_projects()?
+        .into_iter()
+        .map(|p| leon_domain::Project {
+            path: canonical(&p.path),
+            ..p
+        })
+        .collect();
+    let project =
+        leon_domain::Project::holding(&projects, &canonical(&here)).with_context(|| {
+            format!(
+                "no project of Leon's holds {}: run `leon stats` in a project's folder",
+                here.display()
+            )
+        })?;
+    let text = leon_core::project_stats(&store, project.id)
+        .with_context(|| format!("reading the stats of {}", project.name))?;
+    std::io::stdout()
+        .write_all(text.as_bytes())
+        .context("printing the stats")
 }
 
 /// `leon hold <dir> -- <cli> <args…>`: runs the CLI as its holder until it

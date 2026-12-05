@@ -74,6 +74,10 @@ pub struct Snapshot {
     /// Latest form or attachment submission. Its sequence advances on failure
     /// too, so the single pending draft can be retried even across skipped frames.
     pub submission: (u64, Option<ConversationId>),
+    /// Text a background job made for the clipboard ("Copy stats",
+    /// USE-2), with the id of the flash message saying so: the UI copies
+    /// each once.
+    pub copy: Option<(u64, Arc<str>)>,
     /// The last doctor report (sections) and when it was made.
     pub doctor: Option<(i64, Arc<Vec<leon_domain::DoctorSection>>)>,
     /// The doctor's checks are running.

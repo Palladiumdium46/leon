@@ -10,6 +10,7 @@ mod questions;
 mod repo;
 mod reviewed;
 mod rewind;
+mod stats;
 mod submissions;
 mod todos;
 mod tools;

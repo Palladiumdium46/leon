@@ -124,6 +124,8 @@ pub(crate) struct State {
     pub fold: Arc<Vec<leon_domain::FoldPattern>>,
     pub flash: Option<(u64, String)>,
     pub submission: (u64, Option<ConversationId>),
+    /// Text for the clipboard, with its flash message's id (USE-2).
+    pub copy: Option<(u64, Arc<str>)>,
     /// The last doctor report and when it was made.
     pub doctor: Option<(i64, Arc<Vec<leon_domain::DoctorSection>>)>,
     pub doctor_running: bool,
@@ -382,6 +384,7 @@ impl State {
             fold: Arc::clone(&self.fold),
             flash: self.flash.clone(),
             submission: self.submission,
+            copy: self.copy.clone(),
             doctor: self.doctor.clone(),
             doctor_running: self.doctor_running,
             leon: self.leon.clone(),

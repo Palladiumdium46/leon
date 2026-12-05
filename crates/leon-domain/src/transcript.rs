@@ -146,24 +146,6 @@ pub fn talks_with_user(entries: &[TimedEntry]) -> bool {
         .any(|e| matches!(e.entry, Entry::User { .. } | Entry::ForYou { .. }))
 }
 
-/// What a transcript holds, as the flow diagram counts it (FLOW-4): its
-/// messages (the user's, the agent's, other agents') and its tool calls.
-pub fn activity(entries: &[TimedEntry]) -> (usize, usize) {
-    entries
-        .iter()
-        .fold((0, 0), |(messages, tools), e| match e.entry {
-            Entry::Tool { .. } => (messages, tools + 1),
-            Entry::User { .. }
-            | Entry::Agent { .. }
-            | Entry::FromAgent { .. }
-            | Entry::ForYou { .. } => (messages + 1, tools),
-            Entry::Notice { .. }
-            | Entry::Stopped { .. }
-            | Entry::Error { .. }
-            | Entry::TurnEnd { .. } => (messages, tools),
-        })
-}
-
 /// A transcript entry with its time (Unix milliseconds).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TimedEntry {
@@ -343,8 +325,8 @@ mod tests {
     }
 
     #[test]
-    fn activity_counts_messages_and_tools_but_not_status_entries() {
-        use super::{Entry, activity};
+    fn figures_count_messages_and_tools_but_not_status_entries() {
+        use super::Entry;
         let at = |entry| TimedEntry { at: 0, entry };
         let entries = [
             at(Entry::User { text: "ask".into() }),
@@ -371,13 +353,23 @@ mod tests {
             at(Entry::Notice {
                 text: "notice".into(),
             }),
+            at(Entry::Stopped {
+                working: vec![crate::ConversationId(2)],
+            }),
             at(Entry::Error {
                 text: "error".into(),
             }),
             at(Entry::TurnEnd { usage: None }),
         ];
-        assert_eq!(activity(&entries), (4, 1));
-        assert_eq!(activity(&[]), (0, 0));
+        let mut figures = crate::Figures::default();
+        figures.add(&entries);
+        assert_eq!(
+            (figures.messages, figures.yours, figures.tool_calls),
+            (4, 1, 1)
+        );
+        let mut none = crate::Figures::default();
+        none.add(&[]);
+        assert_eq!((none.messages, none.tool_calls), (0, 0));
     }
 
     use super::{Entry, RunningTool, TimedEntry, Usage, running_tools};
