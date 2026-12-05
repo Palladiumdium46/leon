@@ -98,12 +98,7 @@ pub fn save(path: &Path, settings: &Settings) -> Result<(), SaveError> {
         path: path.to_owned(),
         source,
     };
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(write)?;
-    }
-    let temporary = path.with_extension("toml.saving");
-    std::fs::write(&temporary, text).map_err(write)?;
-    std::fs::rename(&temporary, path).map_err(write)
+    leon_core::files::write_atomic(path, text.as_bytes()).map_err(write)
 }
 
 /// The config text with `settings` written into it.
@@ -394,11 +389,15 @@ mod tests {
     #[test]
     fn user_config_reports_a_write_error() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.toml");
-        // The file reads as missing, but its temporary copy cannot be written
-        // over a folder, on every system.
-        std::fs::create_dir(path.with_extension("toml.saving")).unwrap();
-        let error = super::UserConfig::new(Some(path))
+        // A folder that reads as missing but cannot be made: on Unix a link
+        // to nowhere, on Windows a file (a path under a file is "not found"
+        // there, "not a directory" on Unix).
+        let parent = dir.path().join("settings");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.path().join("nowhere"), &parent).unwrap();
+        #[cfg(windows)]
+        std::fs::write(&parent, "").unwrap();
+        let error = super::UserConfig::new(Some(parent.join("config.toml")))
             .save(&Settings::default())
             .unwrap_err();
 
