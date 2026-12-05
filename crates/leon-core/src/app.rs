@@ -661,6 +661,7 @@ impl Core {
         self.refresh_git(id);
         self.fetch_bases(id);
         self.refresh_flow_github(id);
+        self.read_touched(id);
         for conversation in self.state.conversations_of(id) {
             self.load_transcript(conversation);
         }
@@ -1013,7 +1014,7 @@ impl Core {
         if self.live.get(&id).is_some_and(|(c, _)| !c.is_closed()) {
             return true;
         }
-        let Some(spec) = self.session_spec(id) else {
+        let Some((spec, map)) = self.session_spec(id) else {
             return false;
         };
         let starting = Instant::now();
@@ -1026,6 +1027,13 @@ impl Core {
         match started {
             Ok(channel) => {
                 self.pump(id, channel);
+                // Its stats say the map was given (USE-2).
+                if map && let Some(s) = self.state.conversations.get(&id) {
+                    let flow = s.conversation.flow;
+                    if self.state.flows.iter().any(|f| f.id == flow && !f.map) {
+                        self.edit(flow, |f| f.map = true);
+                    }
+                }
                 true
             }
             Err(error) => {
@@ -1044,8 +1052,9 @@ impl Core {
         }
     }
 
-    /// What conversation `id`'s CLI is started with.
-    pub(crate) fn session_spec(&self, id: ConversationId) -> Option<SessionSpec> {
+    /// What conversation `id`'s CLI is started with, and whether it is
+    /// given a Project workspace's map (PW-9).
+    pub(crate) fn session_spec(&self, id: ConversationId) -> Option<(SessionSpec, bool)> {
         let conversation = &self.state.conversations.get(&id)?.conversation;
         let project = self
             .state
@@ -1070,7 +1079,17 @@ impl Core {
                 catalog.instructions(),
             )
         });
-        Some(SessionSpec {
+        // Leon's rules (CTX-3), then what a conversation of a Project
+        // workspace is given (PW-9, PW-10).
+        let (given, map) = self
+            .given_to(conversation)
+            .map_or((None, false), |(text, map)| (Some(text), map));
+        let rules = self.ports.app_tools.as_ref().map(|t| t.instructions());
+        let app_instructions = match (rules, given) {
+            (Some(rules), Some(given)) => Some(format!("{rules}\n\n{given}")),
+            (rules, given) => rules.map(str::to_owned).or(given),
+        };
+        let spec = SessionSpec {
             conversation: id,
             settings: conversation.settings.clone(),
             agent,
@@ -1081,8 +1100,9 @@ impl Core {
             sources: self.state.sources.to_vec(),
             skills,
             instructions,
-            app_instructions: self.ports.app_tools.as_ref().map(|t| t.instructions()),
-        })
+            app_instructions,
+        };
+        Some((spec, map))
     }
 
     /// Conversation `id`'s CLI is live on `channel`: its events reach the

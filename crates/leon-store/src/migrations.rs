@@ -208,6 +208,9 @@ const MIGRATIONS: &[&str] = &[
         folder TEXT NOT NULL,
         PRIMARY KEY (workspace_id, member)
     ) STRICT;",
+    // 29: a flow's agents were given a Project workspace's map (PW-9),
+    // which its stats count (USE-2).
+    "ALTER TABLE flows ADD COLUMN map INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// Latest schema version this build knows.

@@ -16,6 +16,7 @@ mod events;
 pub mod files;
 mod folders;
 mod fresh;
+mod given;
 mod held;
 mod idle;
 mod intent;
@@ -38,6 +39,7 @@ mod state;
 mod stats;
 mod todos;
 mod tools;
+mod touched;
 mod update;
 mod usage;
 mod waiting;
@@ -46,6 +48,7 @@ mod workspaces;
 pub use app::{CoreHandle, Detached, Ports, detached, start};
 pub use baseline::{Baseline, announce};
 pub use doctor::About;
+pub use given::left_out;
 pub use intent::{Intent, MemberChange};
 pub use latest::latest_models;
 pub use model_pick::settings_for_agent;
@@ -54,6 +57,7 @@ pub use snapshot::{
     Snapshot, Subagents, TranscriptView,
 };
 pub use stats::project_stats;
+pub use touched::Touch;
 
 #[cfg(test)]
 mod tests;

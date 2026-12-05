@@ -133,6 +133,17 @@ impl RightState {
     }
 }
 
+/// Whether flow `id` has nothing for Info: no pull request, issue, open
+/// to-do or Projects touched (CTX-1, PW-12).
+pub(crate) fn nothing_for_info(snapshot: &leon_core::Snapshot, id: FlowId) -> bool {
+    snapshot.flow(id).is_none_or(|view| {
+        view.issues.is_empty()
+            && snapshot.prs_of(view).is_empty()
+            && leon_domain::open_todos(&snapshot.todos, Some(id)) == 0
+            && crate::touched_info::touched_rows(snapshot, id).is_none()
+    })
+}
+
 impl Workspace {
     pub(crate) fn render_right(
         &mut self,
@@ -280,18 +291,13 @@ impl Workspace {
     }
 
     /// Whether the right pane shows: on a flow only, closed by default on
-    /// one with nothing for Info, no pull request, issue or open to-do
-    /// (CTX-1).
+    /// one with nothing for Info ([`nothing_for_info`], CTX-1).
     pub(crate) fn right_shown(&self) -> bool {
         let Screen::Flow(id) = self.screen else {
             return false;
         };
-        let bare = self.snapshot.flow(id).is_none_or(|view| {
-            view.issues.is_empty()
-                && self.snapshot.prs_of(view).is_empty()
-                && leon_domain::open_todos(&self.snapshot.todos, Some(id)) == 0
-        });
-        self.panes.right_shown(id, bare)
+        self.panes
+            .right_shown(id, nothing_for_info(&self.snapshot, id))
     }
 
     /// The right pane opened or closed by the user, on the flow shown.
@@ -316,8 +322,10 @@ impl Workspace {
             .py_3()
             .flex()
             .flex_col()
-            // Its pull requests and issues, then its to-dos (TODO-2).
+            // Its pull requests and issues, in a Project workspace the
+            // members it touched (PW-12), then its to-dos (TODO-2).
             .children(self.info_refs(view, cx))
+            .children(self.touched_section(id))
             .child(self.todo_section(id, cx))
             .into_any_element()
     }

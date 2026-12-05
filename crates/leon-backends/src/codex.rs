@@ -71,7 +71,7 @@ impl Session {
         // Leon's rules for its tools (CTX-3), `~/.agents/AGENTS.md` (EXT-8),
         // then the agent's own instructions.
         if let Some(text) = crate::told::told([
-            spec.app_instructions,
+            spec.app_instructions.as_deref(),
             spec.instructions.as_ref().map(|i| i.text.as_str()),
             spec.agent.as_ref().map(|a| a.instructions.as_str()),
         ]) {

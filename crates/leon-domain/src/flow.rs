@@ -108,6 +108,9 @@ pub struct Flow {
     /// Its group's place on the To do page, which the user changes by
     /// dragging (TODO-3).
     pub todo_position: i64,
+    /// Its agents were given a Project workspace's map (PW-9): counted by
+    /// its stats (USE-2), since it cannot be told afterwards.
+    pub map: bool,
 }
 
 /// How long a flow stays in the archive before Leon deletes it: a month
@@ -196,13 +199,11 @@ mod tests {
     use super::Status;
     use super::Status::{Error, Idle, NeedsInput, Running};
 
-    #[test]
-    fn a_flow_leaves_the_archive_after_a_month() {
-        use super::{ARCHIVE_KEPT_MS, Flow, FlowId};
-        use crate::ProjectId;
-        let flow = |archived| Flow {
-            id: FlowId(1),
-            project: ProjectId(1),
+    /// A flow archived at `archived`, the rest empty.
+    fn flow(archived: Option<i64>) -> super::Flow {
+        super::Flow {
+            id: super::FlowId(1),
+            project: crate::ProjectId(1),
             title: String::new(),
             pinned: false,
             archived,
@@ -212,7 +213,13 @@ mod tests {
             links: Vec::new(),
             after: Vec::new(),
             todo_position: 0,
-        };
+            map: false,
+        }
+    }
+
+    #[test]
+    fn a_flow_leaves_the_archive_after_a_month() {
+        use super::ARCHIVE_KEPT_MS;
         let now = 100 * ARCHIVE_KEPT_MS;
         let cases = [
             (None, false),
@@ -229,21 +236,7 @@ mod tests {
 
     #[test]
     fn an_archived_flow_counts_the_days_before_it_is_deleted() {
-        use super::{ARCHIVE_KEPT_MS, DAY_MS, Flow, FlowId};
-        use crate::ProjectId;
-        let flow = |archived| Flow {
-            id: FlowId(1),
-            project: ProjectId(1),
-            title: String::new(),
-            pinned: false,
-            archived,
-            unread: false,
-            updated_at: 0,
-            folders: Vec::new(),
-            links: Vec::new(),
-            after: Vec::new(),
-            todo_position: 0,
-        };
+        use super::{ARCHIVE_KEPT_MS, DAY_MS};
         let now = 100 * ARCHIVE_KEPT_MS;
         let cases = [
             (None, None),

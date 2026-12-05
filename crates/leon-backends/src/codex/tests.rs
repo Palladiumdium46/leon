@@ -152,7 +152,7 @@ fn recorded_pong_turn() {
         file: PathBuf::from("/home/u/.agents/AGENTS.md"),
         text: "Be brief.".into(),
     });
-    shared.app_instructions = Some("Use Leon.");
+    shared.app_instructions = Some("Use Leon.".into());
     let (session, _) = Session::new(&shared, None);
     assert_eq!(
         session.thread_request.1["developerInstructions"],

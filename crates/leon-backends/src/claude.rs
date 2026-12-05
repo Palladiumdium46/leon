@@ -90,7 +90,7 @@ pub(crate) fn args(spec: &SessionSpec, skills: Option<&Path>) -> Vec<String> {
     // Leon's rules for its tools (CTX-3) and `~/.agents/AGENTS.md` (EXT-8),
     // for every agent, after its own prompt.
     if let Some(text) = crate::told::told([
-        spec.app_instructions,
+        spec.app_instructions.as_deref(),
         spec.instructions.as_ref().map(|i| i.text.as_str()),
     ]) {
         args.push(format!("--append-system-prompt={text}"));

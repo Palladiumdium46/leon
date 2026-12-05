@@ -389,7 +389,7 @@ fn args_pass_every_choice_explicitly() {
     });
     assert!(args(&shared, None).contains(&"--append-system-prompt=Be brief.".to_owned()));
     // Leon's rules for its tools come first (CTX-3).
-    shared.app_instructions = Some("Use Leon.");
+    shared.app_instructions = Some("Use Leon.".into());
     assert!(
         args(&shared, None).contains(&"--append-system-prompt=Use Leon.\n\nBe brief.".to_owned())
     );
