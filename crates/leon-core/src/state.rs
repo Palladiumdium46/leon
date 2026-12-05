@@ -120,6 +120,12 @@ pub(crate) struct State {
     pub github_error: Option<String>,
     /// The GitHub lists are being read again (GH-2, GH-3).
     pub github_loading: bool,
+    /// The repositories the user is a member of, `None` until read
+    /// (HOST-2), and why a host in use could not give its own.
+    pub repositories: Option<Arc<Vec<leon_domain::Repository>>>,
+    pub repositories_error: Option<String>,
+    /// The repositories being cloned, or whose clone failed (HOST-3).
+    pub cloning: Arc<HashMap<String, crate::snapshot::Cloning>>,
     /// The issue or pull request whose details are shown.
     pub detail: Option<crate::Detail>,
     pub pr_diff: Option<crate::PrDiff>,
@@ -399,6 +405,9 @@ impl State {
             my_prs: Arc::clone(&self.my_prs),
             github_error: self.github_error.clone(),
             github_loading: self.github_loading,
+            repositories: self.repositories.clone(),
+            repositories_error: self.repositories_error.clone(),
+            cloning: Arc::clone(&self.cloning),
             detail: self.detail.clone(),
             pr_diff: self.pr_diff.clone(),
             fold: Arc::clone(&self.fold),

@@ -202,6 +202,7 @@ impl Workspace {
             | Screen::Tools
             | Screen::Settings
             | Screen::Todos
+            | Screen::Repositories
             | Screen::ProjectWorkspace(_) => None,
         }
     }

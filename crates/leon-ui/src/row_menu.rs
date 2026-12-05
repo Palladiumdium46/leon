@@ -3,8 +3,8 @@
 //! (its Project workspace's page and members' folders, PW-15, PW-3; copy
 //! its flows' stats, USE-2; remove it from Leon), and a conversation's on
 //! its Flow box (NAV-4: mark it as unread); and "+ Add project"'s (a
-//! folder, or a new Project workspace, PW-4). Deleting and removing ask
-//! first.
+//! folder, a new Project workspace, PW-4, or one of the user's
+//! repositories, HOST-2). Deleting and removing ask first.
 
 use gpui::{
     AnyElement, Context, IntoElement, PromptButton, PromptLevel, Stateful, Window, anchored,
@@ -51,6 +51,15 @@ impl Workspace {
                     false,
                     cx,
                     |_, _, cx| Self::create_project_workspace(cx),
+                ),
+                menu_item(
+                    "from-repositories",
+                    "From my repositories…",
+                    false,
+                    cx,
+                    |this, window, cx| {
+                        this.open_screen(crate::workspace::Screen::Repositories, window, cx);
+                    },
                 ),
             ],
         };

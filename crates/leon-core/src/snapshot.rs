@@ -64,6 +64,14 @@ pub struct Snapshot {
     pub github_error: Option<String>,
     /// The GitHub lists are being read again: Refresh says so (GH-2, GH-3).
     pub github_loading: bool,
+    /// The repositories the user is a member of on each host whose CLI is
+    /// logged in, `None` until read (HOST-2).
+    pub repositories: Option<Arc<Vec<leon_domain::Repository>>>,
+    /// Why a host some project is on could not list its repositories.
+    pub repositories_error: Option<String>,
+    /// The repositories being cloned, or whose clone failed, by repository
+    /// as Leon writes it (HOST-3); one cloned is gone from here, a project.
+    pub cloning: Arc<HashMap<String, Cloning>>,
     /// The issue or pull request whose details are shown (GH-2, GH-3).
     pub detail: Option<Detail>,
     /// A pull request's changes as GitHub shows them, for the diff drawer
@@ -184,6 +192,15 @@ impl Snapshot {
         }
         found
     }
+}
+
+/// A repository's clone (HOST-3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Cloning {
+    /// Running.
+    Running,
+    /// Failed, with why.
+    Failed(String),
 }
 
 /// A GitHub action under way, from its click to its result (GH-5..8): its

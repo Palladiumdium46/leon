@@ -72,6 +72,7 @@ mod preview_game;
 mod question_card;
 mod queued;
 mod quote_menu;
+mod repositories_page;
 mod reviewed;
 mod right;
 mod right_folders;
