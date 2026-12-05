@@ -182,6 +182,8 @@ impl Gate {
 #[derive(Default)]
 pub(super) struct FakeGitHub {
     reviews: Mutex<Vec<u64>>,
+    /// My issues are read: `acme/api#12`; else `gh` is not logged in.
+    pub lists: std::sync::atomic::AtomicBool,
     list_gate: Option<Arc<Gate>>,
     link_gate: Option<Arc<Gate>>,
 }
@@ -238,6 +240,9 @@ impl GitHub for FakeGitHub {
     fn my_issues(&self) -> Result<Vec<Issue>, PortError> {
         if let Some(gate) = &self.list_gate {
             gate.wait();
+        }
+        if self.lists.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(vec![self.issue("acme/api", 12)?]);
         }
         Err(PortError::new("listing my issues", "gh is not logged in"))
     }
