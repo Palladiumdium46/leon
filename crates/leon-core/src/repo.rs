@@ -1,4 +1,4 @@
-//! Git and GitHub state of flows (GIT-*, GH-*, NAV-6, CONV-14).
+//! Git and GitHub state of flows (GIT-*, GH-*, NAV-6, CONV-24).
 //!
 //! Every git or gh call runs on the blocking pool; its result comes back to
 //! the core actor as an [`Internal`] message, so the actor never waits.
@@ -51,6 +51,8 @@ pub(crate) enum Internal {
     LinkedIssue(GhRef, Box<Issue>),
     /// A linked pull request, read (CTX-2).
     LinkedPr(GhRef, Box<PullRequest>),
+    /// A linked item read failed; release its in-flight refresh marker.
+    LinkReadDone(GhRef),
     /// Time to refresh pull request badges.
     Tick,
     /// Between two ticks: time to refresh the flow looked at, if its checks
@@ -408,6 +410,7 @@ impl Core {
                 self.state.github_loading = false;
                 self.state.github_error = Some(error);
             }
+            Internal::LinkReadDone(item) => self.link_read_done(item),
             Internal::Done(item, acting, message) => {
                 Arc::make_mut(&mut self.state.acting).remove(&acting);
                 self.flash(message);
@@ -459,9 +462,11 @@ impl Core {
                 }
             }
             Internal::LinkedIssue(item, issue) => {
+                self.link_read_done(item.clone());
                 Arc::make_mut(&mut self.state.linked_issues).insert(item, *issue);
             }
             Internal::LinkedPr(item, pr) => {
+                self.link_read_done(item.clone());
                 self.fresh_pr(&pr);
                 Arc::make_mut(&mut self.state.linked_prs).insert(item, *pr);
             }

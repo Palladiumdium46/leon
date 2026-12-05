@@ -115,11 +115,8 @@ pub struct Workspace {
     pub(crate) tools_form: crate::tools_view::ToolsForm,
     pub(crate) settings_form: crate::settings_fold::SettingsForm,
     pub(crate) flash: crate::flash::Flash,
-    /// Open the next new flow when it shows up.
-    pub(crate) pending_open: bool,
-    /// A flow and how many conversations it had when the user started one
-    /// in it: its tab opens when it shows up (FLOW-7).
-    pub(crate) pending_conversation: Option<(FlowId, usize)>,
+    /// The form or attachment submission awaiting confirmation from the core.
+    pub(crate) pending: Option<crate::drafts::Pending>,
     /// The flow last said to be read (an agent's tab on screen).
     pub(crate) reading: Option<ConversationId>,
     /// A conversation opened with an answer not read yet: its transcript
@@ -168,22 +165,22 @@ impl Workspace {
         cx.set_global(crate::markdown::Core(core.clone()));
         crate::notify::on_click(cx.entity().downgrade(), window.window_handle(), cx);
         let mut snapshots = core.subscribe();
-        let updates = cx.spawn(async move |this, cx| {
+        let updates = cx.spawn_in(window, async move |this, cx| {
             while snapshots.changed().await.is_ok() {
                 let next = Arc::clone(&snapshots.borrow_and_update());
-                if this
-                    .update(cx, |view, cx| {
+                if !matches!(
+                    cx.update(|window, cx| this.update(cx, |view, cx| {
                         // How long applying an update takes (SETTINGS-6).
                         let started = std::time::Instant::now();
-                        view.on_snapshot(next, cx);
+                        view.on_snapshot(next, window, cx);
                         leon_core::perf::slow(
                             "applying an update",
                             started.elapsed(),
                             leon_core::perf::SLOW,
                         );
-                    })
-                    .is_err()
-                {
+                    })),
+                    Ok(Ok(()))
+                ) {
                     break;
                 }
             }
@@ -218,15 +215,11 @@ impl Workspace {
                     _ => {}
                 },
             ),
-            cx.subscribe_in(
-                &form_text,
-                window,
-                |this, _, event: &InputEvent, window, cx| {
-                    if let InputEvent::PressEnter { shift: false, .. } = event {
-                        this.submit_form(window, cx);
-                    }
-                },
-            ),
+            cx.subscribe_in(&form_text, window, |this, _, event: &InputEvent, _, cx| {
+                if let InputEvent::PressEnter { shift: false, .. } = event {
+                    this.submit_form(cx);
+                }
+            }),
             cx.subscribe_in(
                 &own_answer,
                 window,
@@ -307,8 +300,7 @@ impl Workspace {
             tools_form,
             settings_form,
             flash: crate::flash::Flash::default(),
-            pending_open: false,
-            pending_conversation: None,
+            pending: None,
             reading: None,
             open_at_mine: None,
             history: crate::history::History::default(),
@@ -329,13 +321,9 @@ impl Workspace {
         }
     }
 
-    fn on_snapshot(&mut self, next: Arc<Snapshot>, cx: &mut Context<Self>) {
+    fn on_snapshot(&mut self, next: Arc<Snapshot>, window: &mut Window, cx: &mut Context<Self>) {
         let first_load = !self.snapshot.loaded && next.loaded;
-        let new_flow = next
-            .flows
-            .iter()
-            .map(|c| c.flow.id)
-            .find(|id| self.snapshot.flow(*id).is_none());
+        let submitted = self.snapshot.submission.0 != next.submission.0;
         self.snapshot = next;
         let best = &self.game_kept.best;
         best.set(best.get().max(self.snapshot.game_best));
@@ -346,18 +334,8 @@ impl Workspace {
         ) {
             cx.quit();
         }
-        if let Some(id) = new_flow.filter(|_| self.pending_open) {
-            self.pending_open = false;
-            self.select(id, cx);
-        }
-        if let Some((flow, before)) = self.pending_conversation
-            && let Some(view) = self.snapshot.flow(flow)
-            && view.conversations.len() > before
-        {
-            self.pending_conversation = None;
-            if let Some(newest) = view.conversations.last() {
-                self.tabs.insert(flow, Tab::Conversation(*newest));
-            }
+        if submitted {
+            self.submission_finished(window, cx);
         }
         self.show_notifications(first_load, cx);
         self.apply_shortcuts(cx);

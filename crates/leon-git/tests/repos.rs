@@ -72,6 +72,14 @@ fn outside_a_repository_every_call_fails_or_is_empty() {
 }
 
 #[test]
+fn doctor_finds_git_on_the_inherited_path() {
+    let section = GitCli::default().doctor();
+    assert_eq!(section.title, "git");
+    assert_eq!(section.health(), leon_domain::Health::Ok);
+    assert_eq!(section.checks[0].name, "Installed");
+}
+
+#[test]
 fn repository_without_commits_shows_staged_and_untracked_files() {
     let repo = repo();
     let dir = repo.path();
@@ -212,6 +220,38 @@ fn detached_head_has_no_branch() {
     assert_eq!(GitCli::default().branch(dir), Some("main".to_owned()));
     git(dir, &["checkout", "-q", "--detach"]);
     assert_eq!(GitCli::default().branch(dir), None);
+}
+
+#[test]
+fn github_origin_is_read_from_the_repository() {
+    let repo = repo();
+    let dir = repo.path();
+    let git_cli = GitCli::default();
+
+    let cases = [
+        ("git@github.com:acme/api.git", Some("acme/api")),
+        ("https://github.com/acme/api", Some("acme/api")),
+        ("https://gitlab.com/acme/api.git", None),
+    ];
+    git(dir, &["remote", "add", "origin", cases[0].0]);
+    for (url, expected) in cases {
+        git(dir, &["remote", "set-url", "origin", url]);
+        assert_eq!(git_cli.github_repo(dir).as_deref(), expected, "{url}");
+    }
+}
+
+#[test]
+fn default_base_falls_back_to_a_local_master_branch() {
+    let repo = repo();
+    let dir = repo.path();
+    write(dir, "a.txt", "a\n");
+    commit_all(dir, "init");
+    git(dir, &["branch", "-M", "master"]);
+
+    assert_eq!(
+        GitCli::default().default_base(dir),
+        Some("master".to_owned())
+    );
 }
 
 #[test]
@@ -400,4 +440,22 @@ fn every_kind_of_checkout_is_read_from_its_root_and_a_subfolder() {
             assert_eq!(cli.is_main_checkout(&dir), is_main, "{shown}");
         }
     }
+}
+
+/// Changes over the output Leon reads (8 MiB) say so, not a generic failure.
+#[test]
+fn changes_too_large_to_read_say_so() {
+    let repo = repo();
+    let dir = repo.path();
+    write(dir, "big.txt", "");
+    commit_all(dir, "first");
+    write(
+        dir,
+        "big.txt",
+        format!("{}\n", "x".repeat(63)).repeat(150_000),
+    );
+
+    let error = GitCli::default().changes(dir).unwrap_err();
+    assert_eq!(error.context, "reading git changes");
+    assert!(error.message.contains("too large to show"), "{error}");
 }

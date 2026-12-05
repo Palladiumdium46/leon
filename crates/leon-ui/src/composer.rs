@@ -244,10 +244,17 @@ impl Workspace {
             return;
         }
         let images = crate::attach::images_in(&content, &self.put.images);
-        self.put = crate::attach::Put::default();
-        if self.requeue(conversation, text.clone(), images.clone(), window, cx) {
+        let confirm = !images.is_empty();
+        // One send waits for confirmation at a time; others go out at once.
+        if confirm && self.pending.is_some() {
             return;
         }
+        let queued = self.queued_edit.take_if(|e| e.conversation == conversation);
+        let rewind = if queued.is_none() {
+            self.rewind.take_if(|(id, _)| *id == conversation)
+        } else {
+            None
+        };
         // A card waiting: what is typed answers it (CONV-9).
         let question = self
             .snapshot
@@ -256,28 +263,44 @@ impl Workspace {
             .and_then(|s| s.question.as_ref())
             .filter(|_| images.is_empty())
             .map(|q| q.id.clone());
-        match (self.rewind.take(), question) {
-            (Some((id, entry)), _) if id == conversation => {
-                self.core.send(Intent::Rewind {
-                    conversation,
-                    entry,
-                    text,
-                    images,
-                });
+        let intent = if let Some(edit) = &queued {
+            Intent::Requeue {
+                conversation,
+                at: edit.at,
+                text,
+                images,
             }
-            (_, Some(question)) => self.core.send(Intent::Answer {
+        } else if let Some((_, entry)) = rewind {
+            Intent::Rewind {
+                conversation,
+                entry,
+                text,
+                images,
+            }
+        } else if let Some(question) = question {
+            Intent::Answer {
                 conversation,
                 question,
                 answer: text,
-            }),
-            _ => self.core.send(Intent::Send {
+            }
+        } else {
+            Intent::Send {
                 conversation,
                 text,
                 images,
-            }),
+            }
+        };
+        self.core.send(intent);
+        if confirm {
+            self.pending = Some(crate::drafts::Pending::Message {
+                conversation,
+                content,
+                rewind,
+                queued,
+            });
+        } else {
+            self.finish_send(queued, window, cx);
         }
-        self.composer
-            .update(cx, |state, cx| state.set_value("", window, cx));
     }
 
     /// What sending an edited message of `s` will do (CONV-7, CONV-8): what
