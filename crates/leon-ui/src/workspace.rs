@@ -35,6 +35,8 @@ pub(crate) enum Screen {
     Settings,
     /// Every flow's to-dos (TODO-3).
     Todos,
+    /// A Project workspace's page (PW-15).
+    ProjectWorkspace(ProjectId),
 }
 
 /// The tab shown for a flow (FLOW-3): its diagram, one of its conversations,
@@ -122,6 +124,8 @@ pub struct Workspace {
     pub(crate) flash: crate::flash::Flash,
     /// The form or attachment submission awaiting confirmation from the core.
     pub(crate) pending: Option<crate::drafts::Pending>,
+    /// The Project workspace pages' own state (PW-15).
+    pub(crate) members: crate::workspace_page::PageState,
     /// The flow last said to be read (an agent's tab on screen).
     pub(crate) reading: Option<ConversationId>,
     /// A conversation opened with an answer not read yet: its transcript
@@ -308,6 +312,7 @@ impl Workspace {
             settings_form,
             flash: crate::flash::Flash::default(),
             pending: None,
+            members: crate::workspace_page::PageState::default(),
             reading: None,
             open_at_mine: None,
             history: crate::history::History::default(),
@@ -352,9 +357,31 @@ impl Workspace {
             game.update(cx, |game, cx| game.set_alone_powers(powers, cx));
         }
         self.show_flash(cx);
-        if let Screen::Flow(id) = self.screen
-            && self.snapshot.flow(id).is_none()
+        // A Project workspace just created opens on its page (PW-4).
+        if let Some(created) = self.members.creating.as_ref()
+            && let Some(p) = self
+                .snapshot
+                .projects
+                .iter()
+                .find(|p| &p.path == created && self.snapshot.workspaces.contains_key(&p.id))
         {
+            let id = p.id;
+            self.members.creating = None;
+            self.screen = Screen::ProjectWorkspace(id);
+            self.core.send(Intent::View(None));
+        }
+        let gone = match self.screen {
+            Screen::Flow(id) => self.snapshot.flow(id).is_none(),
+            Screen::ProjectWorkspace(id) => !self.snapshot.workspaces.contains_key(&id),
+            Screen::Nothing
+            | Screen::NewFlow
+            | Screen::GitHub(_)
+            | Screen::Doctor
+            | Screen::Tools
+            | Screen::Settings
+            | Screen::Todos => false,
+        };
+        if gone {
             self.screen = Screen::Nothing;
         }
         cx.notify();
@@ -440,18 +467,48 @@ impl Workspace {
         self.form_text.focus_handle(cx).focus(window, cx);
     }
 
-    pub(crate) fn add_project(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn add_project(cx: &mut Context<Self>) {
+        Self::pick_folder(
+            "Add project",
+            |this, path| this.core.send(Intent::AddProject(path)),
+            cx,
+        );
+    }
+
+    /// Creates a Project workspace in a folder the user picks or creates,
+    /// then opens its page (PW-4).
+    pub(crate) fn create_project_workspace(cx: &mut Context<Self>) {
+        Self::pick_folder(
+            "Create Project workspace",
+            |this, path| {
+                this.members.creating = Some(path.clone());
+                this.core.send(Intent::CreateWorkspace(path));
+            },
+            cx,
+        );
+    }
+
+    /// Asks for a folder with the system's picker, which can also create
+    /// one; `on_pick` gets it.
+    pub(crate) fn pick_folder(
+        prompt: &'static str,
+        on_pick: impl Fn(&mut Self, std::path::PathBuf) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Add project".into()),
+            prompt: Some(prompt.into()),
         });
-        let core = self.core.clone();
-        cx.spawn(async move |_, _| {
+        cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(paths))) = paths.await {
                 for path in paths {
-                    core.send(Intent::AddProject(path));
+                    // The window gone, nothing waits for the folder.
+                    let _ = this.update(cx, |this, cx| {
+                        on_pick(this, path);
+                        cx.notify();
+                    });
                 }
             }
         })
@@ -551,6 +608,7 @@ impl Workspace {
             Screen::Tools => self.render_tools(cx),
             Screen::Settings => self.render_settings(cx),
             Screen::Todos => self.render_todos(cx),
+            Screen::ProjectWorkspace(id) => self.render_project_workspace(id, cx),
         };
         let root = self.shortcut_handlers(div(), cx);
         root.size_full()
@@ -610,6 +668,7 @@ impl Workspace {
                     .child(self.render_right(window, cx))
             })
             .children(self.render_detail(cx))
+            .children(self.render_member_folders(cx))
             // Over the details: a pull request's changes open from its view.
             .children(self.render_drawer(window, cx))
             .children(self.render_row_menu(cx))

@@ -122,7 +122,7 @@ fn only_a_confirmed_folder_is_registered_as_a_project(cx: &mut TestAppContext) {
     let (view, mut core, cx) = workspace(cx, Snapshot::default());
     let folder = std::path::PathBuf::from("sample project");
     for choice in [None, Some(vec![folder.clone()])] {
-        view.update(cx, Workspace::add_project);
+        view.update(cx, |_, cx| Workspace::add_project(cx));
         assert!(cx.did_prompt_for_paths());
         cx.simulate_path_prompt_response(move |options| {
             assert!(options.directories && !options.files && !options.multiple);

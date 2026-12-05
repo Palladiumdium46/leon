@@ -52,6 +52,7 @@ mod limits_view;
 mod links;
 mod live_lines;
 mod markdown;
+mod members_view;
 mod message_input;
 mod name_pill;
 mod nav;
@@ -102,6 +103,7 @@ mod transcript;
 mod update_view;
 mod widgets;
 mod workspace;
+mod workspace_page;
 #[cfg(all(test, feature = "preview"))]
 mod workspace_tests;
 
