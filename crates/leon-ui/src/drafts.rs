@@ -28,6 +28,8 @@ pub(crate) enum Pending {
         rewind: Option<(ConversationId, usize)>,
         queued: Option<QueuedEdit>,
     },
+    /// A flow Leon started for the user (a baseline, PW-7): it opens.
+    Flow,
 }
 
 /// A message being written: its text with its tokens (an image's, a long
@@ -115,6 +117,11 @@ impl Workspace {
                 self.rewind = self.rewind.or(rewind);
                 if let Some(edit) = queued {
                     self.queued_edit.entry(conversation).or_insert(edit);
+                }
+            }
+            Pending::Flow => {
+                if let Some(added) = added.and_then(|id| self.snapshot.conversations.get(&id)) {
+                    self.select(added.conversation.flow, cx);
                 }
             }
         }

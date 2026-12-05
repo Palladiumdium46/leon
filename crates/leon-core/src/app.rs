@@ -451,6 +451,10 @@ impl Core {
             Intent::AddProject(path) => self.add_project(&path),
             Intent::CreateWorkspace(folder) => self.create_workspace(&folder),
             Intent::Member(workspace, change) => self.change_member(workspace, change),
+            Intent::Baseline(workspace, baseline) => {
+                let result = self.start_baseline(workspace, &baseline);
+                self.submitted(result);
+            }
             Intent::View(id) => self.view(id),
             Intent::NewFlow {
                 project,
@@ -725,7 +729,7 @@ impl Core {
         };
     }
 
-    fn new_flow(
+    pub(crate) fn new_flow(
         &mut self,
         project: leon_domain::ProjectId,
         settings: ConversationSettings,
