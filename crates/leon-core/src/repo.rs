@@ -58,7 +58,8 @@ pub(crate) enum Internal {
     Lists(crate::hosts::ByHost<(Vec<Issue>, Vec<PullRequest>)>),
     /// A GitHub action on an item finished: say so, and read the item again
     /// where it shows.
-    Done(GhRef, Acting, String),
+    /// `Ok` with what was done, or what failed.
+    Done(GhRef, Acting, Result<String, String>),
     /// An item's details, read for the drawer.
     Detail(Detail),
     /// A pull request's changes, read from GitHub (GH-3).
@@ -239,7 +240,11 @@ impl Core {
                         Ok(checks) => {
                             let _ = tx.send(Internal::BranchChecks(dir, checks));
                         }
-                        Err(error) => tracing::debug!(%error, "branch checks refresh"),
+                        Err(error) => {
+                            // Not the checks of a branch left since.
+                            tracing::debug!(%error, "branch checks refresh");
+                            let _ = tx.send(Internal::BranchChecks(dir, Vec::new()));
+                        }
                     }
                 }
                 Ok(pr) => {
@@ -266,30 +271,6 @@ impl Core {
             });
             let _ = tx.send(Internal::Lists(lists));
         });
-    }
-
-    /// An action on a host's item, or on its repositories (GH-5..8, GL-2,
-    /// HOST-2, HOST-3).
-    pub(crate) fn on_host(&mut self, intent: crate::Intent) {
-        use crate::Intent;
-        match intent {
-            Intent::RequestCopilotReview(item) => self.request_review(item),
-            Intent::Approve(item) => self.approve(item),
-            Intent::Comment(item, body) => self.comment(item, body),
-            Intent::SetDraft(item, draft) => self.set_draft(item, draft),
-            Intent::ReplyToThread {
-                pr,
-                thread,
-                body,
-                resolve,
-            } => self.reply_to_thread(pr, thread, body, resolve),
-            Intent::ResolveThread { pr, thread } => self.resolve_thread(pr, thread),
-            Intent::RefreshRepositories => self.refresh_repositories(),
-            Intent::AddRepositories { repos, parent } => {
-                self.add_repositories(repos, &parent);
-            }
-            _ => {}
-        }
     }
 
     /// Asks Copilot to review a pull request (GH-5).
@@ -411,9 +392,9 @@ impl Core {
         let hosts = self.hosts();
         let tx = self.internal_tx.clone();
         crate::jobs::spawn(move || {
-            let message = run(hosts.of(&item.repo), &item)
-                .unwrap_or_else(|error| format!("{failed}: {error}"));
-            let _ = tx.send(Internal::Done(item, acting, message));
+            let done =
+                run(hosts.of(&item.repo), &item).map_err(|error| format!("{failed}: {error}"));
+            let _ = tx.send(Internal::Done(item, acting, done));
         });
     }
 
@@ -468,6 +449,33 @@ impl Core {
         });
     }
 
+    /// An action on `item` finished: say how, and read it again where it
+    /// shows.
+    fn action_done(&mut self, item: GhRef, acting: &Acting, done: Result<String, String>) {
+        Arc::make_mut(&mut self.state.acting).remove(acting);
+        // Approved: shown at once, before GitLab is read again (GL-2).
+        if done.is_ok() && *acting == Acting::Approve(item.clone()) {
+            Arc::make_mut(&mut self.state.approved).insert(item.clone());
+        }
+        self.flash(done.unwrap_or_else(|failed| failed));
+        let shown: Vec<PathBuf> = self
+            .state
+            .prs
+            .iter()
+            .filter(|(_, pr)| pr.repo == item.repo && pr.number == item.number)
+            .map(|(dir, _)| dir.clone())
+            .collect();
+        for dir in shown {
+            self.refresh_folder_pr(dir);
+        }
+        if self.is_linked(&item) {
+            self.read_link(item.clone());
+        }
+        if self.state.detail.as_ref().map(Detail::item) == Some(item.clone()) {
+            self.load_detail(item);
+        }
+    }
+
     pub(crate) fn on_internal(&mut self, message: Internal) {
         match message {
             Internal::Git(dir, view) => self.git_read(dir, view),
@@ -496,26 +504,7 @@ impl Core {
                 self.lists_read(read);
             }
             Internal::LinkReadDone(item) => self.link_read_done(item),
-            Internal::Done(item, acting, message) => {
-                Arc::make_mut(&mut self.state.acting).remove(&acting);
-                self.flash(message);
-                let shown: Vec<PathBuf> = self
-                    .state
-                    .prs
-                    .iter()
-                    .filter(|(_, pr)| pr.repo == item.repo && pr.number == item.number)
-                    .map(|(dir, _)| dir.clone())
-                    .collect();
-                for dir in shown {
-                    self.refresh_folder_pr(dir);
-                }
-                if self.is_linked(&item) {
-                    self.read_link(item.clone());
-                }
-                if self.state.detail.as_ref().map(Detail::item) == Some(item.clone()) {
-                    self.load_detail(item);
-                }
-            }
+            Internal::Done(item, acting, done) => self.action_done(item, &acting, done),
             Internal::Detail(detail) => {
                 // Only the item still shown, not one closed or replaced since.
                 if self.state.detail.as_ref().map(Detail::item) == Some(detail.item()) {
