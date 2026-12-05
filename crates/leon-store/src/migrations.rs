@@ -200,6 +200,14 @@ const MIGRATIONS: &[&str] = &[
     // 27: whether the user stopped a conversation's turn, so what waits for
     // it stays held after a restart until the user writes to it (CONV-6).
     "ALTER TABLE conversations ADD COLUMN stopped INTEGER NOT NULL DEFAULT 0;",
+    // 28: which folder each member of a Project workspace is on this
+    // machine (PW-3); a Project workspace's go with it.
+    "CREATE TABLE member_folders (
+        workspace_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        member TEXT NOT NULL,
+        folder TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, member)
+    ) STRICT;",
 ];
 
 /// Latest schema version this build knows.

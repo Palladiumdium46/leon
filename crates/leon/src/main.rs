@@ -103,6 +103,7 @@ fn app(
         clock: now_ms,
         about,
         updater: Arc::new(update::SelfUpdate::new(&exe, &data)),
+        workspace_files: Arc::new(leon_config::WorkspaceToml),
         editors: Arc::new(editors::LocalEditors::new(login_path)),
     };
     let core = leon_core::start(runtime.handle(), ports, settings);
