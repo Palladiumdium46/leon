@@ -559,6 +559,8 @@ impl Core {
             self.state.projects =
                 Arc::new(Self::report(blocking(|| storage.list_projects())).unwrap_or_default());
             self.refresh_agents();
+            // On its host at once: its issues and requests, Doctor (HOST-1).
+            self.read_project_repos();
             self.read_addresses();
             self.read_workspaces(&[project]);
         }
@@ -1372,6 +1374,8 @@ impl Core {
                 Arc::make_mut(&mut self.state.agents).remove(&id);
                 Arc::make_mut(&mut self.state.commands).remove(&id);
                 Arc::make_mut(&mut self.state.project_repos).remove(&id);
+                // Its host may no longer be in use (HOST-1).
+                self.read_project_repos();
             }
             Err(error) => self.flash(format!("Could not remove the project: {error}")),
         }

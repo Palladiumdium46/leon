@@ -661,7 +661,10 @@ impl Workspace {
                 d.child(Self::pane_handle(Side::Right, cx))
                     .child(self.render_right(window, cx))
             })
-            .children(self.render_detail(cx))
+            .children({
+                self.name_comment_host(window, cx);
+                self.render_detail(cx)
+            })
             .children(self.render_member_folders(cx))
             // Over the details: a pull request's changes open from its view.
             .children(self.render_drawer(window, cx))
