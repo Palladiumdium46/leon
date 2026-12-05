@@ -286,7 +286,7 @@ impl Core {
             Intent::ResolveThread { pr, thread } => self.resolve_thread(pr, thread),
             Intent::RefreshRepositories => self.refresh_repositories(),
             Intent::AddRepositories { repos, parent } => {
-                self.add_repositories(repos, parent.as_deref());
+                self.add_repositories(repos, &parent);
             }
             _ => {}
         }
