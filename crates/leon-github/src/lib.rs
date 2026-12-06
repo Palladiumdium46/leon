@@ -53,7 +53,7 @@ impl GhCli {
         number: u64,
         args: &[String],
     ) -> Result<(), PortError> {
-        gh((self.path)(), args, None)
+        gh((self.path)().as_deref(), args, None)
             .map(drop)
             .map_err(|e| numbered(context, repo, number)(&e))
     }
@@ -61,9 +61,9 @@ impl GhCli {
     /// Runs a query with the issues' board fields. Those need the token's
     /// `read:project` scope; without it, runs it again without them.
     fn with_board(&self, args: impl Fn(bool) -> Vec<String>) -> Result<String, GhError> {
-        match gh((self.path)(), &args(true), None) {
+        match gh((self.path)().as_deref(), &args(true), None) {
             Err(GhError::Failed(message)) if message.contains("scope") => {
-                gh((self.path)(), &args(false), None)
+                gh((self.path)().as_deref(), &args(false), None)
             }
             other => other,
         }
@@ -91,11 +91,13 @@ impl Default for GhCli {
 
 impl GitHub for GhCli {
     fn latest_release(&self, repo: &str) -> Result<leon_domain::Release, PortError> {
-        const CONTEXT: &str = "reading Leon's latest release";
-        query::owner_and_name(repo).ok_or_else(|| PortError::new(CONTEXT, NOT_OWNER_NAME))?;
-        let out = gh((self.path)(), &release::latest(repo), None)
-            .map_err(|e| PortError::new(CONTEXT, e))?;
-        release::parse(&out).map_err(|e| PortError::new(CONTEXT, e))
+        let error = |cause: &dyn Display| {
+            PortError::new("reading the latest release", format!("{repo}: {cause}"))
+        };
+        query::owner_and_name(repo).ok_or_else(|| error(&NOT_OWNER_NAME))?;
+        let out =
+            gh((self.path)().as_deref(), &release::latest(repo), None).map_err(|e| error(&e))?;
+        release::parse(&out).map_err(|e| error(&e))
     }
 
     fn download_release(
@@ -107,7 +109,7 @@ impl GitHub for GhCli {
     ) -> Result<std::path::PathBuf, PortError> {
         const CONTEXT: &str = "downloading Leon";
         gh(
-            (self.path)(),
+            (self.path)().as_deref(),
             &release::download(repo, version, name, dir),
             None,
         )
@@ -122,7 +124,7 @@ impl GitHub for GhCli {
 
     fn doctor(&self, needed: bool) -> leon_domain::DoctorSection {
         use leon_domain::{DoctorCheck, Health, Host, version_check};
-        let check = match gh((self.path)(), &["--version".to_owned()], None) {
+        let check = match gh((self.path)().as_deref(), &["--version".to_owned()], None) {
             Err(GhError::Missing) => Host::GitHub.not_installed(needed),
             Err(error) => DoctorCheck::new(Health::Problem, "Installed", error.to_string()),
             Ok(out) => {
@@ -137,7 +139,7 @@ impl GitHub for GhCli {
     }
 
     fn accounts(&self) -> Logins {
-        auth::logins(gh((self.path)(), &auth::status(), None))
+        auth::logins(gh((self.path)().as_deref(), &auth::status(), None))
     }
 
     fn log_in(
@@ -147,7 +149,7 @@ impl GitHub for GhCli {
         said: &mut dyn FnMut(LoginSaid),
     ) -> Result<(), PortError> {
         let error = |cause: &dyn Display| PortError::new("logging in to GitHub", cause);
-        let command = run::login_command((self.path)(), &auth::log_in(server));
+        let command = run::login_command((self.path)().as_deref(), &auth::log_in(server));
         match run_login(command, cancel, auth::login_said, said) {
             Ok(Ok(())) => Ok(()),
             Ok(Err(why)) => Err(error(&why)),
@@ -167,7 +169,11 @@ impl GitHub for GhCli {
                 format!("branch {branch} in {}: {cause}", dir.display()),
             )
         };
-        match gh((self.path)(), &query::pull_request(branch), Some(dir)) {
+        match gh(
+            (self.path)().as_deref(),
+            &query::pull_request(branch),
+            Some(dir),
+        ) {
             Ok(json) => parse::pull_request(&json, branch).map_err(|e| error(&e)),
             Err(GhError::NoGitHubRepo) => Ok(None),
             Err(e) => Err(error(&e)),
@@ -188,7 +194,11 @@ impl GitHub for GhCli {
                 format!("branch {branch} in {}: {cause}", dir.display()),
             )
         };
-        match gh((self.path)(), &query::branch_checks(branch), Some(dir)) {
+        match gh(
+            (self.path)().as_deref(),
+            &query::branch_checks(branch),
+            Some(dir),
+        ) {
             Ok(json) => parse::branch_checks(&json).map_err(|e| error(&e)),
             Err(GhError::NoGitHubRepo) => Ok(Vec::new()),
             Err(e) => Err(error(&e)),
@@ -206,7 +216,7 @@ impl GitHub for GhCli {
     fn my_pull_requests(&self) -> Result<Vec<PullRequest>, PortError> {
         let error = |cause: &dyn Display| PortError::new("listing my pull requests", cause);
         let json = gh(
-            (self.path)(),
+            (self.path)().as_deref(),
             &query::search(query::MY_PULL_REQUESTS, false),
             None,
         )
@@ -218,7 +228,7 @@ impl GitHub for GhCli {
         let error = numbered("reading the pull request", repo, number);
         let (owner, name) = query::owner_and_name(repo).ok_or_else(|| error(&NOT_OWNER_NAME))?;
         let args = query::pull_request_by_number(owner, name, number);
-        let json = gh((self.path)(), &args, None).map_err(|e| error(&e))?;
+        let json = gh((self.path)().as_deref(), &args, None).map_err(|e| error(&e))?;
         parse::pull_request_by_number(&json)
             .map_err(|e| error(&e))?
             .ok_or_else(|| error(&"GitHub sent no pull request"))
@@ -237,21 +247,22 @@ impl GitHub for GhCli {
 
     fn pull_request_diff(&self, repo: &str, number: u64) -> Result<Vec<FileDiff>, PortError> {
         let args = query::pull_request_diff(repo, number);
-        gh((self.path)(), &args, None)
+        gh((self.path)().as_deref(), &args, None)
             .map(|text| parse_diff(&text))
             .map_err(|e| numbered("reading the pull request's changes", repo, number)(&e))
     }
 
     fn my_repositories(&self) -> Result<Vec<leon_domain::Repository>, PortError> {
         let error = |cause: &dyn Display| PortError::new("listing my GitHub repositories", cause);
-        let text = gh((self.path)(), &query::my_repositories(), None).map_err(|e| error(&e))?;
+        let text =
+            gh((self.path)().as_deref(), &query::my_repositories(), None).map_err(|e| error(&e))?;
         parse::repositories(&text).map_err(|e| error(&e))
     }
 
     fn clone_repository(&self, repo: &str, into: &Path) -> Result<std::path::PathBuf, PortError> {
         query::owner_and_name(repo)
             .ok_or_else(|| PortError::new("cloning", format!("{repo}: {NOT_OWNER_NAME}")))?;
-        gh((self.path)(), &query::clone(repo, into), None)
+        gh((self.path)().as_deref(), &query::clone(repo, into), None)
             .map_err(|e| PortError::new("cloning", format!("{repo}: {e}")))?;
         Ok(into.to_owned())
     }
@@ -273,15 +284,23 @@ impl GitHub for GhCli {
         thread: &str,
         body: &str,
     ) -> Result<(), PortError> {
-        gh((self.path)(), &query::reply_to_thread(thread, body), None)
-            .map(drop)
-            .map_err(|e| PortError::new("answering a review thread", e))
+        gh(
+            (self.path)().as_deref(),
+            &query::reply_to_thread(thread, body),
+            None,
+        )
+        .map(drop)
+        .map_err(|e| PortError::new("answering a review thread", e))
     }
 
     fn resolve_thread(&self, _repo: &str, _number: u64, thread: &str) -> Result<(), PortError> {
-        gh((self.path)(), &query::resolve_thread(thread), None)
-            .map(drop)
-            .map_err(|e| PortError::new("resolving a review thread", e))
+        gh(
+            (self.path)().as_deref(),
+            &query::resolve_thread(thread),
+            None,
+        )
+        .map(drop)
+        .map_err(|e| PortError::new("resolving a review thread", e))
     }
 
     fn set_draft(&self, repo: &str, number: u64, draft: bool) -> Result<(), PortError> {
@@ -301,7 +320,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use std::process::Command;
-    use std::sync::OnceLock;
+    use std::sync::{Arc, OnceLock};
 
     use leon_core::ports::GitHub;
     use leon_domain::{Health, PrState};
@@ -309,10 +328,10 @@ mod tests {
 
     use super::GhCli;
 
-    static FAKE_PATH: OnceLock<OsString> = OnceLock::new();
+    static FAKE_PATH: OnceLock<Arc<OsString>> = OnceLock::new();
 
-    fn fake_search_path() -> Option<&'static OsString> {
-        FAKE_PATH.get()
+    fn fake_search_path() -> Option<Arc<OsString>> {
+        FAKE_PATH.get().cloned()
     }
 
     /// Builds a local `gh` executable that only serves the recorded fixtures.
@@ -336,7 +355,7 @@ mod tests {
             executable.canonicalize().unwrap()
         );
         assert!(
-            FAKE_PATH.set(path).is_ok(),
+            FAKE_PATH.set(Arc::new(path)).is_ok(),
             "fake gh path already initialized"
         );
         GhCli::new(fake_search_path)
@@ -350,9 +369,8 @@ mod tests {
     #[test]
     fn without_gh_doctor_says_whether_it_is_needed() {
         #[allow(clippy::unnecessary_wraps, reason = "a `SearchPath`")]
-        fn nowhere() -> Option<&'static OsString> {
-            static EMPTY: OnceLock<OsString> = OnceLock::new();
-            Some(EMPTY.get_or_init(|| OsString::from("/nonexistent-leon-test")))
+        fn nowhere() -> Option<Arc<OsString>> {
+            Some(Arc::new(OsString::from("/nonexistent-leon-test")))
         }
         let section = GhCli::new(nowhere).doctor(true);
         assert_eq!(section.health(), Health::Problem);
@@ -381,6 +399,10 @@ mod tests {
 
         assert_eq!(gh.doctor(true).health(), Health::Ok);
         assert_eq!(gh.latest_release("acme/leon").unwrap().version, "0.4.2");
+        assert_eq!(
+            gh.latest_release("codex").unwrap_err().to_string(),
+            "reading the latest release: codex: the repository is not written `owner/name`"
+        );
         assert_eq!(
             gh.pull_request(folder, None, "feature")
                 .unwrap()

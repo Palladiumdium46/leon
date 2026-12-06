@@ -66,7 +66,11 @@ const DIFF_ARGS: [&str; 8] = [
 impl Git for GitCli {
     fn doctor(&self) -> leon_domain::DoctorSection {
         use leon_domain::{DoctorCheck, Health};
-        let check = match git_line((self.path)(), &std::env::temp_dir(), &["--version"]) {
+        let check = match git_line(
+            (self.path)().as_deref(),
+            &std::env::temp_dir(),
+            &["--version"],
+        ) {
             Ok(version) => DoctorCheck::new(Health::Ok, "Installed", version),
             Err(error) if error.starts_with(run::NOT_STARTED) => {
                 DoctorCheck::new(Health::Problem, "Not installed", "Leon needs git")
@@ -81,7 +85,12 @@ impl Git for GitCli {
     }
 
     fn branch(&self, dir: &Path) -> Option<String> {
-        let name = git_line((self.path)(), dir, &["rev-parse", "--abbrev-ref", "HEAD"]).ok()?;
+        let name = git_line(
+            (self.path)().as_deref(),
+            dir,
+            &["rev-parse", "--abbrev-ref", "HEAD"],
+        )
+        .ok()?;
         (!name.is_empty() && name != "HEAD").then_some(name)
     }
 
@@ -93,19 +102,25 @@ impl Git for GitCli {
             "--git-dir",
             "--git-common-dir",
         ];
-        git_line((self.path)(), dir, &args).is_ok_and(|out| {
+        git_line((self.path)().as_deref(), dir, &args).is_ok_and(|out| {
             let mut lines = out.lines();
             matches!((lines.next(), lines.next()), (Some(own), Some(shared)) if own == shared)
         })
     }
 
     fn origin(&self, dir: &Path) -> Option<String> {
-        let url = git_line((self.path)(), dir, &["remote", "get-url", "origin"]).ok()?;
+        let url = git_line(
+            (self.path)().as_deref(),
+            dir,
+            &["remote", "get-url", "origin"],
+        )
+        .ok()?;
         (!url.is_empty()).then_some(url)
     }
 
     fn default_base(&self, dir: &Path) -> Option<String> {
         let path = (self.path)();
+        let path = path.as_deref();
         let remote_head = ["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"];
         if let Ok(base) = git_line(path, dir, &remote_head)
             && !base.is_empty()
@@ -120,7 +135,12 @@ impl Git for GitCli {
 
     fn working_tree(&self, path: &Path) -> Option<PathBuf> {
         let dir = path.ancestors().find(|p| p.is_dir())?;
-        let root = git_line((self.path)(), dir, &["rev-parse", "--show-toplevel"]).ok()?;
+        let root = git_line(
+            (self.path)().as_deref(),
+            dir,
+            &["rev-parse", "--show-toplevel"],
+        )
+        .ok()?;
         (!root.is_empty()).then(|| PathBuf::from(root))
     }
 
@@ -128,25 +148,33 @@ impl Git for GitCli {
         // A day alone would be read at the current time of day.
         let since = format!("--since={day}T23:59:59");
         let args = ["rev-list", "--count", &since, "HEAD", "--", "."];
-        git_line((self.path)(), dir, &args).ok()?.parse().ok()
+        git_line((self.path)().as_deref(), dir, &args)
+            .ok()?
+            .parse()
+            .ok()
     }
 
     fn folder_in_tree(&self, dir: &Path) -> Option<String> {
-        let prefix = git_line((self.path)(), dir, &["rev-parse", "--show-prefix"]).ok()?;
+        let prefix = git_line(
+            (self.path)().as_deref(),
+            dir,
+            &["rev-parse", "--show-prefix"],
+        )
+        .ok()?;
         let folder = prefix.trim_end_matches('/');
         (!folder.is_empty()).then(|| folder.to_owned())
     }
 
     fn changed_during(&self, dir: &Path, during: (i64, Option<i64>)) -> Option<(u32, bool)> {
-        changed::changed_during((self.path)(), dir, during)
+        changed::changed_during((self.path)().as_deref(), dir, during)
     }
 
     fn changes(&self, dir: &Path) -> Result<Vec<FileDiff>, PortError> {
-        changes((self.path)(), dir).map_err(|e| PortError::new("reading git changes", e))
+        changes((self.path)().as_deref(), dir).map_err(|e| PortError::new("reading git changes", e))
     }
 
     fn branch_diff(&self, dir: &Path, base: &str) -> Result<Vec<FileDiff>, PortError> {
-        branch_diff((self.path)(), dir, base)
+        branch_diff((self.path)().as_deref(), dir, base)
             .map_err(|e| PortError::new("reading the branch diff", e))
     }
 
@@ -162,7 +190,7 @@ impl Git for GitCli {
             "origin",
             branch,
         ];
-        git((self.path)(), dir, &args)
+        git((self.path)().as_deref(), dir, &args)
             .map(drop)
             .map_err(|e| PortError::new("fetching the base branch", format!("{branch}: {e}")))
     }
@@ -415,7 +443,7 @@ mod commits_tests {
 #[cfg(all(test, unix))]
 mod doctor_tests {
     use std::ffi::OsString;
-    use std::sync::OnceLock;
+    use std::sync::Arc;
 
     use leon_core::ports::Git;
     use leon_domain::Health;
@@ -426,9 +454,8 @@ mod doctor_tests {
     #[test]
     fn without_git_doctor_says_leon_needs_it() {
         #[allow(clippy::unnecessary_wraps, reason = "a `SearchPath`")]
-        fn nowhere() -> Option<&'static OsString> {
-            static EMPTY: OnceLock<OsString> = OnceLock::new();
-            Some(EMPTY.get_or_init(|| OsString::from("/nonexistent-leon-test")))
+        fn nowhere() -> Option<Arc<OsString>> {
+            Some(Arc::new(OsString::from("/nonexistent-leon-test")))
         }
         let section = GitCli::new(nowhere).doctor();
         assert_eq!(section.health(), Health::Problem);

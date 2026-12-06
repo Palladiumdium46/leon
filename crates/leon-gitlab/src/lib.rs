@@ -70,7 +70,7 @@ impl GlabCli {
     }
 
     fn run(&self, args: &[String]) -> Result<String, GlabError> {
-        glab((self.path)(), args)
+        glab((self.path)().as_deref(), args)
     }
 
     /// The logins `glab` has; none when it cannot tell.
@@ -80,7 +80,7 @@ impl GlabCli {
 
     /// Asks `glab` for its logins.
     fn read_hosts(&self) -> Result<Vec<Account>, GlabError> {
-        let json = glab_json((self.path)(), &query::auth_status())?;
+        let json = glab_json((self.path)().as_deref(), &query::auth_status())?;
         parse::accounts(&json).map_err(|e| GlabError::Failed(e.to_string()))
     }
 
@@ -209,7 +209,7 @@ impl GitHub for GlabCli {
         said: &mut dyn FnMut(LoginSaid),
     ) -> Result<(), PortError> {
         let error = |cause: &dyn Display| PortError::new("logging in to GitLab", cause);
-        let command = run::login_command((self.path)(), &query::log_in(server));
+        let command = run::login_command((self.path)().as_deref(), &query::log_in(server));
         match run_login(command, cancel, parse::login_said, said) {
             Ok(Ok(())) => {
                 // Its new server is read again at the next call.
@@ -326,8 +326,12 @@ impl GitHub for GlabCli {
             |host| {
                 let mut repos = Vec::new();
                 for page in 1.. {
-                    let out = glab_on((self.path)(), host, &query::my_repositories(page))
-                        .map_err(|e| e.to_string())?;
+                    let out = glab_on(
+                        (self.path)().as_deref(),
+                        host,
+                        &query::my_repositories(page),
+                    )
+                    .map_err(|e| e.to_string())?;
                     let found = parse::repositories(&out).map_err(|e| e.to_string())?;
                     let last = found.len() < query::PER_PAGE;
                     repos.extend(found);
@@ -344,7 +348,7 @@ impl GitHub for GlabCli {
         let (host, path) = self
             .on_host(repo)
             .map_err(|e| PortError::new("cloning", format!("{repo}: {e}")))?;
-        glab_on((self.path)(), host, &query::clone(path, into))
+        glab_on((self.path)().as_deref(), host, &query::clone(path, into))
             .map_err(|e| PortError::new("cloning", format!("{repo}: {e}")))?;
         Ok(into.to_owned())
     }
@@ -401,7 +405,7 @@ impl GitHub for GlabCli {
 mod tests {
     use std::ffi::OsString;
     use std::path::Path;
-    use std::sync::LazyLock;
+    use std::sync::Arc;
 
     use leon_core::ports::GitHub;
     use leon_domain::Health;
@@ -409,10 +413,8 @@ mod tests {
     use super::GlabCli;
 
     #[allow(clippy::unnecessary_wraps, reason = "a `SearchPath`")]
-    fn nowhere() -> Option<&'static OsString> {
-        static EMPTY: LazyLock<OsString> =
-            LazyLock::new(|| OsString::from("/nonexistent-leon-test"));
-        Some(&EMPTY)
+    fn nowhere() -> Option<Arc<OsString>> {
+        Some(Arc::new(OsString::from("/nonexistent-leon-test")))
     }
 
     /// With `glab` missing: Doctor says whether it is needed (DOCTOR-1);

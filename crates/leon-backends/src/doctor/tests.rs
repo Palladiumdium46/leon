@@ -1,6 +1,6 @@
 use leon_domain::{BackendKind, DoctorSection, Health};
 
-use super::{claude_logged_in, codex_logged_in, require_one, section_with};
+use super::{claude_logged_in, codex_logged_in, require_one, section_with, version_with};
 use crate::process::{Output, RunError};
 
 const COPILOT_LOGGED_IN: &str = include_str!("../../fixtures/copilot/1.0.113/mcp-list.json");
@@ -129,4 +129,38 @@ fn a_cli_not_installed_is_a_problem_only_when_none_is() {
     ];
     require_one(&mut none);
     assert_eq!(healths(&none), [Health::Problem, Health::Problem]);
+}
+
+/// Each CLI's `--version` (real outputs) gives its version; a CLI not
+/// installed or that says none, nothing (DOCTOR-4).
+#[test]
+fn the_installed_version_is_read_from_version() {
+    let cases = [
+        (Ok(said(true, "codex-cli 0.174.0\n", "")), Some("0.174.0")),
+        (
+            Ok(said(true, "codex-cli 0.175.0-alpha.1\n", "")),
+            Some("0.175.0-alpha.1"),
+        ),
+        (
+            Ok(said(true, "2.1.337 (Claude Code)\n", "")),
+            Some("2.1.337"),
+        ),
+        (
+            Ok(said(
+                true,
+                "GitHub Copilot CLI 1.0.114.\nRun 'copilot update' to check for updates.\n",
+                "",
+            )),
+            Some("1.0.114"),
+        ),
+        (Ok(said(true, "weird\n", "")), None),
+        (Err(RunError::NotFound), None),
+    ];
+    for (ix, (answer, expected)) in cases.into_iter().enumerate() {
+        let version = version_with(|args| {
+            assert_eq!(args, ["--version"]);
+            answer.clone()
+        });
+        assert_eq!(version.as_deref(), expected, "case {ix}");
+    }
 }

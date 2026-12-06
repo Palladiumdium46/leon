@@ -688,6 +688,15 @@ GL-1 to GL-4. A project stays a local folder that needs neither.
   runs, then offers "Restart Leon"; agents keep working through the restart.
   Elsewhere, only the link. Without the GitHub CLI logged in, Doctor says it
   cannot check.
+- **DOCTOR-4** CLI updates: for each installed coding CLI, Doctor says when
+  a newer version is out (amber, with the dot on Doctor's icon). The user
+  can let Leon manage a CLI, chosen per CLI in Doctor: "Install with Leon"
+  on a missing one, "Let Leon update it" on one they installed. Leon
+  installs it with its vendor's official installer and, when a newer
+  version is out, offers "Update", which updates it the way that installer
+  supports. Doctor shows what the installer or updater says; Leon then reads
+  the CLI's version and its models again, so the new models show without
+  restarting Leon. A CLI Leon does not manage only gets the notice.
 
 ### Usage
 

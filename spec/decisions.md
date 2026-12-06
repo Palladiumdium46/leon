@@ -692,6 +692,54 @@ profile, "ok"; Retire and Delete refuse a file changed since it was listed,
 "keep"; a Learned row whose file was deleted there, "make it disappear";
 the `serde_json` advisories cargo-deny reported, "yes update serde_json".
 
+**I54 — Coding CLIs installed and updated by Leon with their official
+installers (DOCTOR-4).** A CLI's latest version is its repository's latest
+release, read as I26 does with `gh api repos/<owner/name>/releases/latest`,
+at launch, once a day and when Doctor runs again: `openai/codex`
+(`rust-v0.174.0`), `anthropics/claude-code` (`v2.1.337`),
+`github/copilot-cli` (`v1.0.121`), a real run on 2026-12-06. Without the
+GitHub CLI logged in, Doctor says it cannot check. The CLIs Leon manages are
+kept in `config.toml`, `[clis] managed = ["codex", …]`. On macOS and Linux,
+Leon runs a vendor's piped installer with `bash -o pipefail -c`, on the
+`PATH` it read from the login shell (I11), so a failed download fails the
+install (a plain `curl … | sh` exits 0 when curl fails); an updater that is
+a program (`claude update`, `copilot update`, winget) runs directly, as
+Doctor runs `--version`. On Windows, a line runs with `powershell
+-NoProfile -ExecutionPolicy Bypass -Command`, its output set to UTF-8 (when
+its output is piped, PowerShell 5.1 otherwise writes it in the OEM code
+page). The installers, read on 2026-12-06:
+
+- Claude Code: installed with `curl -fsSL https://claude.ai/install.sh |
+  bash` (Windows: `irm https://claude.ai/install.ps1 | iex`), always under
+  the user's home; updated with `claude update` (its `--help`).
+- Codex: installed and updated with `CODEX_NON_INTERACTIVE=1` and `curl
+  -fsSL https://chatgpt.com/codex/install.sh | sh` (Windows:
+  `$env:CODEX_NON_INTERACTIVE=1; irm https://chatgpt.com/codex/install.ps1 |
+  iex`, what `codex update` told the maintainer to run on Windows).
+- Copilot CLI: installed with `curl -fsSL https://gh.io/copilot-install |
+  bash`, updated with `copilot update`; on Windows its installer runs
+  `winget install GitHub.Copilot`, so Leon installs and updates it with
+  `winget install` and `winget upgrade GitHub.Copilot`, each with
+  `--accept-source-agreements --accept-package-agreements
+  --disable-interactivity` (winget 1.29's `--help`, 2026-12-06; the CLI
+  lines ⚠️ not verified by a run).
+
+After an install or an update, Leon reads `PATH` again, so a CLI installed
+in a new folder is found: from the login shell (I11) on macOS and Linux; on
+Windows, the machine's and the user's `Path` through PowerShell
+(`[Environment]::GetEnvironmentVariable('Path', 'Machine')`, then `'User'`;
+a real run, 2026-12-06). Asked by the maintainer
+on 2026-12-06: "Leon should alert and help update the clis", then "I want
+leon to install it's own CLIs so that he can manage easly. If this option is
+not chosen by the user then let his auto update juste detect it and tell
+him"; chosen the same day: "Leon runs the vendor's official installer",
+"In Doctor, per CLI", an "Update" button rather than updating as soon
+as a newer version is found, reading the Windows `Path` "through
+PowerShell", and the winget agreement flags. How the lines run on each
+system was then left to the lead ("I must go make every choices and take
+your recommendation", 2026-12-06), after a review found that a piped
+installer's failed download passed as an install.
+
 **I55 — Leon builds and runs on Windows (PLAT-1). Changes D9's "maybe" for
 Windows.** The same app as on macOS and Linux, built for
 `x86_64-pc-windows-msvc` and released as `leon.exe` in a zip. What differs

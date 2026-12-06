@@ -59,6 +59,13 @@ pub enum Shot {
     MyIssues,
     /// The doctor's report.
     Doctor,
+    /// The doctor with this report, Leon's own update and this zoom in
+    /// percent (DOCTOR-4, SETTINGS-2).
+    DoctorReport(
+        std::sync::Arc<Vec<leon_domain::DoctorSection>>,
+        leon_domain::Update,
+        u16,
+    ),
     /// Every flow's to-dos (TODO-3).
     Todos,
     /// A left-pane row's right-click menu.
@@ -285,6 +292,14 @@ impl Workspace {
                 });
             }
             Shot::Doctor => self.screen = Screen::Doctor,
+            Shot::DoctorReport(sections, update, zoom) => {
+                self.screen = Screen::Doctor;
+                let mut snapshot = (*self.snapshot).clone();
+                snapshot.doctor = Some((0, sections.clone()));
+                snapshot.leon.update = update.clone();
+                snapshot.settings.zoom = leon_domain::Zoom(*zoom);
+                self.snapshot = std::sync::Arc::new(snapshot);
+            }
             Shot::Todos => self.screen = Screen::Todos,
             Shot::Tools => self.screen = Screen::Tools,
             Shot::ToolsAsking(pending) => {

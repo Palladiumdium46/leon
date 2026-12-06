@@ -113,8 +113,19 @@ pub(crate) fn run(
     args: &[String],
     timeout: std::time::Duration,
 ) -> Result<Output, RunError> {
+    run_with_env(path, program, args, &[], timeout)
+}
+
+/// [`run`] with `env` added.
+pub(crate) fn run_with_env(
+    path: Option<&OsString>,
+    program: &str,
+    args: &[String],
+    env: &[(&str, &str)],
+    timeout: std::time::Duration,
+) -> Result<Output, RunError> {
     let mut command = command(path, program, args, &std::env::temp_dir());
-    command.stdin(Stdio::null());
+    command.envs(env.iter().copied()).stdin(Stdio::null());
     let output =
         leon_core::programs::output_within(&mut command, timeout).map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => RunError::NotFound,
@@ -128,6 +139,9 @@ pub(crate) fn run(
     })
 }
 
+/// How many of its last lines a CLI's output is kept to, for a message.
+pub(crate) const TAIL_LINES: usize = 12;
+
 /// Keeps the last lines the CLI wrote on stderr, for error messages.
 pub(crate) fn stderr_tail(stderr: ChildStderr) -> JoinHandle<String> {
     tokio::spawn(async move {
@@ -136,7 +150,7 @@ pub(crate) fn stderr_tail(stderr: ChildStderr) -> JoinHandle<String> {
         while let Ok(Some(line)) = lines.next_line().await {
             tracing::debug!(target: "leon_backends::stderr", "{line}");
             tail.push(line);
-            if tail.len() > 12 {
+            if tail.len() > TAIL_LINES {
                 tail.remove(0);
             }
         }
@@ -156,6 +170,63 @@ pub(crate) fn clip(text: &str, max: usize) -> String {
     format!("{}…", &text[..end])
 }
 
+/// What `text` leaves on a terminal: escape sequences (colour, cursor,
+/// progress) gone, a line redrawn after `\r` as last drawn, blank lines
+/// dropped; only its last [`TAIL_LINES`] lines, after "…" when cut.
+pub(crate) fn screen_tail(text: &str) -> String {
+    let plain = without_escapes(text);
+    let lines: Vec<&str> = plain
+        .lines()
+        .filter_map(|line| line.trim_end_matches('\r').rsplit('\r').next())
+        .map(str::trim_end)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let cut = lines.len().saturating_sub(TAIL_LINES);
+    let tail = lines[cut..].join("\n");
+    if cut == 0 {
+        tail
+    } else {
+        format!("…\n{tail}")
+    }
+}
+
+/// `text` without its ANSI escape sequences (CSI, OSC, charset and other
+/// two-character ones) and control characters other than line breaks and
+/// tabs. A control character ends an escape unread: a line break stays.
+fn without_escapes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\u{1b}' => match chars.next_if(|c| !c.is_control()) {
+                // Parameters, then a final byte: `ESC [ 1 ; 32 m`.
+                Some('[') => {
+                    while chars.next_if(|c| (' '..='?').contains(c)).is_some() {}
+                    _ = chars.next_if(|c| ('@'..='~').contains(c));
+                }
+                // Up to BEL or `ESC \`: a title, a link.
+                Some(']') => {
+                    let mut escape = false;
+                    _ = chars.by_ref().find(|&c| {
+                        let end = c == '\u{7}' || (escape && c == '\\');
+                        escape = c == '\u{1b}';
+                        end
+                    });
+                }
+                // A charset and its name: `ESC ( B`, in `tput sgr0`.
+                Some('(' | ')' | '*' | '+' | '#' | '%') => {
+                    _ = chars.next_if(|c| !c.is_control());
+                }
+                _ => {}
+            },
+            '\n' | '\r' | '\t' => out.push(c),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
@@ -164,13 +235,53 @@ mod tests {
 
     use tokio::process::Command;
 
-    use super::{NPM_CMD, NPM_CMD_FIX, RunError, clip, program, run, spawn, stderr_tail, strings};
+    use super::{
+        NPM_CMD, NPM_CMD_FIX, RunError, TAIL_LINES, clip, program, run, screen_tail, spawn,
+        stderr_tail, strings,
+    };
 
     #[test]
     fn clip_respects_char_boundaries() {
         assert_eq!(clip("abc", 5), "abc");
         assert_eq!(clip("abcdef", 3), "abc…");
         assert_eq!(clip("ééé", 3), "é…");
+    }
+
+    /// An installer's output as its terminal would leave it (DOCTOR-4).
+    #[test]
+    fn output_is_what_a_terminal_leaves() {
+        let cases = [
+            ("plain\n", "plain"),
+            ("\u{1b}[1;32mok\u{1b}[0m done", "ok done"),
+            ("\u{1b}[?25l\u{1b}[2Kbar\u{1b}[?25h", "bar"),
+            ("\u{1b}]0;title\u{7}a\u{1b}]8;;https://x\u{1b}\\b", "ab"),
+            ("\u{1b}=keypad", "keypad"),
+            ("\u{1b}[1m\u{1b}(Bplain\u{1b}[m\u{1b})0", "plain"),
+            ("line\u{1b}\nnext\u{1b}(\n", "line\nnext"),
+            ("10%\r50%\r100%\nnext", "100%\nnext"),
+            ("crlf\r\nline\r\n", "crlf\nline"),
+            ("50%\r      \r\ndone", "done"),
+            ("a\n\n  \nb\u{7}\u{8}", "a\nb"),
+            ("", ""),
+        ];
+        for (text, shown) in cases {
+            assert_eq!(screen_tail(text), shown, "{text:?}");
+        }
+    }
+
+    /// Long output keeps its last lines, the useful end of an installer's.
+    #[test]
+    fn long_output_keeps_its_last_lines() {
+        let text = (1..=20)
+            .map(|n| format!("line {n}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let shown = screen_tail(&text);
+        let lines: Vec<&str> = shown.lines().collect();
+        assert_eq!(lines.len(), TAIL_LINES + 1);
+        assert_eq!(lines[0], "…");
+        assert_eq!(lines[1], "line 9");
+        assert_eq!(lines[TAIL_LINES], "line 20");
     }
 
     #[test]

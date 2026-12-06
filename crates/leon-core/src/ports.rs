@@ -660,6 +660,30 @@ pub trait Backends: Send + Sync + 'static {
         let _ = backend;
         None
     }
+    /// The version of `backend`'s CLI installed ("0.174.0"), from its
+    /// `--version`; `None` when it is not installed or did not say
+    /// (DOCTOR-4). Blocks.
+    fn version(&self, backend: BackendKind) -> Option<String> {
+        let _ = backend;
+        None
+    }
+    /// Runs `backend`'s vendor installer: what it printed, or, when it
+    /// failed, that as the error (DOCTOR-4, I54). Blocks: up to minutes.
+    fn install(&self, backend: BackendKind) -> Result<String, PortError> {
+        Err(PortError::new(
+            "installing a CLI",
+            format!("{} has no installer here", backend.display_name()),
+        ))
+    }
+    /// Updates `backend` the way its installer supports: what it printed,
+    /// or, when it failed, that as the error (DOCTOR-4, I54). Blocks: up to
+    /// minutes.
+    fn update(&self, backend: BackendKind) -> Result<String, PortError> {
+        Err(PortError::new(
+            "updating a CLI",
+            format!("{} has no update here", backend.display_name()),
+        ))
+    }
     /// Saves an image of a message to conversation `id` with the
     /// conversation's files, and returns its path (CONV-18, I27). Blocks
     /// briefly.
@@ -693,13 +717,14 @@ pub struct Attached {
 }
 
 /// The `PATH` adapters start programs with: the user's login-shell `PATH`,
-/// looked up once on first use, or `None` to keep the inherited one. An app
-/// started from the Finder inherits a minimal `PATH` that misses
-/// `/opt/homebrew/bin` or `~/.local/bin`.
-pub type SearchPath = fn() -> Option<&'static std::ffi::OsString>;
+/// looked up on first use, or `None` to keep the inherited one; read again
+/// after a CLI's install or update, on Windows as the machine's and the
+/// user's `Path` (I54). An app started from the Finder inherits a minimal
+/// `PATH` that misses `/opt/homebrew/bin` or `~/.local/bin`.
+pub type SearchPath = fn() -> Option<std::sync::Arc<std::ffi::OsString>>;
 
 /// No `PATH` change: the inherited `PATH` (tests, terminals).
-pub fn inherited_path() -> Option<&'static std::ffi::OsString> {
+pub fn inherited_path() -> Option<std::sync::Arc<std::ffi::OsString>> {
     None
 }
 

@@ -20,6 +20,7 @@ mod connectors;
 mod doctor;
 mod holder;
 mod images;
+mod install;
 mod limits;
 mod mcp;
 mod models;
@@ -171,11 +172,16 @@ impl Backends for Clis {
         let skills = skills.as_deref();
         let holders = self.holders.as_ref();
         let channel = match spec.settings.backend {
-            BackendKind::ClaudeCode => claude::start(&spec, (self.path)(), skills, holders),
-            BackendKind::Codex => codex::start(&spec, (self.path)(), skills, holders),
-            BackendKind::CopilotCli => {
-                acp::start(&spec, &acp::copilot(&spec, skills), (self.path)(), holders)
+            BackendKind::ClaudeCode => {
+                claude::start(&spec, (self.path)().as_deref(), skills, holders)
             }
+            BackendKind::Codex => codex::start(&spec, (self.path)().as_deref(), skills, holders),
+            BackendKind::CopilotCli => acp::start(
+                &spec,
+                &acp::copilot(&spec, skills),
+                (self.path)().as_deref(),
+                holders,
+            ),
         }?;
         Ok(match holders {
             Some(holders) => marked(channel, holders.dir(&spec.conversation.0.to_string())),
@@ -239,13 +245,27 @@ impl Backends for Clis {
     }
 
     fn models(&self, backend: BackendKind) -> Option<Vec<leon_core::ports::ModelOption>> {
-        models::read((self.path)(), backend)
+        models::read((self.path)().as_deref(), backend)
+    }
+
+    fn version(&self, backend: BackendKind) -> Option<String> {
+        doctor::version((self.path)().as_deref(), backend)
+    }
+
+    fn install(&self, backend: BackendKind) -> Result<String, PortError> {
+        install::run((self.path)().as_deref(), backend, install::Job::Install)
+            .map_err(|e| PortError::new("installing a CLI", e))
+    }
+
+    fn update(&self, backend: BackendKind) -> Result<String, PortError> {
+        install::run((self.path)().as_deref(), backend, install::Job::Update)
+            .map_err(|e| PortError::new("updating a CLI", e))
     }
 
     fn plan_usage(&self, backend: BackendKind) -> Option<leon_core::ports::PlanSaid> {
         match backend {
-            BackendKind::ClaudeCode => plan::claude((self.path)()),
-            BackendKind::Codex => plan::codex((self.path)()),
+            BackendKind::ClaudeCode => plan::claude((self.path)().as_deref()),
+            BackendKind::Codex => plan::codex((self.path)().as_deref()),
             BackendKind::CopilotCli => None,
         }
     }
@@ -263,11 +283,11 @@ impl Backends for Clis {
     }
 
     fn title(&self, backend: BackendKind, message: &str) -> Result<String, PortError> {
-        title::title((self.path)(), backend, message)
+        title::title((self.path)().as_deref(), backend, message)
     }
 
     fn connectors(&self, backend: BackendKind) -> CliConnectors {
-        connectors::read((self.path)(), backend)
+        connectors::read((self.path)().as_deref(), backend)
     }
 
     /// The CLIs are checked at the same time.
@@ -275,7 +295,12 @@ impl Backends for Clis {
         let mut sections = std::thread::scope(|scope| {
             let checking: Vec<_> = BackendKind::ALL
                 .into_iter()
-                .map(|b| (b, scope.spawn(move || doctor::section((self.path)(), b))))
+                .map(|b| {
+                    (
+                        b,
+                        scope.spawn(move || doctor::section((self.path)().as_deref(), b)),
+                    )
+                })
                 .collect();
             checking
                 .into_iter()
@@ -300,7 +325,7 @@ impl Backends for Clis {
 mod tests {
     use std::ffi::OsString;
     use std::path::PathBuf;
-    use std::sync::OnceLock;
+    use std::sync::{Arc, OnceLock};
 
     use leon_core::ports::{
         AgentDefinition, BackendChannel, BackendCommand, BackendEvent, Backends, Image,
@@ -311,13 +336,15 @@ mod tests {
     use super::Clis;
 
     #[allow(clippy::unnecessary_wraps, reason = "matches the SearchPath port type")]
-    fn no_cli_path() -> Option<&'static OsString> {
-        static PATH: OnceLock<OsString> = OnceLock::new();
-        Some(PATH.get_or_init(|| {
-            std::env::temp_dir()
-                .join(format!("leon-test-no-cli-{}", std::process::id()))
-                .into_os_string()
-        }))
+    fn no_cli_path() -> Option<Arc<OsString>> {
+        static PATH: OnceLock<Arc<OsString>> = OnceLock::new();
+        Some(Arc::clone(PATH.get_or_init(|| {
+            Arc::new(
+                std::env::temp_dir()
+                    .join(format!("leon-test-no-cli-{}", std::process::id()))
+                    .into_os_string(),
+            )
+        })))
     }
 
     fn spec(backend: BackendKind) -> SessionSpec {

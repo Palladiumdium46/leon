@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use leon_domain::{DoctorCheck, DoctorSection};
+use leon_domain::{BackendKind, DoctorCheck, DoctorSection};
 
 use crate::app::Core;
 use crate::repo::Internal;
@@ -12,14 +12,29 @@ use crate::repo::Internal;
 /// binary, which knows them.
 pub type About = Arc<dyn Fn() -> Vec<DoctorCheck> + Send + Sync>;
 
+/// The doctor's runs, kept by the core.
+#[derive(Default)]
+pub(crate) struct DoctorRuns {
+    /// The last report as its checks found it, and when.
+    found: Option<(i64, Vec<DoctorSection>)>,
+    /// Doctor was asked to run while it ran: it runs again once done.
+    again: bool,
+}
+
 impl Core {
     /// Runs every check in the background, looks for a newer Leon
-    /// (DOCTOR-3) and asks the CLIs that can for their plan (DOCTOR-2); a
-    /// run already going is enough.
+    /// (DOCTOR-3) and asks the CLIs that can for their plan (DOCTOR-2).
     pub(crate) fn run_doctor(&mut self) {
         self.check_update(true);
         self.ask_plan_usage();
+        self.run_checks();
+    }
+
+    /// Runs every check in the background; while a run goes, once it is
+    /// done, so what changed meanwhile (an install) shows.
+    fn run_checks(&mut self) {
         if self.state.doctor_running {
+            self.doctor.again = true;
             return;
         }
         self.state.doctor_running = true;
@@ -65,6 +80,32 @@ impl Core {
 
     pub(crate) fn doctor_done(&mut self, sections: Vec<DoctorSection>) {
         self.state.doctor_running = false;
-        self.state.doctor = Some((self.now_ms(), Arc::new(sections)));
+        self.doctor.found = Some((self.now_ms(), sections));
+        self.show_doctor();
+        if std::mem::take(&mut self.doctor.again) {
+            self.run_checks();
+        }
+    }
+
+    /// The report as found, each CLI's install or update row (DOCTOR-4)
+    /// after its first check.
+    pub(crate) fn show_doctor(&mut self) {
+        let Some((at, found)) = &self.doctor.found else {
+            return;
+        };
+        let mut sections = found.clone();
+        for section in &mut sections {
+            // The backends' adapter titles each CLI's section with its name.
+            let update = BackendKind::ALL
+                .into_iter()
+                .find(|b| b.display_name() == section.title)
+                .and_then(|b| Some((b, self.cli_updates.get(&b)?)));
+            if let Some((backend, update)) = update {
+                let ix = 1.min(section.checks.len());
+                let check = update.check(backend, self.manages(backend));
+                section.checks.insert(ix, check);
+            }
+        }
+        self.state.doctor = Some((*at, Arc::new(sections)));
     }
 }

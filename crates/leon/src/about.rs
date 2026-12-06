@@ -15,7 +15,7 @@ pub(crate) struct Facts {
     pub exe: PathBuf,
     /// The log file, when it holds what stderr would (a Windows release).
     pub log: Option<PathBuf>,
-    pub login_path: fn() -> Option<&'static std::ffi::OsString>,
+    pub login_path: leon_core::ports::SearchPath,
 }
 
 pub(crate) fn about(facts: Facts) -> About {
@@ -60,8 +60,13 @@ pub(crate) fn about(facts: Facts) -> About {
             ));
         }
         checks.push(match (facts.login_path)() {
+            Some(_) if cfg!(windows) => DoctorCheck::new(
+                Health::Ok,
+                "PATH",
+                "read from the registry after a CLI's install or update",
+            ),
             Some(_) => DoctorCheck::new(Health::Ok, "PATH", "read from your login shell"),
-            None if cfg!(windows) => DoctorCheck::new(Health::Ok, "PATH", "Windows' own"),
+            None if cfg!(windows) => DoctorCheck::new(Health::Ok, "PATH", "inherited at launch"),
             None => DoctorCheck::new(
                 Health::Warning,
                 "PATH",
@@ -94,14 +99,13 @@ fn notifications(exe: &std::path::Path) -> DoctorCheck {
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
-    use std::sync::OnceLock;
+    use std::sync::Arc;
 
     use super::{Facts, Health, about};
 
     #[allow(clippy::unnecessary_wraps)]
-    fn login_path() -> Option<&'static OsString> {
-        static PATH: OnceLock<OsString> = OnceLock::new();
-        Some(PATH.get_or_init(|| OsString::from("/usr/local/bin")))
+    fn login_path() -> Option<Arc<OsString>> {
+        Some(Arc::new(OsString::from("/usr/local/bin")))
     }
 
     #[test]
@@ -158,7 +162,12 @@ mod tests {
         );
         assert_eq!(checks[3].detail, log.display().to_string());
         assert_eq!(checks[4].health, Health::Ok);
-        assert_eq!(checks[4].detail, "read from your login shell");
+        let source = if cfg!(windows) {
+            "read from the registry after a CLI's install or update"
+        } else {
+            "read from your login shell"
+        };
+        assert_eq!(checks[4].detail, source);
         assert_eq!(checks[5].detail, "on");
     }
 }

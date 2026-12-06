@@ -91,9 +91,13 @@ How the code is organised. Owned by agents; must follow
   through the `gh` CLI and GitLab through `glab`, not direct HTTPS calls
   (P7, D6).
 - Every adapter that starts a program gets the user's login-shell `PATH` from
-  the binary (`leon_core::ports::SearchPath`), read once on first use: an app
-  started from the Finder inherits a `PATH` without `/opt/homebrew/bin`. On
-  Windows an app gets the user's whole `PATH`: none is read. Programs start
+  the binary (`leon_core::ports::SearchPath`, `crates/leon/src/path.rs`),
+  read on first use and again after a CLI's install or update
+  (`Ports::reread_path`): an app started from the Finder inherits a `PATH`
+  without `/opt/homebrew/bin`. On Windows an app gets the user's whole
+  `PATH`: none is read at launch; after an install or update the machine's
+  then the user's `Path` are read through PowerShell, its output in UTF-8
+  (`programs::POWERSHELL_UTF8`), and joined (I54). Programs start
   through `leon_core::programs`: found on that `PATH` (with `PATHEXT` on
   Windows, where npm installs a CLI as a `.cmd` next to a shell script:
   npm 11.16.0, 2026-12-04), with no console window. A relative `PATH`
@@ -1261,8 +1265,9 @@ Every port that reaches an outside tool has a `doctor` method that checks it
 own facts (`crates/leon/src/about.rs`). The core runs them all off its
 thread at start and on `Intent::RunDoctor` (`crates/leon-core/src/doctor.rs`)
 and publishes the report in the snapshot; the coding CLIs are checked at the
-same time. Versions are compared with the ones each adapter was checked with;
-older ones are warnings.
+same time. A run asked while one goes runs once that one is done
+(`DoctorRuns`). Versions are compared with the ones each adapter was
+checked with; older ones are warnings.
 
 Leon's own update (DOCTOR-3, I26): the core asks `GitHub::latest_release`
 when Doctor runs and on the 2-minute tick once a day
@@ -1273,6 +1278,30 @@ on "Update" checks the `.dmg` that `GitHub::download_release` saved in the
 data folder's `updates/` and swaps the bundle; "Restart Leon" starts a
 detached wait that opens the bundle once this process ended, then the UI
 quits (`Update::Restarting`).
+
+The coding CLIs (DOCTOR-4, I54) ride the same check: at each
+`check_update`, the core asks `Backends::version` (the `--version` Doctor
+reads, `crates/leon-backends/src/doctor.rs`, its pre-release kept) and, for
+an installed CLI, `GitHub::latest_release` of `BackendKind::releases`, and
+keeps a `CliUpdate` per CLI (`crates/leon-core/src/cli_update.rs`); an
+answer from an older round of checks than the last one asked
+(`Core::cli_round`) is dropped. The report it publishes is the one the
+checks found with each CLI's "Install" or "Updates" row after its first
+check (`Core::show_doctor`, `CliUpdate::check`), whose button sends
+`Intent::CliAction`. The CLIs Leon manages are `Settings::managed_clis`
+(`clis.managed` in `config.toml`, saved as Settings saves).
+`Backends::install` and `Backends::update` run what one table gives
+(`crates/leon-backends/src/install.rs`) on Leon's `PATH`, off the core's
+thread, within `programs::TRANSFER_TIMEOUT`: a piped installer with `bash
+-o pipefail -c` (PowerShell on Windows, output in UTF-8), an updater that is
+a program (`claude update`, `copilot update`, winget) directly. One runs at
+a time per CLI (`CliUpdate::running`), a second click is ignored. What it
+printed reaches the core as a terminal leaves it, its last 12 lines
+(`process::screen_tail`); a timeout or a program that cannot start names
+the CLI and its line. Then `PATH` is read again; after an update, the
+version too, and one left as it was says another install may come first
+on `PATH` (`CliUpdate::unchanged`). A CLI installed is managed, and the
+core runs Doctor and asks that CLI's models again.
 
 ## Speed targets (QUAL-1, QUAL-2)
 

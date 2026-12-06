@@ -7,6 +7,7 @@ mod account;
 mod agent_file;
 mod asked;
 mod backend;
+mod cli_update;
 mod connectors;
 mod date;
 mod diff;
@@ -42,6 +43,7 @@ pub use account::{Account, LoginSaid, Logins, TokenSource, hide_secrets, server_
 pub use agent_file::{Capability, capabilities, cli_for_model, full_cli_order};
 pub use asked::{AskedQuestion, NOT_SURE, QuestionAnswer, answers_message};
 pub use backend::BackendKind;
+pub use cli_update::{CliAction, CliUpdate};
 pub use connectors::{
     CliConnectors, Connector, ConnectorKind, ConnectorRow, ConnectorState, connector_key,
     connector_table,
@@ -50,7 +52,7 @@ pub use date::{Day, unix_ms};
 pub use diff::{
     DiffLine, FileDiff, FileStatus, FoldPattern, Hunk, LineKind, fold_reason, in_review_order,
 };
-pub use doctor::{DoctorCheck, DoctorSection, Health, version_check, version_in};
+pub use doctor::{DoctorCheck, DoctorSection, Health, version_check, version_in, version_word};
 pub use flow::{
     ARCHIVE_KEPT_DAYS, ARCHIVE_KEPT_MS, Attention, Conversation, ConversationId,
     ConversationSettings, Flow, FlowId, Status,

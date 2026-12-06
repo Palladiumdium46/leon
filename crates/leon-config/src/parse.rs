@@ -86,15 +86,10 @@ pub fn parse(text: &str) -> Loaded {
                 });
             }
             "agents" => {
-                out.settings.cli_order =
-                    read_list(value, "agents", "cli_order", &mut out.warnings, |id| {
-                        BackendKind::from_id(id)
-                            .map(drop)
-                            .ok_or_else(|| format!("unknown CLI \"{id}\", ignored"))
-                    })
-                    .iter()
-                    .filter_map(|id| BackendKind::from_id(id))
-                    .collect();
+                out.settings.cli_order = read_clis(value, "agents", "cli_order", &mut out.warnings);
+            }
+            "clis" => {
+                out.settings.managed_clis = read_clis(value, "clis", "managed", &mut out.warnings);
             }
             "ui" => read_ui(value, &mut out.settings, &mut out.warnings),
             "debug" => match value.get("enabled").map(Value::as_bool) {
@@ -243,6 +238,23 @@ fn read_shortcuts(value: &Value, settings: &mut Settings, warnings: &mut Vec<War
     }
 }
 
+/// A list of coding CLIs by id; an unknown one warns and is left out.
+fn read_clis(
+    value: &Value,
+    section: &str,
+    key: &str,
+    warnings: &mut Vec<Warning>,
+) -> Vec<BackendKind> {
+    read_list(value, section, key, warnings, |id| {
+        BackendKind::from_id(id)
+            .map(drop)
+            .ok_or_else(|| format!("unknown CLI \"{id}\", ignored"))
+    })
+    .iter()
+    .filter_map(|id| BackendKind::from_id(id))
+    .collect()
+}
+
 /// `[section] key = ["…", …]`: the strings `accept` takes; everything else
 /// is a warning.
 fn read_list(
@@ -310,6 +322,10 @@ mod tests {
             [BackendKind::Codex, BackendKind::ClaudeCode]
         );
         assert_eq!(
+            loaded.settings.managed_clis,
+            [BackendKind::Codex, BackendKind::CopilotCli]
+        );
+        assert_eq!(
             loaded.settings.diff_fold,
             ["glob:**/*.lock", "re:^generated/"]
         );
@@ -332,6 +348,9 @@ mod tests {
             ("[sources]\nfolders = [\"\"]", "sources.folders"),
             ("[sources]\npaths = []", "sources.paths"),
             ("[agents]\ncli_order = [\"gemini\"]", "agents.cli_order"),
+            ("[clis]\nmanaged = [\"gemini\"]", "clis.managed"),
+            ("[clis]\nmanaged = \"codex\"", "clis.managed"),
+            ("[clis]\nauto = true", "clis.auto"),
             ("[ui]\nzoom = 400", "ui.zoom"),
             ("[ui]\nzoom = \"big\"", "ui.zoom"),
             ("[ui]\nopen_flows_on = \"graph\"", "ui.open_flows_on"),

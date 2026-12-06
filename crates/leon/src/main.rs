@@ -8,14 +8,16 @@
 mod about;
 mod editors;
 mod logs;
+mod path;
 mod update;
 
-use std::ffi::OsString;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::Context as _;
 use leon_domain::Settings;
+
+use path::{login_path, reread_path};
 
 fn main() -> anyhow::Result<()> {
     let started = Instant::now();
@@ -102,6 +104,7 @@ fn app(
         )),
         config: Arc::new(user_config),
         clock: now_ms,
+        reread_path,
         about,
         updater: Arc::new(update::SelfUpdate::new(&exe, &data)),
         workspace_files: Arc::new(leon_config::WorkspaceToml),
@@ -173,62 +176,6 @@ fn hold() -> anyhow::Result<()> {
         .context("holding a CLI")
 }
 
-/// The user's shell `PATH`, read once on first use. An app started from
-/// the Finder inherits a minimal `PATH` that misses where `git`, `gh` and
-/// the coding CLIs usually live. Read from an interactive login shell:
-/// many setups add to `PATH` only in `~/.zshrc` or `~/.bashrc` (Claude
-/// Code's installer adds `~/.local/bin` there; seen on 2026-11-18); a plain
-/// login shell is the fallback.
-fn login_path() -> Option<&'static OsString> {
-    static PATH: OnceLock<Option<OsString>> = OnceLock::new();
-    PATH.get_or_init(|| {
-        // Windows gives an app the user's whole `PATH`; a Unix-like shell
-        // there (Git Bash) would give its own, in another form.
-        if cfg!(windows) {
-            return None;
-        }
-        let shell = std::env::var_os("SHELL")?;
-        let path = shell_path(&shell, "-ilc").or_else(|| shell_path(&shell, "-lc"))?;
-        Some(OsString::from(path))
-    })
-    .as_ref()
-}
-
-/// Marks the `PATH` in a shell's output, which may also hold what its
-/// startup files print.
-const MARK: &str = "__LEON_PATH__";
-
-/// `PATH` as `shell` with `flags` sees it, or `None` when it fails or takes
-/// more than a few seconds (a startup file waiting for input).
-fn shell_path(shell: &std::ffi::OsStr, flags: &str) -> Option<String> {
-    use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
-    let mut child = Command::new(shell)
-        .args([flags, &format!("printf '{MARK}%s{MARK}' \"$PATH\"")])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while child.try_wait().ok()?.is_none() {
-        if Instant::now() > deadline {
-            let _ = child.kill();
-            return None;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    let out = child.wait_with_output().ok()?;
-    marked_path(&String::from_utf8_lossy(&out.stdout))
-}
-
-/// The `PATH` between the marks, when not empty.
-fn marked_path(out: &str) -> Option<String> {
-    let (_, rest) = out.split_once(MARK)?;
-    let (path, _) = rest.split_once(MARK)?;
-    (!path.trim().is_empty()).then(|| path.trim().to_owned())
-}
-
 fn now_ms() -> i64 {
     let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -294,27 +241,8 @@ fn open_store(dir: &std::path::Path) -> anyhow::Result<leon_store::Store> {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
-    use std::ffi::OsStr;
-
-    use super::{marked_path, now_ms, open_store};
+    use super::{now_ms, open_store};
     use leon_core::ports::Storage;
-
-    #[test]
-    fn the_path_is_read_between_marks_whatever_the_shell_prints() {
-        let cases = [
-            ("__LEON_PATH__/a:/b__LEON_PATH__", Some("/a:/b")),
-            (
-                "Welcome!\n__LEON_PATH__/a:/b__LEON_PATH__\nbye",
-                Some("/a:/b"),
-            ),
-            ("__LEON_PATH____LEON_PATH__", None),
-            ("/a:/b", None),
-        ];
-        for (out, expected) in cases {
-            assert_eq!(marked_path(out).as_deref(), expected, "{out:?}");
-        }
-    }
 
     #[test]
     fn a_store_is_created_under_the_data_directory() {
@@ -342,19 +270,5 @@ mod tests {
         assert!(super::instance_lock(dir.path()).is_err());
         drop(first);
         assert!(super::instance_lock(dir.path()).is_ok());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn login_shell_path_is_taken_from_between_the_marks() {
-        let path = super::shell_path(OsStr::new("/bin/sh"), "-c");
-        assert!(path.is_some_and(|path| path.contains("/")));
-        assert_eq!(super::shell_path(OsStr::new("/no/such/shell"), "-c"), None);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_uses_its_own_path_for_doctor() {
-        assert!(super::login_path().is_none());
     }
 }

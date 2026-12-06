@@ -253,6 +253,8 @@ pub enum Intent {
     RunDoctor,
     /// Download, check and put in place the newer Leon found (DOCTOR-3).
     InstallUpdate,
+    /// Install, update or manage a coding CLI (DOCTOR-4).
+    CliAction(leon_domain::BackendKind, leon_domain::CliAction),
     /// Quit and start the Leon just installed (DOCTOR-3).
     RestartLeon,
     /// Ask each CLI for its own MCP servers and plugins (TOOLS-1).

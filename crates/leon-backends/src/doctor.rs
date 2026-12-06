@@ -8,7 +8,7 @@
 use std::ffi::OsString;
 use std::time::Duration;
 
-use leon_domain::{BackendKind, DoctorCheck, DoctorSection, Health, version_check};
+use leon_domain::{BackendKind, DoctorCheck, DoctorSection, Health, version_check, version_word};
 use serde_json::Value;
 
 use crate::process::{NPM_CMD, NPM_CMD_FIX, Output, RunError, program, run, strings};
@@ -59,6 +59,23 @@ pub(crate) fn section(path: Option<&OsString>, backend: BackendKind) -> DoctorSe
     section
 }
 
+/// The version of `backend` installed ("0.174.0", "0.175.0-alpha.1");
+/// `None` when it is not installed or did not say (DOCTOR-4).
+pub(crate) fn version(path: Option<&OsString>, backend: BackendKind) -> Option<String> {
+    let program = program(backend);
+    version_with(|args| run(path, program, &strings(args), TIMEOUT))
+}
+
+fn version_with(run: impl Fn(&[&str]) -> Result<Output, RunError>) -> Option<String> {
+    let out = run(&["--version"]).ok()?;
+    version_word(first_line(&out)).map(str::to_owned)
+}
+
+/// The first line a command printed, trimmed.
+fn first_line(out: &Output) -> &str {
+    out.stdout.lines().next().unwrap_or_default().trim()
+}
+
 /// `backend`'s section, each command run by `run`.
 fn section_with(
     backend: BackendKind,
@@ -75,8 +92,9 @@ fn section_with(
                     NOT_INSTALLED,
                     "optional: Leon needs one coding CLI, any",
                 )
+                // The alternative to "Install with Leon" (DOCTOR-4).
                 .fix(format!(
-                    "To use it, install {name} so that `{program}` is on your PATH"
+                    "Or install it yourself so that `{program}` is on your PATH"
                 )),
             );
             return DoctorSection {
@@ -90,14 +108,11 @@ fn section_with(
             format!("`{program} --version`: {error:?}"),
         )),
         Ok(out) => {
-            let found = out
-                .stdout
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .trim()
-                .to_owned();
-            checks.push(version_check("Version", &found, checked_with(backend)));
+            checks.push(version_check(
+                "Version",
+                first_line(&out),
+                checked_with(backend),
+            ));
         }
     }
     checks.push(login(backend, &run));

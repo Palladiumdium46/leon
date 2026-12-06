@@ -11,6 +11,7 @@ mod agents;
 mod app;
 mod asked;
 mod baseline;
+mod cli_update;
 mod doctor;
 mod editor;
 mod events;

@@ -424,8 +424,16 @@ impl GitHub for FakeGitHub {
         }
     }
     fn latest_release(&self, repo: &str) -> Result<leon_domain::Release, PortError> {
-        assert_eq!(repo, "acme/leon");
-        Ok(super::update::release())
+        match repo {
+            "acme/leon" => Ok(super::update::release()),
+            "openai/codex" => Ok(leon_domain::Release {
+                version: "0.174.0".into(),
+                page: "https://github.com/openai/codex/releases/tag/rust-v0.174.0".into(),
+                dmg: None,
+                sha256: None,
+            }),
+            _ => panic!("no release of {repo} in this test"),
+        }
     }
     fn download_release(
         &self,

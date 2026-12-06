@@ -47,6 +47,11 @@ pub struct Ports {
     pub config: Arc<dyn crate::ports::ConfigFile>,
     /// Current time, Unix milliseconds.
     pub clock: fn() -> i64,
+    /// Reads `PATH` again, which every adapter's
+    /// [`SearchPath`](crate::ports::SearchPath) then gives: after a CLI's
+    /// install or update (DOCTOR-4). The login shell's (I11); on Windows,
+    /// the machine's and the user's `Path` (I54). Blocks: seconds.
+    pub reread_path: fn(),
     /// Leon's own facts for the doctor.
     pub about: crate::doctor::About,
     /// Leon updating itself (DOCTOR-3).
@@ -137,6 +142,9 @@ pub fn start(runtime: &Handle, ports: Ports, settings: Settings) -> CoreHandle {
         waiting_held: false,
         archive_checked: None,
         update_checked: None,
+        cli_updates: HashMap::new(),
+        cli_round: 0,
+        doctor: crate::doctor::DoctorRuns::default(),
         event_tx,
         internal_tx,
         git_in_flight: HashSet::new(),
@@ -220,8 +228,15 @@ pub(crate) struct Core {
     pub(crate) waiting_held: bool,
     /// When the archive was last looked through for flows to delete.
     archive_checked: Option<i64>,
-    /// When GitHub was last asked for Leon's latest release (DOCTOR-3).
+    /// When GitHub was last asked for Leon's and the CLIs' latest releases
+    /// (DOCTOR-3, DOCTOR-4).
     pub(crate) update_checked: Option<i64>,
+    /// Where each installed CLI's update stands (DOCTOR-4).
+    pub(crate) cli_updates: HashMap<BackendKind, leon_domain::CliUpdate>,
+    /// The last round of CLI checks asked: an older one's answer is late.
+    pub(crate) cli_round: u64,
+    /// The doctor's runs (DOCTOR-1, DOCTOR-4).
+    pub(crate) doctor: crate::doctor::DoctorRuns,
     event_tx: UnboundedSender<ConversationEvent>,
     pub(crate) internal_tx: UnboundedSender<Internal>,
     pub(crate) git_in_flight: HashSet<std::path::PathBuf>,
@@ -408,7 +423,7 @@ impl Core {
             .map(|b| (b, self.ports.backends.options(b)))
             .collect();
         self.state.options = Arc::new(options);
-        self.ask_models();
+        self.ask_models(BackendKind::ALL);
         self.refresh_agents();
         self.load_bindings();
         let projects = Arc::clone(&self.state.projects);
@@ -574,6 +589,7 @@ impl Core {
             Intent::RefreshGitHub => self.refresh_lists(),
             Intent::RunDoctor => self.run_doctor(),
             Intent::InstallUpdate => self.install_update(),
+            Intent::CliAction(backend, action) => self.cli_action(backend, action),
             Intent::RestartLeon => self.restart(),
             Intent::RefreshTools => self.refresh_tools(),
             Intent::AddTool(server) => self.add_tool(server),

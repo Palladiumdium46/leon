@@ -90,6 +90,11 @@ pub(crate) enum Internal {
     Release(Result<leon_domain::Release, String>),
     /// The newer Leon is in place, or why not (DOCTOR-3).
     Installed(Result<(), String>),
+    /// A CLI's version and its latest release, read for a check round
+    /// (DOCTOR-4).
+    CliRead(leon_domain::BackendKind, u64, crate::cli_update::CliRead),
+    /// A CLI's installer or update is done (DOCTOR-4).
+    CliDone(leon_domain::BackendKind, crate::cli_update::CliDone),
     /// A short message for the user, from a background job.
     Flash(String),
     /// A project's flow stats for the clipboard, or why they could not be
@@ -543,6 +548,8 @@ impl Core {
             Internal::Tools(cli) => self.tools_done(cli),
             Internal::Release(release) => self.release_read(release),
             Internal::Installed(result) => self.update_installed(result),
+            Internal::CliRead(backend, round, read) => self.cli_read(backend, round, read),
+            Internal::CliDone(backend, done) => self.cli_done(backend, done),
             Internal::PlanUsage(backend, said) => self.plan_said(backend, said),
             Internal::Models(backend, models) => self.models_listed(backend, models),
             Internal::Flash(message) => self.flash(message),

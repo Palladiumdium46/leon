@@ -777,6 +777,7 @@ fn main() {
         (
             shots()
                 .into_iter()
+                .chain(doctor_shots())
                 .chain(answer_shots())
                 .chain(workspace::shots())
                 .chain(game_shots())
@@ -798,6 +799,105 @@ fn main() {
                 capture(&core, shots, out, cx);
             }
         });
+}
+
+/// Doctor's coding CLIs installed and updated by Leon (DOCTOR-4), each
+/// shot with three states, one per CLI; the first at 150 % (SETTINGS-2),
+/// the others back at 100 %.
+fn doctor_shots() -> Vec<(String, Shot)> {
+    use leon_domain::{CliAction, CliUpdate, Update};
+    let cli = |installed: Option<&str>, latest: Option<&str>| CliUpdate {
+        installed: installed.map(str::to_owned),
+        latest: latest.map(str::to_owned),
+        ..CliUpdate::default()
+    };
+    let claude_newer = || cli(Some("2.1.288"), Some("2.1.337"));
+    let codex_newer = || cli(Some("0.160.0"), Some("0.174.0"));
+    let missing = || cli(None, None);
+    // Managed and newer: Update; not managed and newer: the notice;
+    // missing: Install with Leon.
+    let newer = || {
+        repo::doctor_with([
+            (claude_newer(), true),
+            (codex_newer(), false),
+            (missing(), false),
+        ])
+    };
+    let shot =
+        |name: &str, clis, update, zoom| (name.to_owned(), Shot::DoctorReport(clis, update, zoom));
+    vec![
+        shot("doctor-cli-zoom-150", newer(), Update::UpToDate, 150),
+        shot("doctor-cli-newer", newer(), Update::UpToDate, 100),
+        // Up to date, managed or not.
+        shot(
+            "doctor-cli-latest",
+            repo::doctor_with([
+                (cli(Some("2.1.288"), Some("2.1.288")), true),
+                (cli(Some("0.160.0"), Some("0.160.0")), false),
+                (cli(Some("1.0.113"), Some("1.0.113")), true),
+            ]),
+            Update::UpToDate,
+            100,
+        ),
+        // GitHub could not be asked: Leon's card says it, once.
+        shot(
+            "doctor-cli-unchecked",
+            repo::doctor_with([
+                (cli(Some("2.1.288"), None), true),
+                (cli(Some("0.160.0"), None), false),
+                (missing(), false),
+            ]),
+            Update::Unknown("gh: To get started with GitHub CLI, please run: gh auth login".into()),
+            100,
+        ),
+        // An update and an install under way.
+        shot(
+            "doctor-cli-running",
+            repo::doctor_with([
+                (
+                    CliUpdate {
+                        running: Some(CliAction::Update),
+                        ..claude_newer()
+                    },
+                    true,
+                ),
+                (codex_newer(), false),
+                (
+                    CliUpdate {
+                        running: Some(CliAction::Install),
+                        ..missing()
+                    },
+                    false,
+                ),
+            ]),
+            Update::UpToDate,
+            100,
+        ),
+        // A failed update, a failed install, an install that went well.
+        shot(
+            "doctor-cli-failed",
+            repo::doctor_with([
+                (
+                    said(CliAction::Update, Err(CLAUDE_FAILED), claude_newer()),
+                    true,
+                ),
+                (
+                    said(CliAction::Install, Err(CODEX_FAILED), missing()),
+                    false,
+                ),
+                (
+                    said(
+                        CliAction::Install,
+                        Ok(COPILOT_INSTALLED),
+                        cli(Some("1.0.121"), Some("1.0.121")),
+                    ),
+                    true,
+                ),
+            ]),
+            Update::UpToDate,
+            100,
+        ),
+    ]
 }
 
 /// The answer sheet's shots (CONV-25), a CLI's question (CONV-9) and
@@ -849,6 +949,39 @@ fn answer_shots() -> Vec<(String, Shot)> {
         ),
     ]
 }
+
+/// `cli` after `action` printed `out`.
+fn said(
+    action: leon_domain::CliAction,
+    out: Result<&str, &str>,
+    cli: leon_domain::CliUpdate,
+) -> leon_domain::CliUpdate {
+    leon_domain::CliUpdate {
+        said: Some((action, out.map(str::to_owned).map_err(str::to_owned))),
+        ..cli
+    }
+}
+
+/// What a failed `claude update` printed.
+const CLAUDE_FAILED: &str = "Error: EACCES: permission denied, rename \
+    '/usr/local/lib/node_modules/@anthropic-ai/claude-code' -> \
+    '/usr/local/lib/node_modules/@anthropic-ai/.claude-code-2DTsDk1V'";
+
+/// What Codex's installer printed in PowerShell, offline.
+const CODEX_FAILED: &str = "irm : Unable to connect to the remote server\n\
+    At line:1 char:1\n\
+    + irm https://chatgpt.com/codex/install.ps1 | iex\n\
+    + ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n    \
+    + CategoryInfo          : InvalidOperation: (System.Net.HttpWebRequest:HttpWebRequest) \
+    [Invoke-RestMethod], WebException\n    \
+    + FullyQualifiedErrorId : WebCmdletWebResponseException,\
+    Microsoft.PowerShell.Commands.InvokeRestMethodCommand";
+
+/// What `winget install GitHub.Copilot` printed.
+const COPILOT_INSTALLED: &str = "Found GitHub Copilot CLI [GitHub.Copilot] Version 1.0.121\n\
+    Downloading https://github.com/github/copilot-cli/releases/download/v1.0.121/\
+    copilot-win32-x64.msi\n\
+    Successfully installed";
 
 /// The game's shots (GAME-1): played over a conversation, then its ground
 /// outlined over four screens.

@@ -32,7 +32,7 @@ impl LocalEditors {
         let (names, apps) = places(editor);
         names
             .iter()
-            .find_map(|name| resolve((self.path)(), name))
+            .find_map(|name| resolve((self.path)().as_deref(), name))
             .or_else(|| {
                 cfg!(target_os = "macos")
                     .then(|| apps.iter().map(PathBuf::from).find(|p| runnable(p)))
@@ -82,7 +82,7 @@ impl LocalEditors {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         hide_console(&mut command);
-        if let Some(path) = (self.path)() {
+        if let Some(path) = (self.path)().as_deref() {
             command.env("PATH", path);
         }
         command

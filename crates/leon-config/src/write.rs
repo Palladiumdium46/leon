@@ -185,6 +185,12 @@ pub fn update(text: &str, settings: &Settings) -> Result<String, String> {
         "enabled",
         settings.debug.then(|| value(true)),
     );
+    let managed: Vec<String> = settings
+        .managed_clis
+        .iter()
+        .map(|b| b.id().to_owned())
+        .collect();
+    set(&mut doc, "clis", "managed", list(&managed));
     Ok(doc.to_string())
 }
 
@@ -312,6 +318,15 @@ mod tests {
                     ..Settings::default()
                 },
                 "version = 1\n",
+            ),
+            (
+                "version = 1\n\n[agents]\ncli_order = [\"codex\"]\n",
+                Settings {
+                    cli_order: vec![BackendKind::Codex],
+                    managed_clis: vec![BackendKind::Codex, BackendKind::ClaudeCode],
+                    ..Settings::default()
+                },
+                "version = 1\n\n[agents]\ncli_order = [\"codex\", \"claude\", \"copilot\"]\n\n[clis]\nmanaged = [\"codex\", \"claude\"]\n",
             ),
             (
                 "",

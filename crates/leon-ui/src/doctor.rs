@@ -3,17 +3,17 @@
 
 use gpui::{AnyElement, Context, FontWeight, IntoElement, Rgba, div, prelude::*};
 use leon_core::Intent;
-use leon_domain::{DoctorSection, Health};
+use leon_domain::{BackendKind, CliAction, DoctorCheck, DoctorSection, Health};
 
 use crate::icons::{Icon, icon};
 use crate::theme;
-use crate::widgets::{button, empty, pane_header};
+use crate::widgets::{button, empty, pane_header, primary};
 use crate::workspace::Workspace;
 
 fn mark(health: Health) -> (Icon, Rgba) {
     match health {
         Health::Ok => (Icon::Passed, theme::ok()),
-        Health::Warning => (Icon::Info, theme::warn()),
+        Health::Warning => (Icon::Warning, theme::warn()),
         Health::Problem => (Icon::Failed, theme::err()),
         Health::Info => (Icon::Info, theme::fg_faint()),
     }
@@ -95,7 +95,7 @@ impl Workspace {
                 .into_any_element();
         };
         // Under each host's card, its "Log in" and its login (I51).
-        let body = report(sections, |section| {
+        let body = report(sections, cx, |section, cx| {
             leon_domain::Host::ALL
                 .into_iter()
                 .find(|host| host.doctor_title() == section.title)
@@ -130,63 +130,21 @@ impl Workspace {
 }
 
 /// A report's sections, each a card: its title with its worst mark, then
-/// one row per check — mark, name, detail — and under a problem, what to do
-/// in a tinted box; then what `under` gives for it.
+/// one row per check — mark, name, detail, a CLI's install or update button
+/// (DOCTOR-4) — and under a problem, what to do in a tinted box, with what
+/// an installer printed in mono; then what `under` gives for it.
 pub(crate) fn report(
     sections: &[DoctorSection],
-    mut under: impl FnMut(&DoctorSection) -> Option<AnyElement>,
+    cx: &mut Context<Workspace>,
+    mut under: impl FnMut(&DoctorSection, &mut Context<Workspace>) -> Option<AnyElement>,
 ) -> Vec<AnyElement> {
     sections
         .iter()
-        .map(|section| {
+        .enumerate()
+        .map(|(section_ix, section)| {
             let (glyph, color) = mark(section.health());
-            let rows = section.checks.iter().enumerate().map(|(ix, check)| {
-                let (glyph, color) = mark(check.health);
-                div()
-                    .px_4()
-                    .py(crate::theme::rem(8.))
-                    .flex()
-                    .flex_col()
-                    .gap(crate::theme::rem(6.))
-                    .when(ix > 0, |d| d.border_t_1().border_color(theme::border()))
-                    .child(
-                        div()
-                            .flex()
-                            .items_start()
-                            .gap_3()
-                            .child(
-                                div()
-                                    .pt(crate::theme::rem(1.))
-                                    .child(icon(glyph, color, 15.)),
-                            )
-                            .child(
-                                div()
-                                    .w(crate::theme::rem(170.))
-                                    .flex_none()
-                                    .text_color(theme::fg())
-                                    .child(check.name.clone()),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_color(theme::fg_muted())
-                                    .child(check.detail.clone()),
-                            ),
-                    )
-                    .children(check.fix.as_ref().map(|fix| {
-                        div()
-                            .ml(crate::theme::rem(27.))
-                            .px_3()
-                            .py(crate::theme::rem(6.))
-                            .rounded_md()
-                            .bg(Rgba { a: 0.12, ..color })
-                            .border_1()
-                            .border_color(Rgba { a: 0.35, ..color })
-                            .text_size(crate::theme::rem(12.5))
-                            .child(fix.clone())
-                    }))
-            });
+            let rows = (section.checks.iter().enumerate())
+                .map(|(ix, check)| check_row(section_ix, ix, check, cx));
             card()
                 .child(
                     div()
@@ -206,10 +164,118 @@ pub(crate) fn report(
                         ),
                 )
                 .children(rows)
-                .children(under(section))
+                .children(under(section, cx))
                 .into_any_element()
         })
         .collect()
+}
+
+/// Check `ix` of section `section_ix`: its mark, name, detail and button,
+/// then what to do.
+fn check_row(
+    section_ix: usize,
+    ix: usize,
+    check: &DoctorCheck,
+    cx: &mut Context<Workspace>,
+) -> gpui::Div {
+    let (glyph, color) = mark(check.health);
+    div()
+        .px_4()
+        .py(crate::theme::rem(8.))
+        .flex()
+        .flex_col()
+        .gap(crate::theme::rem(6.))
+        .when(ix > 0, |d| d.border_t_1().border_color(theme::border()))
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .gap_3()
+                .child(
+                    div()
+                        .pt(crate::theme::rem(1.))
+                        .child(icon(glyph, color, 15.)),
+                )
+                .child(
+                    div()
+                        .w(crate::theme::rem(170.))
+                        .flex_none()
+                        .text_color(theme::fg())
+                        .child(check.name.clone()),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(theme::fg_muted())
+                        .child(check.detail.clone()),
+                )
+                .children(action_button(section_ix, check, cx)),
+        )
+        .children(fix_box(section_ix, check, color))
+}
+
+/// A CLI's install or update button (DOCTOR-4), dimmed while it runs.
+fn action_button(
+    section_ix: usize,
+    check: &DoctorCheck,
+    cx: &mut Context<Workspace>,
+) -> Option<gpui::Stateful<gpui::Div>> {
+    let (backend, action) = check.action?;
+    let id = ("cli-action", section_ix);
+    let b = match (action, check.running) {
+        (_, true) => primary(id, action.running_label(), |_, _, _| {}).opacity(0.6),
+        (CliAction::Install | CliAction::Update, false) => {
+            primary(id, action.label(), send(backend, action, cx))
+        }
+        (CliAction::Manage, false) => button(id, action.label(), send(backend, action, cx)),
+    };
+    // Its border and padding stay inside the row's line.
+    Some(b.flex_none().my(crate::theme::rem(-3.)))
+}
+
+/// What to do, in a box tinted `color`, a failure's heading in red, then
+/// what an installer printed in mono.
+fn fix_box(section_ix: usize, check: &DoctorCheck, color: Rgba) -> Option<gpui::Div> {
+    let fix = check.fix.as_ref()?;
+    Some(
+        div()
+            .ml(crate::theme::rem(27.))
+            .px_3()
+            .py(crate::theme::rem(6.))
+            .flex()
+            .flex_col()
+            .gap(crate::theme::rem(4.))
+            .rounded_md()
+            .bg(Rgba { a: 0.12, ..color })
+            .border_1()
+            .border_color(Rgba { a: 0.35, ..color })
+            .text_size(crate::theme::rem(12.5))
+            .child(
+                div()
+                    .when(check.failed, |d| d.text_color(theme::err()))
+                    .child(fix.clone()),
+            )
+            .children(check.output.as_ref().map(|output| {
+                div()
+                    .id(("cli-output", section_ix))
+                    .max_h(crate::theme::rem(220.))
+                    .overflow_y_scroll()
+                    .font_family(theme::MONO)
+                    .text_size(crate::theme::rem(11.5))
+                    .text_color(theme::fg_muted())
+                    .child(output.clone())
+            })),
+    )
+}
+
+/// A click asking Leon to do `action` for `backend` (DOCTOR-4).
+fn send(
+    backend: BackendKind,
+    action: CliAction,
+    cx: &mut Context<Workspace>,
+) -> impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static {
+    cx.listener(move |this, _, _, _| this.core.send(Intent::CliAction(backend, action)))
 }
 
 #[cfg(test)]

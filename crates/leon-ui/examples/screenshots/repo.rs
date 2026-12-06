@@ -541,6 +541,47 @@ pub fn doctor() -> (i64, Arc<Vec<leon_domain::DoctorSection>>) {
     (crate::hours_ago(0), Arc::new(sections))
 }
 
+/// A coding CLI's state for Doctor's DOCTOR-4 shots: its install or update
+/// and whether Leon manages it.
+pub type Cli = (leon_domain::CliUpdate, bool);
+
+/// The doctor's report without Leon's own card, each coding CLI's section
+/// with its install or update row as the core adds it (DOCTOR-4); a CLI
+/// not installed says so, as the backends' adapter does.
+pub fn doctor_with(clis: [Cli; 3]) -> Arc<Vec<leon_domain::DoctorSection>> {
+    use leon_domain::{BackendKind as B, DoctorCheck as C, Health as H};
+    let mut sections = Arc::unwrap_or_clone(doctor().1);
+    sections.retain(|s| s.title != "Leon");
+    let backends = [
+        (B::ClaudeCode, "claude"),
+        (B::Codex, "codex"),
+        (B::CopilotCli, "copilot"),
+    ];
+    for ((backend, program), (update, managed)) in backends.into_iter().zip(clis) {
+        let Some(section) = sections
+            .iter_mut()
+            .find(|s| s.title == backend.display_name())
+        else {
+            continue;
+        };
+        if update.installed.is_none() {
+            section.checks = vec![
+                C::new(
+                    H::Info,
+                    "Not installed",
+                    "optional: Leon needs one coding CLI, any",
+                )
+                .fix(format!(
+                    "Or install it yourself so that `{program}` is on your PATH"
+                )),
+            ];
+        }
+        let ix = 1.min(section.checks.len());
+        section.checks.insert(ix, update.check(backend, managed));
+    }
+    Arc::new(sections)
+}
+
 /// What each host's CLI said of its logins: GitHub's, none on GitLab.
 pub fn accounts() -> Arc<Vec<(leon_domain::Host, leon_domain::Logins)>> {
     Arc::new(vec![

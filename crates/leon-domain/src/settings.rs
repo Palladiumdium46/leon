@@ -13,6 +13,9 @@ pub struct Settings {
     /// `agents.cli_order`: the CLIs tried, in order, for an agent file's
     /// model (EXT-6), as written; [`crate::full_cli_order`] completes it.
     pub cli_order: Vec<BackendKind>,
+    /// `clis.managed`: the coding CLIs Leon installs and updates
+    /// (DOCTOR-4, I54).
+    pub managed_clis: Vec<BackendKind>,
     /// `ui.zoom`: the app's zoom (SETTINGS-2).
     pub zoom: Zoom,
     /// `ui.open_flows_on`: what a flow opens on from the left pane

@@ -4,6 +4,7 @@ mod agents;
 mod archive;
 mod asked;
 mod baseline;
+mod cli_update;
 mod editor;
 mod folders;
 mod given;
@@ -455,6 +456,22 @@ struct FakeBackends {
     discarded: Mutex<Vec<(ConversationId, Option<crate::ports::CliSession>)>>,
     /// What Claude Code lists as its models (I31); `None`: it cannot tell.
     claude_models: Mutex<Option<Vec<crate::ports::ModelOption>>>,
+    /// The Codex installed (DOCTOR-4); `None`: not installed. Its installer
+    /// and its update install 0.174.0, which offers `gpt-6.2-sol`.
+    codex_version: Mutex<Option<String>>,
+    /// How many times Codex's installer ran.
+    installs: std::sync::atomic::AtomicUsize,
+    /// When set, Codex's installer runs until it receives.
+    install_gate: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    /// Codex's installer fails, as a failed download does.
+    install_fails: std::sync::atomic::AtomicBool,
+    /// Codex's update succeeds but changes nothing: another install comes
+    /// first on `PATH`.
+    update_stuck: std::sync::atomic::AtomicBool,
+    /// How many times the doctor's checks ran.
+    doctor_runs: std::sync::atomic::AtomicUsize,
+    /// When set, the doctor's checks run until it receives.
+    doctor_gate: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
     /// A CLI that cannot start.
     fail_start: std::sync::atomic::AtomicBool,
 }
@@ -474,9 +491,47 @@ impl Backends for FakeBackends {
         Ok(BackendChannel { commands, events })
     }
     fn models(&self, backend: BackendKind) -> Option<Vec<crate::ports::ModelOption>> {
-        (backend == BackendKind::ClaudeCode)
-            .then(|| self.claude_models.lock().unwrap().clone())
+        match backend {
+            BackendKind::ClaudeCode => self.claude_models.lock().unwrap().clone(),
+            BackendKind::Codex => (self.version(backend)? == "0.174.0").then(|| {
+                vec![crate::ports::ModelOption {
+                    id: "gpt-6.2-sol".into(),
+                    label: "GPT-6.2-Sol".into(),
+                    aliases: Vec::new(),
+                    efforts: Vec::new(),
+                }]
+            }),
+            BackendKind::CopilotCli => None,
+        }
+    }
+    fn version(&self, backend: BackendKind) -> Option<String> {
+        (backend == BackendKind::Codex)
+            .then(|| self.codex_version.lock().unwrap().clone())
             .flatten()
+    }
+    fn install(&self, backend: BackendKind) -> Result<String, PortError> {
+        assert_eq!(backend, BackendKind::Codex);
+        self.installs
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let gate = self.install_gate.lock().unwrap().take();
+        if let Some(gate) = gate {
+            gate.recv().unwrap();
+        }
+        if self.install_fails.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(PortError::new(
+                "installing a CLI",
+                "curl: (6) Could not resolve host: chatgpt.com",
+            ));
+        }
+        *self.codex_version.lock().unwrap() = Some("0.174.0".into());
+        Ok("Installed 0.174.0".into())
+    }
+    fn update(&self, backend: BackendKind) -> Result<String, PortError> {
+        assert_eq!(backend, BackendKind::Codex);
+        if !self.update_stuck.load(std::sync::atomic::Ordering::SeqCst) {
+            *self.codex_version.lock().unwrap() = Some("0.174.0".into());
+        }
+        Ok("Updated to 0.174.0".into())
     }
     fn discard(&self, id: ConversationId, session: Option<crate::ports::CliSession>) {
         self.discarded.lock().unwrap().push((id, session));
@@ -557,6 +612,12 @@ impl Backends for FakeBackends {
         }
     }
     fn doctor(&self) -> Vec<leon_domain::DoctorSection> {
+        self.doctor_runs
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let gate = self.doctor_gate.lock().unwrap().take();
+        if let Some(gate) = gate {
+            gate.recv().unwrap();
+        }
         vec![leon_domain::DoctorSection {
             title: "Codex".into(),
             checks: vec![leon_domain::DoctorCheck::new(
@@ -632,6 +693,7 @@ fn ports(storage: Arc<dyn Storage>, backends: Arc<dyn Backends>) -> Ports {
         shared_tools: Arc::new(tools::FakeShared::default()),
         config: Arc::new(tools::FakeConfig::default()),
         clock: || 1_000,
+        reread_path: cli_update::reread_path,
         about: Arc::new(|| {
             vec![leon_domain::DoctorCheck::new(
                 leon_domain::Health::Info,

@@ -17,12 +17,16 @@ use std::time::{Duration, Instant};
 const ONE_OFF_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Maximum time a one-off command that transfers from the network may run
-/// (`git fetch`, `gh release download`, a host's clone): minutes on a slow
-/// link.
+/// (`git fetch`, `gh release download`, a host's clone, a coding CLI's
+/// installer): minutes on a slow link.
 pub const TRANSFER_TIMEOUT: Duration = Duration::from_mins(10);
 
 /// Maximum bytes retained from either stream of a one-off CLI command.
 const ONE_OFF_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
+
+/// Starts a PowerShell script whose output is piped to Leon: in UTF-8, which
+/// Windows PowerShell 5.1 otherwise writes in the OEM code page (I54).
+pub const POWERSHELL_UTF8: &str = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; ";
 
 /// Longest pause between checks for the exit of a command whose pipes have
 /// closed.
@@ -34,6 +38,16 @@ const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 /// `CREATE_NO_WINDOW`: a console program gets a console without a window.
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// The user's login shell (`$SHELL`), where Leon reads `PATH` (I11);
+/// `None` on Windows, which gives an app the user's whole `PATH` and has no
+/// such shell.
+pub fn login_shell() -> Option<OsString> {
+    if cfg!(windows) {
+        return None;
+    }
+    std::env::var_os("SHELL")
+}
 
 /// `name` with `PATH` set to `search` when given, without a console window.
 /// On Windows it is looked for here, on that `PATH` (or the inherited one),
@@ -108,6 +122,15 @@ fn named(command: &Command, error: io::Error, timeout: Duration) -> io::Error {
     io::Error::new(error.kind(), message)
 }
 
+/// [`output_within`] in Leon's own process group, for an interactive shell:
+/// in a group of its own, a terminal Leon was started from would stop it
+/// as a background job (SIGTTIN) when it takes the terminal. A timeout
+/// stops the program only, not what it started.
+pub fn output_in_group(command: &mut Command, timeout: Duration) -> io::Result<Output> {
+    hide_console(command);
+    collect(command, timeout, ONE_OFF_OUTPUT_BYTES)
+}
+
 fn output_with_limits(
     command: &mut Command,
     timeout: Duration,
@@ -116,6 +139,11 @@ fn output_with_limits(
     // Its own process group: stopping it ends what it started (ssh under
     // git fetch), which would keep the pipes open.
     detach(command);
+    collect(command, timeout, max_output)
+}
+
+/// Runs `command` and collects both its streams.
+fn collect(command: &mut Command, timeout: Duration, max_output: usize) -> io::Result<Output> {
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command.spawn()?;
     let deadline = Instant::now() + timeout;

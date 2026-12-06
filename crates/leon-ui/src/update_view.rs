@@ -23,7 +23,9 @@ impl Workspace {
                 Update::Unchecked | Update::UpToDate => return None,
                 Update::Unknown(error) => (
                     "Updates".into(),
-                    faint(format!("Leon could not check for a newer version: {error}")),
+                    faint(format!(
+                        "Could not check for newer versions of Leon and the coding CLIs: {error}"
+                    )),
                     Vec::new(),
                 ),
                 Update::Available(r) => (
