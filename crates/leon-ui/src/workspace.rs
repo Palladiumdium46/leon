@@ -132,6 +132,8 @@ pub struct Workspace {
     pub(crate) login_page: Option<String>,
     pub(crate) settings_form: crate::settings_fold::SettingsForm,
     pub(crate) flash: crate::flash::Flash,
+    /// The "Learned" item opened in full, to be read and edited (PW-14).
+    pub(crate) learned_edit: Option<crate::learned_edit::LearnedEdit>,
     /// The form or attachment submission awaiting confirmation from the core.
     pub(crate) pending: Option<crate::drafts::Pending>,
     /// The Project workspace pages' own state (PW-15).
@@ -327,6 +329,7 @@ impl Workspace {
             login_page: None,
             settings_form,
             flash: crate::flash::Flash::default(),
+            learned_edit: None,
             pending: None,
             members: crate::workspace_page::PageState::default(),
             reading: None,
@@ -365,6 +368,7 @@ impl Workspace {
         if submitted {
             self.submission_finished(window, cx);
         }
+        self.learned_saved();
         self.show_notifications(first_load, cx);
         self.apply_shortcuts(cx);
         // Leon alone takes the powers chosen at once (GAME-2).
@@ -692,6 +696,7 @@ impl Workspace {
                 self.render_detail(cx)
             })
             .children(self.render_member_folders(cx))
+            .children(self.render_learned_edit(cx))
             // Over the details: a pull request's changes open from its view.
             .children(self.render_drawer(window, cx))
             .children(self.render_row_menu(cx))

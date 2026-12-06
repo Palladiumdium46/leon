@@ -149,6 +149,9 @@ pub(crate) struct State {
     pub submission: (u64, Option<ConversationId>),
     /// Text for the clipboard, with its flash message's id (USE-2).
     pub copy: Option<(u64, Arc<str>)>,
+    /// The user's latest edit of what a flow noted: its sequence, and why
+    /// it was not saved (PW-14).
+    pub noted_edit: (u64, Option<String>),
     /// The last doctor report and when it was made.
     pub doctor: Option<(i64, Arc<Vec<leon_domain::DoctorSection>>)>,
     pub doctor_running: bool,
@@ -420,6 +423,7 @@ impl State {
             flash: self.flash.clone(),
             submission: self.submission,
             copy: self.copy.clone(),
+            noted_edit: self.noted_edit.clone(),
             doctor: self.doctor.clone(),
             doctor_running: self.doctor_running,
             leon: self.leon.clone(),

@@ -106,6 +106,9 @@ pub struct Snapshot {
     /// USE-2), with the id of the flash message saying so: the UI copies
     /// each once.
     pub copy: Option<(u64, Arc<str>)>,
+    /// The user's latest edit of what a flow noted (PW-14): its sequence,
+    /// advancing on each, and why it was not saved, when it was not.
+    pub noted_edit: (u64, Option<String>),
     /// The last doctor report (sections) and when it was made.
     pub doctor: Option<(i64, Arc<Vec<leon_domain::DoctorSection>>)>,
     /// The doctor's checks are running.
