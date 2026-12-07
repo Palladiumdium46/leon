@@ -220,3 +220,20 @@ fn a_table_s_column_line_is_no_wall() {
     let outlined = line([1., 1., 1., 1.]);
     assert_eq!(build(&[outlined]), vec![outlined.at], "an outlined button");
 }
+
+/// A tinted row is solid whole when it holds text (a selected row, a tag);
+/// an empty one (the filled spacer between a table's columns) is no wall.
+#[test]
+fn an_empty_tinted_box_is_no_wall() {
+    let row = Rect::new(300., 100., 90., 30.);
+    let tinted = Prim {
+        kind: Kind::Tinted,
+        at: row,
+        clip: WINDOW,
+        order: 1,
+    };
+    assert_eq!(build(&[tinted]), vec![], "an empty spacer");
+    let mut with_text = word(310., 110., 3, 2);
+    with_text.push(tinted);
+    assert!(build(&with_text).contains(&row), "a row with its text");
+}

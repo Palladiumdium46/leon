@@ -63,6 +63,9 @@ pub(crate) enum Kind {
     /// A box a view says is a solid object, whatever its size (a flow
     /// diagram box).
     Object,
+    /// A tinted row, unbordered (a selected row, a tag): solid whole when
+    /// it holds text; empty (a table's filled spacer), nothing.
+    Tinted,
 }
 
 /// A piece of the frame: what it is, where, the area its content mask
@@ -106,12 +109,21 @@ impl Builder {
                     .map(|(at, _)| *at),
             );
         }
+        // What text there is: a tinted box holding some is solid whole.
+        let texts: Vec<Rect> = prims
+            .iter()
+            .filter(|p| p.kind == Kind::Glyph)
+            .map(|p| p.at)
+            .collect();
         for p in prims {
             let Some(at) = shown(p) else { continue };
+            if p.kind == Kind::Tinted && !texts.iter().any(|t| t.overlaps(&p.at)) {
+                continue;
+            }
             self.pieces.clear();
             let pieces = &mut self.pieces;
             match p.kind {
-                Kind::Glyph | Kind::Line | Kind::Object => pieces.push(at),
+                Kind::Glyph | Kind::Line | Kind::Object | Kind::Tinted => pieces.push(at),
                 Kind::Image if at.w.min(at.h) <= BIG => pieces.push(at),
                 Kind::Image => edges(at, [1., 0., 1., 0.], &mut |r| pieces.push(r)),
                 Kind::Fill { shows, border, .. } => {

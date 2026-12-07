@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.13.4
+
+- **Leon**: runs across a table's columns: the empty filled spacers between them are no longer walls.
+
 ## v0.13.3
 
 - **Leon**: Down held after a drop falls through every line it can without stopping, gaining speed; let go to land on the next line.

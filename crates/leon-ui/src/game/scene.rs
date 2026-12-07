@@ -131,7 +131,7 @@ pub(crate) fn read(
         let opaque = alpha.is_some_and(|a| a >= OPAQUE);
         let border = [w(b.top), w(b.right), w(b.bottom), w(b.left)];
         let kind = if shows && !opaque && low && border.iter().all(|w| *w <= 0.) && !outlined(j) {
-            Kind::Object
+            Kind::Tinted
         } else {
             Kind::Fill {
                 shows,
@@ -303,9 +303,9 @@ mod tests {
                 .collect()
         };
         let fill = |k: &Kind| matches!(k, Kind::Fill { shows: true, .. });
-        let object = |k: &Kind| *k == Kind::Object;
+        let object = |k: &Kind| *k == Kind::Tinted;
         assert_eq!(shown(&out, fill), vec![10.]);
-        // The tinted ones are rows: objects, solid whole.
+        // The tinted ones are rows: solid whole when they hold text.
         assert_eq!(shown(&out, object), vec![100., 300.]);
         // A selected row of two lines, 66 high at 125 % zoom: a row too;
         // as high at 100 %, a fill too faint to be ground.
