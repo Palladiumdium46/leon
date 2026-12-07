@@ -266,6 +266,45 @@ fn a_press_of_down_standing_drops_through_held_from_the_air_it_lands() {
     );
 }
 
+/// Down held on after a drop keeps dropping, line after line, pausing on
+/// each; let go on a line, the square stays there.
+#[test]
+fn down_held_after_a_drop_drops_again_after_a_pause() {
+    let lines = [
+        Rect::new(0., 280., 800., 12.),
+        Rect::new(0., 340., 800., 12.),
+    ];
+    let g = ground(&lines);
+    let on_second = 340. - SIDE;
+    // Held throughout: through both, to the floor, pausing on the second.
+    let mut body = standing(100., 280. - SIDE, &g);
+    let mut paused = 0;
+    for _ in 0..steps(2.) {
+        body.step(held(&[Key::Down]), false, &g, Powers::default());
+        if body.grounded() && (body.y - on_second).abs() < 0.5 {
+            paused += 1;
+        }
+    }
+    assert!((body.y - ON_FLOOR).abs() < 0.5, "on the floor: {}", body.y);
+    assert!(
+        paused >= steps(0.18),
+        "paused {paused} steps on the second line"
+    );
+    // Let go once on the second line: it stays there.
+    let mut body = standing(100., 280. - SIDE, &g);
+    let mut landed = false;
+    for _ in 0..steps(2.) {
+        landed |= body.grounded() && (body.y - on_second).abs() < 0.5;
+        let keys = if landed {
+            held(&[])
+        } else {
+            held(&[Key::Down])
+        };
+        body.step(keys, false, &g, Powers::default());
+    }
+    assert!((body.y - on_second).abs() < 0.5, "stayed: {}", body.y);
+}
+
 /// How much higher than where it starts `body` goes over `seconds`, the
 /// jump pressed on the first step and held `held_for`, `keys` held too.
 fn rise_held(body: &mut Body, g: &Ground, powers: Powers, keys: &[Key], held_for: f32) -> f32 {

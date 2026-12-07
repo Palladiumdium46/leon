@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.13
+
+- **Leon**: Down held after a drop keeps dropping, line after line, with a short pause on each; let go to stay.
+
 ## v0.12.12
 
 - **Leon**: pressing Down (S) while standing drops it through what it stands on, no jump needed; held while falling, it lands as before.

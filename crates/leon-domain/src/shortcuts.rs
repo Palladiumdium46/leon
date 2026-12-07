@@ -71,7 +71,8 @@ pub enum Shortcut {
     /// In the game, jump too: a second key for it.
     GameJumpAlt,
     /// In the game, fall faster; pressed while standing, drop down
-    /// through what it stands on; with a dash, its way down.
+    /// through what it stands on, and held on, line after line; with a
+    /// dash, its way down.
     GameDown,
     /// In the game, dash: a short burst, once per jump.
     GameDash,
