@@ -648,7 +648,8 @@ flow**: one item in the left pane (D5).
   loader's, appears at a starting point picked at random, and the user moves
   it with A and D, jumps with Space, and drops faster with S; S pressed
   while standing drops it down through what it stands on, and held on,
-  line after line, with a short pause on each. Esc quits
+  on through every line it can without stopping, landing on the next one
+  once let go. Esc quits
   the game whatever it is doing. Each key is changed in Settings, where
   Leon's keys have their own section, grouped by where they work (alone and in
   the game, alone only, in the game only). What is visible in the window is the

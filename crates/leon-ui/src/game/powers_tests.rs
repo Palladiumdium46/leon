@@ -268,43 +268,43 @@ fn a_press_of_down_standing_drops_through_held_from_the_air_it_lands() {
     );
 }
 
-/// Down held on after a drop keeps dropping, line after line, pausing on
-/// each; let go on a line, the square stays there.
+/// Down held on after a drop goes on through every line it can, without
+/// stopping on any; let go between two lines, it lands on the next.
 #[test]
-fn down_held_after_a_drop_drops_again_after_a_pause() {
+fn down_held_after_a_drop_falls_through_every_line() {
     let lines = [
         Rect::new(0., 280., 800., 12.),
         Rect::new(0., 340., 800., 12.),
     ];
     let g = ground(&lines);
     let on_second = 340. - SIDE;
-    // Held throughout: through both, to the floor, pausing on the second.
+    // Held throughout: through both, to the floor, never standing on the
+    // second line.
     let mut body = standing(100., 280. - SIDE, &g);
-    let mut paused = 0;
+    let mut stood = 0;
     for _ in 0..steps(2.) {
         body.step(held(&[Key::Down]), false, &g, Powers::default());
         if body.grounded() && (body.y - on_second).abs() < 0.5 {
-            paused += 1;
+            stood += 1;
         }
     }
     assert!((body.y - ON_FLOOR).abs() < 0.5, "on the floor: {}", body.y);
-    assert!(
-        paused >= steps(0.18),
-        "paused {paused} steps on the second line"
-    );
-    // Let go once on the second line: it stays there.
+    assert_eq!(stood, 0, "stood on the second line");
+    // Let go once past the first line: it lands on the second and stays.
     let mut body = standing(100., 280. - SIDE, &g);
-    let mut landed = false;
     for _ in 0..steps(2.) {
-        landed |= body.grounded() && (body.y - on_second).abs() < 0.5;
-        let keys = if landed {
+        let keys = if body.y > 292. {
             held(&[])
         } else {
             held(&[Key::Down])
         };
         body.step(keys, false, &g, Powers::default());
     }
-    assert!((body.y - on_second).abs() < 0.5, "stayed: {}", body.y);
+    assert!(
+        (body.y - on_second).abs() < 0.5,
+        "landed on the second: {}",
+        body.y
+    );
 }
 
 /// How much higher than where it starts `body` goes over `seconds`, the

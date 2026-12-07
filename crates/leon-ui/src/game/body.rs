@@ -21,9 +21,6 @@ use super::tuning::{
 
 /// A drop through the ground starts at this speed down.
 const DROP_SPEED: f32 = 60.;
-/// Down held since it dropped Leon through: the pause on each line it
-/// lands on before it drops again, so the user sees each and can let go.
-const CHAIN_PAUSE: f32 = 0.2;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Dash {
@@ -57,8 +54,8 @@ pub(crate) struct Body {
     buffer: f32,
     /// Down was held at the last step: a press while standing drops.
     down_held: bool,
-    /// Down held since a drop: the seconds left, standing, before the next.
-    chain: Option<f32>,
+    /// Down held since a drop: it goes on through every line it can.
+    chain: bool,
     /// The last jump's rise, its height from how long it is held.
     lift: Lift,
     air_jumps: u8,
@@ -90,7 +87,7 @@ impl Body {
             coyote: 0.,
             buffer: 0.,
             down_held: false,
-            chain: None,
+            chain: false,
             lift: Lift::default(),
             air_jumps: 0,
             dash: None,
@@ -243,19 +240,8 @@ impl Body {
         // Down pressed now, not held from the air onto what it lands on.
         let fresh_down = input.down() && !self.down_held;
         self.down_held = input.down();
-        if !input.down() {
-            self.chain = None;
-        }
-        // Still held since a drop: again, once paused on the line it is on.
-        let chained = match &mut self.chain {
-            Some(left) if self.grounded => {
-                *left -= STEP;
-                *left <= 0.
-            }
-            _ => false,
-        };
-        let drop = fresh_down || chained;
-        self.jump(dir, (input, drop), (powers, wall, ground), &mut moves);
+        self.chain &= input.down();
+        self.jump(dir, (input, fresh_down), (powers, wall, ground), &mut moves);
         let slide = wall.filter(|side| side * dir > 0. && self.vy > 0. && self.dash.is_none());
         self.sliding = slide.map(|_| self.sliding.unwrap_or(0.) + STEP);
         if self.dash.is_none() {
@@ -307,10 +293,10 @@ impl Body {
         moves: &mut Moves,
     ) {
         let speed = if powers.high { HIGH_SPEED } else { JUMP_SPEED };
-        // Down pressed standing (or held on since a drop), or held with a
-        // jump: dropped through what it stands on, when there is room under
-        // it; with a jump and no room, a little bump; Down alone and no
-        // room, nothing.
+        // Down pressed standing, or held with a jump: dropped through what
+        // it stands on, when there is room under it; with a jump and no
+        // room, a little bump; Down alone and no room, nothing. Held on, it
+        // goes on through every line it can (`travel`).
         let with_jump = self.buffer > 0. && input.down();
         if self.grounded && (down_drop || with_jump) {
             let room = lift::height(speed);
@@ -322,7 +308,7 @@ impl Body {
                 self.through = Some(Through::Down(top));
                 (self.vy, self.grounded, self.coyote) = (DROP_SPEED, false, 0.);
                 moves.drop = Some(Drop::Through);
-                self.chain = input.down().then_some(CHAIN_PAUSE);
+                self.chain = input.down();
                 return self.variable_height(input);
             }
             if with_jump {
@@ -401,7 +387,21 @@ impl Body {
         (self.x, self.y) = (moved.x, moved.y);
         match met {
             Upright::Moved => {}
-            Upright::Landed => self.vy = 0.,
+            // Down held on since a drop: on through what it meets, at the
+            // same speed, when there is room under it; else it lands.
+            Upright::Landed => {
+                let under = self
+                    .chain
+                    .then(|| ground.support(&self.rect()))
+                    .flatten()
+                    .and_then(|s| {
+                        collide::drop_through(ground, self.rect(), s, lift::height(JUMP_SPEED))
+                    });
+                match under {
+                    Some(top) => self.through = Some(Through::Down(top)),
+                    None => self.vy = 0.,
+                }
+            }
             Upright::Through(top) => self.through = Some(Through::Up(top)),
             // A head bump ends the jump.
             Upright::Bumped => {

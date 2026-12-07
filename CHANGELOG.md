@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.13.3
+
+- **Leon**: Down held after a drop falls through every line it can without stopping, gaining speed; let go to land on the next line.
+
 ## v0.13.2
 
 - **Background commands**: a shell command an agent leaves running in the background shows in its conversation, and Leon no longer stops its CLI as idle until it ends.
