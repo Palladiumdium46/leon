@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.13.1
+
+- **My issues**: an issue on several GitHub boards shows under the column of the board that has it in a sprint, not the first board's.
+
 ## v0.13.0
 
 - **Debug mode**: a Settings switch that writes how long Leon's work takes to `logs/leon.log`, to find what makes it slow.

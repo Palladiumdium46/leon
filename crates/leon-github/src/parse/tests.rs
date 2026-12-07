@@ -249,7 +249,7 @@ fn option(name: &str, order: usize, color: &str) -> BoardOption {
 
 /// Recorded from gh 2.101.0 on a private repository (2026-11-18), every
 /// name, text and id scrubbed: an issue on three boards, its "Priority" an
-/// organization issue field; the first board's values win.
+/// organization issue field; the board with its sprint gives its column.
 #[test]
 fn recorded_issue_on_three_boards() {
     let found = issue(include_str!("../../fixtures/gh/2.101.0/issue.json"))
@@ -263,7 +263,7 @@ fn recorded_issue_on_three_boards() {
         closed: false,
         labels: vec![],
         updated_at: 1_794_237_768_000,
-        status: Some(option("Backlog", 0, "GREEN")),
+        status: Some(option("Todo", 1, "BLUE")),
         priority: Some(option("P1", 1, "RED")),
         iterations: vec![Iteration {
             field: "Sprint".into(),
@@ -334,8 +334,9 @@ fn recorded_search_issues_with_board_fields() {
     let expected: [Row; 4] = [
         (101, Some(("Todo", 1)), None, vec!["Sprint 40"]),
         (102, Some(("Backlog", 0)), None, vec![]),
-        (103, Some(("Backlog", 0)), Some("P1"), vec!["Sprint 41"]),
-        (104, Some(("Backlog", 0)), None, vec!["Sprint 40"]),
+        // In a sprint: the sprint board's column, not the first board's.
+        (103, Some(("Todo", 1)), Some("P1"), vec!["Sprint 41"]),
+        (104, Some(("Todo", 1)), None, vec!["Sprint 40"]),
     ];
     assert_eq!(rows, expected);
     assert_eq!(

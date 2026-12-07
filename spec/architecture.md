@@ -321,7 +321,9 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
 - My issues and PRs: read at startup and when the list is opened. Issues
   come with their GitHub Project "Status", "Priority" (a board single-select
   or an organization issue field) and iterations
-  (`projectItems(includeArchived: false).fieldValues`); without the
+  (`projectItems(includeArchived: false).fieldValues`); on several boards,
+  the board with the issue in a sprint gives its column and priority, then
+  the others in order (`crates/leon-github/src/board.rs`); without the
   `read:project` scope the query is retried without them and issues show
   under "No status". A project's GitHub repository is read from its `origin`
   remote (`Git::github_repo`) to pick the project for an issue.

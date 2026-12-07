@@ -19,12 +19,34 @@ pub(crate) struct Board {
     pub(crate) iterations: Vec<Iteration>,
 }
 
-/// The board fields of an issue node. On several boards, the first value
-/// found per field wins; field names match whatever their case.
+/// The board fields of an issue node; field names match whatever their
+/// case. On several boards, the one that has the issue in a sprint gives
+/// its column and priority, then the others in order, the first value per
+/// field winning; every board's sprints count.
 pub(crate) fn board(issue: &Value) -> Board {
+    let boards: Vec<Board> = nodes(&issue["projectItems"]).map(one_board).collect();
+    let sprint = boards.iter().position(|b| !b.iterations.is_empty());
     let mut board = Board::default();
-    let values = nodes(&issue["projectItems"]).flat_map(|item| nodes(&item["fieldValues"]));
-    for value in values {
+    for one in sprint.map(|i| &boards[i]).into_iter().chain(&boards) {
+        if board.status.is_none() {
+            board.status.clone_from(&one.status);
+        }
+        if board.priority.is_none() {
+            board.priority.clone_from(&one.priority);
+        }
+        for iteration in &one.iterations {
+            if !board.iterations.iter().any(|i| i.field == iteration.field) {
+                board.iterations.push(iteration.clone());
+            }
+        }
+    }
+    board
+}
+
+/// The fields of one board's item.
+fn one_board(item: &Value) -> Board {
+    let mut board = Board::default();
+    for value in nodes(&item["fieldValues"]) {
         match value["__typename"].as_str() {
             Some("ProjectV2ItemFieldSingleSelectValue") => board.single_select(value),
             // A single-select issue field of the organization, shown on the
@@ -213,5 +235,34 @@ mod tests {
             board(&on_boards(&[&[value]])).status,
             Some(option("Todo", usize::MAX))
         );
+    }
+
+    /// An issue on several boards: the column comes from the board that
+    /// has it in a sprint, not from the first board (a test board listing
+    /// it in its Backlog hid it from the sprint's "In progress").
+    #[test]
+    fn the_sprint_board_gives_the_column() {
+        let issue = on_boards(&[
+            &[select("Status", "Backlog", "a")],
+            &[select("Status", "Backlog", "a")],
+            &[
+                select("Status", "In progress", "b"),
+                sprint("Sprint", "Sprint 25"),
+            ],
+        ]);
+        assert_eq!(
+            board(&issue),
+            Board {
+                status: Some(option("In progress", 1)),
+                priority: None,
+                iterations: vec![iteration("Sprint", "Sprint 25")],
+            }
+        );
+        // No board with a sprint: the first board's column, as before.
+        let plain = on_boards(&[
+            &[select("Status", "Todo", "a")],
+            &[select("Status", "Done", "b")],
+        ]);
+        assert_eq!(board(&plain).status, Some(option("Todo", 0)));
     }
 }
