@@ -3,8 +3,10 @@ name: Release
 # Pushing a version tag (v0.1.0) publishes a GitHub release: Leon's
 # notarized .dmg for macOS (Apple Silicon) and the Linux binary. Both are
 # built side by side, then published together, so a release always has both.
-# Their dependencies come already built from main (release-cache.yml): a tag
-# can read main's caches but not another tag's, so it saves none. Its notes
+# The Linux build's dependencies come already built from main
+# (release-cache.yml): a tag can read main's caches but not another tag's, so
+# it saves none; the macOS build compiles its own, from an older macOS cache
+# when one is left. Its notes
 # are CHANGELOG.md's section for the tag: without one, nothing is built.
 on:
   push:
