@@ -24,8 +24,14 @@ jobs:
       - name: CHANGELOG.md says what changed
         run: .github/release-notes.sh "$GITHUB_REF_NAME"
 
+  # A newer tag cancels the builds of an older one still running (they
+  # wait for a scarce macOS machine for nothing); its publish then never
+  # runs, so no release is ever half made.
   macos:
     needs: notes
+    concurrency:
+      group: release-macos
+      cancel-in-progress: true
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,6 +85,9 @@ jobs:
 
   linux:
     needs: notes
+    concurrency:
+      group: release-linux
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
