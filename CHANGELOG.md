@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.13.2
+
+- **Background commands**: a shell command an agent leaves running in the background shows in its conversation, and Leon no longer stops its CLI as idle until it ends.
+
 ## v0.13.1
 
 - **My issues**: an issue on several GitHub boards shows under the column of the board that has it in a sprint, not the first board's.

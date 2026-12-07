@@ -1225,6 +1225,7 @@ impl Core {
         if let Some(s) = self.state.conversations.get_mut(&id) {
             s.subagents.running = 0;
             s.subagents.doing.clear();
+            s.subagents.commands.clear();
         }
         ran
     }

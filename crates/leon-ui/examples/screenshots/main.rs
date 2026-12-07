@@ -129,6 +129,7 @@ fn conversation(
                 started: 2,
                 running: 1,
                 doing: vec!["Find where retries stop: Read src/webhooks/retry.rs".into()],
+                commands: vec!["Run the full test suite".into()],
             }
         } else {
             leon_core::Subagents::default()

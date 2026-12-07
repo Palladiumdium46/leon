@@ -698,6 +698,7 @@ async fn a_cli_stopped_by_leon_ends_its_subagents() {
             started: 1,
             running: 1,
             doing: vec!["Build the game".into()],
+            ..crate::Subagents::default()
         }),
     );
     until(&h.core, "running", |s| {

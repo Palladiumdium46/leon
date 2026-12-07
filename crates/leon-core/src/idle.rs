@@ -36,7 +36,7 @@ impl Core {
             self.state
                 .conversations
                 .get(&id)
-                .is_some_and(|s| s.subagents.running > 0)
+                .is_some_and(|s| s.subagents.busy())
         };
         for id in expired(now, &self.idle_since, working) {
             self.idle_since.remove(&id);

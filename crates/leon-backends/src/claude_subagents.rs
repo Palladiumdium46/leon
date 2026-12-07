@@ -8,7 +8,10 @@
 //! `is_backgrounded`, `task_type` `local_agent`, `parent_task_id` on a
 //! subagent's own tasks), `task_progress` (`description` "Running <step>"),
 //! `task_notification` (its end) and `background_tasks_changed` (those still
-//! running).
+//! running). Shell commands sent to the background come the same way, with
+//! `task_type` `local_bash` (2.1.337, real runs, 2026-12-07), and
+//! `task_updated` (`patch.status` `completed`) as they end: they show and
+//! keep the CLI from looking idle until then, but are not subagents.
 
 use leon_core::ports::BackendEvent;
 use serde_json::Value;
@@ -18,6 +21,8 @@ use serde_json::Value;
 pub(crate) struct Tracker {
     started: u32,
     running: Vec<Running>,
+    /// The background shell commands running: task id, what each is for.
+    commands: Vec<(String, String)>,
 }
 
 /// A subagent still running.
@@ -64,7 +69,30 @@ impl Tracker {
     pub(crate) fn system(&mut self, v: &Value) -> Option<BackendEvent> {
         let call = v["tool_use_id"].as_str().unwrap_or_default();
         let mine = |r: &&mut Running| r.call == call;
+        let task_id = v["task_id"].as_str().unwrap_or_default();
         match v["subtype"].as_str()? {
+            "task_started"
+                if v["is_backgrounded"] == true
+                    && v["parent_task_id"].is_null()
+                    && v["task_type"] == "local_bash" =>
+            {
+                if task_id.is_empty() || self.commands.iter().any(|(t, _)| t == task_id) {
+                    return None;
+                }
+                let what = v["description"].as_str().unwrap_or_default();
+                self.commands.push((task_id.to_owned(), what.to_owned()));
+                Some(self.event())
+            }
+            "task_updated"
+                if v["patch"]["status"]
+                    .as_str()
+                    .is_some_and(|s| s != "running") =>
+            {
+                self.end_command(task_id)
+            }
+            "task_notification" if self.commands.iter().any(|(t, _)| t == task_id) => {
+                self.end_command(task_id)
+            }
             "task_started" if v["is_backgrounded"] == true && v["parent_task_id"].is_null() => {
                 let task = v["task_id"].as_str().map(str::to_owned);
                 if let Some(running) = self.running.iter_mut().find(mine) {
@@ -116,22 +144,31 @@ impl Tracker {
                     .iter()
                     .filter_map(|t| t["task_id"].as_str())
                     .collect();
-                let before = self.running.len();
+                let before = (self.running.len(), self.commands.len());
                 self.running.retain(|r| {
                     !r.background || r.task.as_deref().is_none_or(|t| listed.contains(&t))
                 });
-                (self.running.len() != before).then(|| self.event())
+                self.commands.retain(|(t, _)| listed.contains(&t.as_str()));
+                ((self.running.len(), self.commands.len()) != before).then(|| self.event())
             }
             _ => None,
         }
     }
 
+    /// Background command `task` ended; an event if it was running.
+    fn end_command(&mut self, task: &str) -> Option<BackendEvent> {
+        let at = self.commands.iter().position(|(t, _)| t == task)?;
+        self.commands.remove(at);
+        Some(self.event())
+    }
+
     /// The CLI stopped: nothing it started runs any more.
     pub(crate) fn ended(&mut self) -> Option<BackendEvent> {
-        if self.running.is_empty() {
+        if self.running.is_empty() && self.commands.is_empty() {
             return None;
         }
         self.running.clear();
+        self.commands.clear();
         Some(self.event())
     }
 
@@ -154,6 +191,7 @@ impl Tracker {
                     }
                 })
                 .collect(),
+            commands: self.commands.iter().map(|(_, what)| what.clone()).collect(),
         })
     }
 }
@@ -183,6 +221,7 @@ mod tests {
             started: 1,
             running,
             doing: doing.iter().map(|d| (*d).to_owned()).collect(),
+            commands: Vec::new(),
         };
         assert_eq!(
             shown,
@@ -227,7 +266,14 @@ mod tests {
         let shell = serde_json::json!({ "subtype": "task_started", "task_id": "b1",
             "tool_use_id": "bash-1", "description": "Log", "is_backgrounded": true,
             "task_type": "local_bash" });
-        assert!(tracker.system(&shell).is_none());
+        // A background shell command shows as a command, not a subagent.
+        let Some(BackendEvent::Subagents(s)) = tracker.system(&shell) else {
+            panic!("no event");
+        };
+        assert_eq!(
+            (s.started, s.running, s.commands),
+            (1, 1, vec!["Log".to_owned()])
+        );
         let own = serde_json::json!({ "subtype": "task_started", "task_id": "c1",
             "tool_use_id": "x", "description": "Its own", "is_backgrounded": true,
             "task_type": "local_agent", "owned_by_subagent": true });
@@ -267,5 +313,26 @@ mod tests {
         };
         assert_eq!((s.running, s.doing.len()), (0, 0));
         assert!(tracker.ended().is_none());
+    }
+
+    /// A shell command sent to the background shows, and keeps the CLI
+    /// from looking idle, until Claude Code says it ended; a command run
+    /// in the foreground is none of it.
+    #[test]
+    fn a_background_command_runs_until_it_ends() {
+        let mut parser = Parser::default();
+        let shown: Vec<Vec<String>> =
+            include_str!("../fixtures/claude/2.1.337/background-command.jsonl")
+                .lines()
+                .flat_map(|line| parser.parse(line))
+                .filter_map(|event| match event {
+                    BackendEvent::Subagents(s) => Some(s.commands),
+                    _ => None,
+                })
+                .collect();
+        assert_eq!(
+            shown,
+            [vec!["Wait for the CI to finish".to_owned()], vec![]]
+        );
     }
 }

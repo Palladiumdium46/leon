@@ -456,6 +456,7 @@ impl Session {
             started: self.subagents_started,
             running: u32::try_from(self.subagents_running.len()).unwrap_or(u32::MAX),
             doing: Vec::new(),
+            commands: Vec::new(),
         })
     }
 }

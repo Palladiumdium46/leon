@@ -191,13 +191,23 @@ pub struct Subagents {
     /// What each running one does, as the CLI last said: `Investigate
     /// text selection bugs: Read list layout_items`.
     pub doing: Vec<String>,
+    /// The shell commands it runs in the background, what each is for, as
+    /// the CLI says: `Wait for the CI to finish`.
+    pub commands: Vec<String>,
 }
 
 impl Subagents {
-    /// A conversation's status as shown: working while a subagent it
-    /// started still runs in the background, its own answer ended.
+    /// Whether something it started still runs: a subagent or a
+    /// background command.
+    pub fn busy(&self) -> bool {
+        self.running > 0 || !self.commands.is_empty()
+    }
+
+    /// A conversation's status as shown: working while a subagent or a
+    /// command it started still runs in the background, its own answer
+    /// ended.
     pub fn shown(&self, status: Status) -> Status {
-        if status == Status::Idle && self.running > 0 {
+        if status == Status::Idle && self.busy() {
             Status::Running
         } else {
             status
@@ -405,18 +415,25 @@ mod tests {
         );
     }
 
-    /// Its answer ended, a subagent it started still works in the
-    /// background: the conversation shows as working (CONV-13).
+    /// Its answer ended, a subagent or a shell command it started still
+    /// works in the background: the conversation shows as working (CONV-13),
+    /// and its CLI is not stopped as idle (`Subagents::busy`).
     #[test]
     fn a_background_subagent_keeps_it_working() {
         let busy = Subagents {
             started: 1,
             running: 1,
             doing: vec!["review: Read a.rs".into()],
+            commands: Vec::new(),
+        };
+        let command = Subagents {
+            commands: vec!["Wait for the CI".into()],
+            ..Subagents::default()
         };
         let none = Subagents::default();
         let cases = [
             (&busy, Status::Idle, Status::Running),
+            (&command, Status::Idle, Status::Running),
             (&busy, Status::NeedsInput, Status::NeedsInput),
             (&busy, Status::Error, Status::Error),
             (&none, Status::Idle, Status::Idle),

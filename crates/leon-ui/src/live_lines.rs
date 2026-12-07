@@ -26,7 +26,9 @@ impl Workspace {
             .filter(|_| live)
             .map_or_default(|t| running_tools(&t.entries));
         let (started, running) = (s.subagents.started, s.subagents.running);
-        let thinking = s.status == Status::Running && tools.is_empty() && running == 0;
+        let commands = &s.subagents.commands;
+        let thinking =
+            s.status == Status::Running && tools.is_empty() && running == 0 && commands.is_empty();
         let mut lines: Vec<Div> = tools
             .iter()
             .enumerate()
@@ -49,6 +51,14 @@ impl Workspace {
                 )
             }));
         }
+        // Shell commands it left running in the background, past its answer
+        // too: the conversation still works.
+        lines.extend(commands.iter().enumerate().map(|(ix, what)| {
+            activity(
+                &format!("spin-live-cmd-{id}-{ix}"),
+                format!("Background command · {what}"),
+            )
+        }));
         if thinking {
             lines.push(activity(
                 &format!("spin-live-think-{id}"),

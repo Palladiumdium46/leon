@@ -605,6 +605,7 @@ mod tests {
                 started: 1,
                 running: 1,
                 doing: vec!["explore".into()],
+                commands: Vec::new(),
             }),
             BackendEvent::Tool {
                 id: "t2".into(),
@@ -621,6 +622,7 @@ mod tests {
                 started: 1,
                 running: 0,
                 doing: Vec::new(),
+                commands: Vec::new(),
             }),
             BackendEvent::TurnEnded {
                 stopped: false,
