@@ -4,6 +4,8 @@
 //! - Text is solid by the line: the glyphs of one line, a word gap apart,
 //!   merge into one box, so the square stands on a line, not between
 //!   letters. Icons are glyphs too.
+//! - A box with no fill drawn by its sides alone (a table's column line)
+//!   is not ground.
 //! - Small boxes (buttons, chips, pills, avatars, lines) are solid whole:
 //!   no side over [`BIG`]; so are objects, whatever their size: the boxes
 //!   a view tells of (the flow diagram's) and tinted rows (a selected one).
@@ -113,8 +115,9 @@ impl Builder {
                 Kind::Image if at.w.min(at.h) <= BIG => pieces.push(at),
                 Kind::Image => edges(at, [1., 0., 1., 0.], &mut |r| pieces.push(r)),
                 Kind::Fill { shows, border, .. } => {
-                    let bordered = border.iter().any(|w| *w > 0.);
-                    if !shows && !bordered {
+                    // With no fill, a box drawn by its sides alone (a
+                    // table's column line) is no wall.
+                    if !shows && border[0] <= 0. && border[2] <= 0. {
                         continue;
                     }
                     // An opaque bar (a header) and a bordered card are

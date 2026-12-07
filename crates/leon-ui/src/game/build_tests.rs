@@ -198,3 +198,25 @@ fn an_opaque_bar_and_a_wash_are_scenery() {
         vec![]
     );
 }
+
+/// A table's column line is a box drawn by its right border alone, with no
+/// fill (gpui-base 0.12's markdown tables, read 2026-12-07): no wall, so
+/// the square runs from column to column; a box drawn whole is still
+/// ground.
+#[test]
+fn a_table_s_column_line_is_no_wall() {
+    let line = |border: [f32; 4]| Prim {
+        kind: Kind::Fill {
+            shows: false,
+            opaque: false,
+            border,
+        },
+        at: Rect::new(300., 100., 24., 40.),
+        clip: WINDOW,
+        order: 1,
+    };
+    assert_eq!(build(&[line([0., 1., 0., 0.])]), vec![], "a column line");
+    assert_eq!(build(&[line([0., 1., 0., 1.])]), vec![], "both sides");
+    let outlined = line([1., 1., 1., 1.]);
+    assert_eq!(build(&[outlined]), vec![outlined.at], "an outlined button");
+}

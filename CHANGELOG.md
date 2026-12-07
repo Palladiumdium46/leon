@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.10
+
+- **Leon**: runs across the columns of a table in an answer; its column lines are no longer walls.
+
 ## v0.12.9
 
 - **Leon alone**: the arrow keys (changeable in Settings) scroll smoothly the view Leon is in; anywhere in the main pane, the main view.
