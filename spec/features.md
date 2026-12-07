@@ -527,6 +527,13 @@ flow**: one item in the left pane (D5).
   Flow diagram (default) or its main conversation, the one the user started
   it with. A flow of one conversation opens on it either way: a diagram of
   one box says nothing. The Flow tab stays either way.
+- **SETTINGS-6** A debug mode, off by default, switched in Settings and
+  applied at once: Leon writes how long its work takes to `logs/leon.log`
+  in its data folder (the core's steps slower than a frame, how long the
+  user's actions wait for the core, slow agent CLI starts and blocking
+  calls, slow updates and redraws of the window), to find what makes it
+  slow. Names and durations only: no message, prompt or diff. Over 10 MB
+  at a run's first line, the file moves to `leon.log.1`: two files at most.
 
 ### Doctor
 
@@ -639,7 +646,7 @@ flow**: one item in the left pane (D5).
   with a very small scoreboard under it: the score is the streak of flags
   reached, and the best streak ever, kept across restarts and updates. A small square, like the
   loader's, appears at a starting point picked at random, and the user moves
-  it with A and D, jumps with Space or W, and drops faster with S; S pressed
+  it with A and D, jumps with Space, and drops faster with S; S pressed
   while standing drops it down through what it stands on, and held on,
   line after line, with a short pause on each. Esc quits
   the game whatever it is doing. Each key is changed in Settings, where
@@ -660,7 +667,9 @@ flow**: one item in the left pane (D5).
   limited time, shown as it runs out; past it, the flag disappears and is
   marked somewhere else, and the streak falls back to 10. Power-ups sit here and there, picked up by touching them,
   each for a while: a higher jump, a double jump, a glide, a dash (with its
-  own key, Shift by default) and a wall jump. It should feel like a real
+  own key, Shift by default), a wall jump, small (the square half its size,
+  so it fits between lines; it grows back once there is room for it) and a
+  jet pack (holding the jump in the air flies it up). It should feel like a real
   platformer: tight, forgiving controls (coyote time, jump buffering,
   variable jump height) and a lively square (stretching as it jumps,
   squashing as it lands, leaning and drifting as it runs), with dust,
@@ -674,8 +683,8 @@ flow**: one item in the left pane (D5).
   the character, free to move around the interface with the game's keys and
   ground, with no flag, no power-up, no score and no game card — a small
   companion. Settings chooses which power-ups Leon always has when out
-  on its own (higher jump, double jump, glide, dash, wall jump; none by
-  default). It takes the keys only while no text box has the focus: in a
+  on its own (higher jump, double jump, glide, dash, wall jump, small, jet
+  pack; none by default). It takes the keys only while no text box has the focus: in a
   text box, typing works as usual and Leon waits. A key (Enter by default,
   changed in Settings) clicks what Leon stands on, as the mouse would: a
   button, a flow, a tab, a pull request or an issue in a list; two keys (the

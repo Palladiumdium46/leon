@@ -3,6 +3,15 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.13.0
+
+- **Debug mode**: a Settings switch that writes how long Leon's work takes to `logs/leon.log`, to find what makes it slow.
+- **Power-ups**: Small makes Leon fit between lines; Jet pack flies it up while Jump is held. Both can be always-on for Leon alone.
+- **Leon alone**: copy, paste and every key that isn't Leon's work as without it.
+- **Message box**: a click on "⇥ Tab" after the agent's suggestion writes it in.
+- **Leon**: one jump key, Space by default; W no longer jumps (set it in Settings if you want it).
+- **Leon**: scrolling no longer carries flags and power-ups off the bottom of the window.
+
 ## v0.12.13
 
 - **Leon**: Down held after a drop keeps dropping, line after line, with a short pause on each; let go to stay.

@@ -21,7 +21,7 @@ use crate::workspace::Workspace;
 pub(crate) fn message_box(
     input_box: Div,
     text: &Entity<TextareaState>,
-    ghost: Option<AnyElement>,
+    ghosts: impl IntoIterator<Item = AnyElement>,
     settings: impl IntoIterator<Item = AnyElement>,
     end: AnyElement,
 ) -> Div {
@@ -35,7 +35,7 @@ pub(crate) fn message_box(
         .flex_col()
         .gap_2()
         .child(Textarea::new(text).appearance(false))
-        .children(ghost)
+        .children(ghosts)
         .child(
             div()
                 .flex()
@@ -243,6 +243,7 @@ impl Workspace {
             .then(|| s.suggestions.first().cloned())
             .flatten();
         self.show_suggestion(suggestion.as_deref(), window, cx);
+        let tab = Self::suggestion_tab(&self.composer, suggestion.as_deref(), cx);
         // Tab: the first `/` command while the list shows, else the
         // suggestion in an empty box, else a tab.
         let input_box = Self::paste_aware(div(), &self.composer, cx).capture_action(cx.listener(
@@ -275,7 +276,7 @@ impl Workspace {
             .child(message_box(
                 input_box,
                 &self.composer,
-                ghost,
+                ghost.into_iter().chain(tab),
                 [agent, backend, model, effort, permission],
                 end,
             ))

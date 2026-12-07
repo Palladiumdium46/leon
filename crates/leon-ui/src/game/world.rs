@@ -57,9 +57,9 @@ pub(crate) struct World {
     pub quitting: Option<f32>,
     pub events: Vec<Event>,
     /// Seconds left of each power, in `Power::ALL`'s order.
-    left: [f32; 5],
+    left: [f32; 7],
     /// The time each power had when last picked up: its bar's whole.
-    total: [f32; 5],
+    total: [f32; 7],
     /// Seconds still held still (a hit-stop, a dash's freeze).
     hold: f32,
     /// Seconds a dash asked for is still waited for: one asked a moment
@@ -104,8 +104,8 @@ impl World {
             clock: 0.,
             quitting: None,
             events: Vec::new(),
-            left: [0.; 5],
-            total: [0.; 5],
+            left: [0.; 7],
+            total: [0.; 7],
             hold: 0.,
             dash_wait: 0.,
             clicked_at: None,
@@ -236,7 +236,7 @@ impl World {
         self.body.settle(ground, None);
         let r = self.body.rect();
         self.events.push(Event::Spawned {
-            at: (r.x + SIDE / 2., r.bottom()),
+            at: (r.x + r.w / 2., r.bottom()),
         });
     }
 
@@ -259,7 +259,7 @@ impl World {
         let jump = self.input.take_jump();
         let moves = self.body.step(self.input, jump, ground, powers);
         let r = self.body.rect();
-        let at = (r.x + SIDE / 2., r.bottom());
+        let at = (r.x + r.w / 2., r.bottom());
         let happened = [
             moves.jumped.then_some(Event::Jumped { at }),
             moves.double.then_some(Event::Doubled { at }),
@@ -356,8 +356,8 @@ pub(crate) fn stacked(left: f32, time: f32) -> f32 {
 impl World {
     /// No power picked up running any more.
     pub(super) fn clear_powers(&mut self) {
-        self.left = [0.; 5];
-        self.total = [0.; 5];
+        self.left = [0.; 7];
+        self.total = [0.; 7];
     }
 }
 

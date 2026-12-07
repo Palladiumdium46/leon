@@ -77,7 +77,6 @@ fn action(shortcut: Shortcut) -> Option<(Box<dyn Action>, Option<&'static str>)>
         | Shortcut::GameLeft
         | Shortcut::GameRight
         | Shortcut::GameJump
-        | Shortcut::GameJumpAlt
         | Shortcut::GameDown
         | Shortcut::GameDash
         | Shortcut::GameQuit => return None,

@@ -66,10 +66,8 @@ pub enum Shortcut {
     GameLeft,
     /// In the game, run right.
     GameRight,
-    /// In the game, jump.
+    /// In the game, jump; held, a dash's way up.
     GameJump,
-    /// In the game, jump too: a second key for it.
-    GameJumpAlt,
     /// In the game, fall faster; pressed while standing, drop down
     /// through what it stands on, and held on, line after line; with a
     /// dash, its way down.
@@ -82,7 +80,7 @@ pub enum Shortcut {
 
 impl Shortcut {
     /// Every action, in the order Settings lists them.
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 24] = [
         Self::Send,
         Self::Stop,
         Self::AddComment,
@@ -104,7 +102,6 @@ impl Shortcut {
         Self::GameLeft,
         Self::GameRight,
         Self::GameJump,
-        Self::GameJumpAlt,
         Self::GameDown,
         Self::GameDash,
         Self::GameQuit,
@@ -119,12 +116,9 @@ impl Shortcut {
     /// Where one of Leon's keys works; `None` for the app's.
     pub fn leon_scope(self) -> Option<LeonScope> {
         match self {
-            Self::GameLeft
-            | Self::GameRight
-            | Self::GameJump
-            | Self::GameJumpAlt
-            | Self::GameDown
-            | Self::GameDash => Some(LeonScope::Both),
+            Self::GameLeft | Self::GameRight | Self::GameJump | Self::GameDown | Self::GameDash => {
+                Some(LeonScope::Both)
+            }
             Self::ToggleCompanion
             | Self::LeaveTextBox
             | Self::ClickUnderLeon
@@ -170,7 +164,6 @@ impl Shortcut {
             Self::GameLeft => "game_left",
             Self::GameRight => "game_right",
             Self::GameJump => "game_jump",
-            Self::GameJumpAlt => "game_jump_alt",
             Self::GameDown => "game_down",
             Self::GameDash => "game_dash",
             Self::GameQuit => "game_quit",
@@ -206,7 +199,6 @@ impl Shortcut {
             Self::GameLeft => "Left",
             Self::GameRight => "Right",
             Self::GameJump => "Jump",
-            Self::GameJumpAlt => "Jump, 2nd key",
             Self::GameDown => "Down",
             Self::GameDash => "Dash",
             Self::GameQuit => "Quit the game",
@@ -236,7 +228,6 @@ impl Shortcut {
             Self::GameLeft => "a",
             Self::GameRight => "d",
             Self::GameJump => "space",
-            Self::GameJumpAlt => "w",
             Self::GameDown => "s",
             Self::GameDash => "shift",
         }

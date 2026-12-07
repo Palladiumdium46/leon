@@ -242,7 +242,7 @@ fn the_dash_bursts_once_per_time_in_the_air() {
     );
     assert!(body.grounded() && body.can_dash(dash), "back on landing");
     // Up and right: 8 ways, the same speed.
-    body.start_dash(held(&[Key::Right, Key::JumpAlt]));
+    body.start_dash(held(&[Key::Right, Key::Jump]));
     assert!((body.vx.hypot(body.vy) - 800.).abs() < 1. && body.vy < 0.);
 }
 

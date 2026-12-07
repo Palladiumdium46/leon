@@ -124,6 +124,25 @@ impl Workspace {
                  CLI picked in the new-conversation form.",
                 Self::cli_order(&settings, cx),
             ))
+            .child(section(
+                "Debug mode",
+                "Leon writes how long its work takes to logs/leon.log in its data \
+                 folder: slow steps, how long your actions wait, slow redraws. No \
+                 message, prompt or diff goes in it. For finding what makes Leon slow.",
+                crate::settings_keys::tick_box(
+                    "debug-mode".into(),
+                    "Write timings to the log",
+                    (
+                        settings.debug,
+                        Settings {
+                            debug: !settings.debug,
+                            ..settings.clone()
+                        },
+                    ),
+                    cx,
+                )
+                .into_any_element(),
+            ))
             .children(path.map(|path| {
                 div()
                     .text_size(crate::theme::rem(12.))

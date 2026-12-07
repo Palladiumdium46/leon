@@ -27,6 +27,9 @@ pub struct Settings {
     /// `companion.powers`: the power-ups Leon always has when out on its
     /// own (GAME-2), in [`CompanionPower::ALL`]'s order; none by default.
     pub companion_powers: Vec<CompanionPower>,
+    /// `debug.enabled`: Leon writes how long its work takes to its log
+    /// file, to find what is slow (SETTINGS-6); off by default.
+    pub debug: bool,
 }
 
 /// A power-up Leon can always have when out on its own (GAME-2).
@@ -42,16 +45,22 @@ pub enum CompanionPower {
     Dash,
     /// Sliding down walls and kicking off them.
     WallJump,
+    /// Half its size, to fit between lines.
+    Small,
+    /// Flying up while the jump key is held in the air.
+    JetPack,
 }
 
 impl CompanionPower {
     /// Every one, in the order Settings shows them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::HigherJump,
         Self::DoubleJump,
         Self::Glide,
         Self::Dash,
         Self::WallJump,
+        Self::Small,
+        Self::JetPack,
     ];
 
     /// As the config file writes it.
@@ -62,6 +71,8 @@ impl CompanionPower {
             Self::Glide => "glide",
             Self::Dash => "dash",
             Self::WallJump => "wall_jump",
+            Self::Small => "small",
+            Self::JetPack => "jet_pack",
         }
     }
 
@@ -78,6 +89,8 @@ impl CompanionPower {
             Self::Glide => "Glide",
             Self::Dash => "Dash",
             Self::WallJump => "Wall jump",
+            Self::Small => "Small",
+            Self::JetPack => "Jet pack",
         }
     }
 }

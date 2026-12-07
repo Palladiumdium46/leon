@@ -7,29 +7,20 @@
 pub(crate) enum Key {
     Left,
     Right,
+    /// Jumps; held, also "up" for a dash.
     Jump,
-    /// The second key that jumps; also "up" for a dash.
-    JumpAlt,
     Down,
     Dash,
 }
 
 impl Key {
-    pub(crate) const ALL: [Self; 6] = [
-        Self::Left,
-        Self::Right,
-        Self::Jump,
-        Self::JumpAlt,
-        Self::Down,
-        Self::Dash,
-    ];
+    pub(crate) const ALL: [Self; 5] = [Self::Left, Self::Right, Self::Jump, Self::Down, Self::Dash];
 
     fn bit(self) -> u8 {
         match self {
             Self::Left => 1,
             Self::Right => 2,
             Self::Jump => 4,
-            Self::JumpAlt => 8,
             Self::Down => 16,
             Self::Dash => 32,
         }
@@ -51,7 +42,7 @@ impl Input {
             return;
         }
         match key {
-            Key::Jump | Key::JumpAlt => self.jumped |= !self.jumping(),
+            Key::Jump => self.jumped |= !self.jumping(),
             Key::Dash => self.dashed = true,
             Key::Left | Key::Right | Key::Down => {}
         }
@@ -82,15 +73,15 @@ impl Input {
         on(Key::Right) - on(Key::Left)
     }
 
-    /// -1 up (the second jump key), 1 down, 0 both or neither: a dash's
-    /// way up or down.
+    /// -1 up (Jump held), 1 down, 0 both or neither: a dash's way up or
+    /// down.
     pub(crate) fn vertical(self) -> f32 {
         let on = |key| if self.held(key) { 1. } else { 0. };
-        on(Key::Down) - on(Key::JumpAlt)
+        on(Key::Down) - on(Key::Jump)
     }
 
     pub(crate) fn jumping(self) -> bool {
-        self.held(Key::Jump) || self.held(Key::JumpAlt)
+        self.held(Key::Jump)
     }
 
     pub(crate) fn down(self) -> bool {
@@ -119,14 +110,10 @@ mod tests {
         input.press(Key::Jump);
         assert!(input.take_jump());
         assert!(!input.take_jump(), "a repeat is not a new jump");
-        // The other jump key while the first is down: still one jump.
-        input.press(Key::JumpAlt);
-        assert!(!input.take_jump());
         input.release(Key::Jump);
-        assert!(input.jumping(), "the other key still holds it");
-        input.release(Key::JumpAlt);
-        input.press(Key::JumpAlt);
-        assert!(input.take_jump());
+        assert!(!input.jumping());
+        input.press(Key::Jump);
+        assert!(input.take_jump(), "pressed again: a new jump");
         input.press(Key::Dash);
         input.press(Key::Dash);
         assert!(input.take_dash());
@@ -140,7 +127,7 @@ mod tests {
             (&[Key::Left], -1., 0.),
             (&[Key::Right], 1., 0.),
             (&[Key::Left, Key::Right], 0., 0.),
-            (&[Key::JumpAlt, Key::Right], 1., -1.),
+            (&[Key::Jump, Key::Right], 1., -1.),
             (&[Key::Down], 0., 1.),
         ];
         for (keys, across, up_down) in cases {

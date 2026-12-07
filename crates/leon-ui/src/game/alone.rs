@@ -75,6 +75,8 @@ pub(crate) fn powers_of(chosen: &[CompanionPower]) -> Powers {
             CompanionPower::Glide => Power::Glide,
             CompanionPower::Dash => Power::Dash,
             CompanionPower::WallJump => Power::Wall,
+            CompanionPower::Small => Power::Small,
+            CompanionPower::JetPack => Power::Jet,
         };
         power.add_to(powers)
     })

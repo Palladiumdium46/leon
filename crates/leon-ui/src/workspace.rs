@@ -168,7 +168,16 @@ impl Workspace {
             while snapshots.changed().await.is_ok() {
                 let next = Arc::clone(&snapshots.borrow_and_update());
                 if this
-                    .update(cx, |view, cx| view.on_snapshot(next, cx))
+                    .update(cx, |view, cx| {
+                        // How long applying an update takes (SETTINGS-6).
+                        let started = std::time::Instant::now();
+                        view.on_snapshot(next, cx);
+                        leon_core::perf::slow(
+                            "applying an update",
+                            started.elapsed(),
+                            leon_core::perf::SLOW,
+                        );
+                    })
                     .is_err()
                 {
                     break;
@@ -179,7 +188,7 @@ impl Workspace {
             TextareaState::new(window, cx)
                 .auto_grow(1, 10)
                 .submit_on_enter(true)
-                .placeholder(crate::message_input::PLACEHOLDER)
+                .placeholder(crate::suggestion::PLACEHOLDER)
         });
         let form_text = cx.new(|cx| {
             TextareaState::new(window, cx)
@@ -238,7 +247,7 @@ impl Workspace {
             tabs: HashMap::new(),
             composer,
             focus: cx.focus_handle(),
-            composer_placeholder: crate::message_input::PLACEHOLDER.into(),
+            composer_placeholder: crate::suggestion::PLACEHOLDER.into(),
             form_text,
             search,
             todos,
@@ -467,6 +476,21 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // How long building the drawing takes (SETTINGS-6).
+        let started = std::time::Instant::now();
+        let drawn = self.draw(window, cx);
+        leon_core::perf::slow(
+            "building a redraw",
+            started.elapsed(),
+            leon_core::perf::SLOW,
+        );
+        drawn
+    }
+}
+
+impl Workspace {
+    /// The whole window's drawing.
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         // Drawn again: the views shown say again what is solid (GAME-1).
         *self.game_kept.objects.borrow_mut() = crate::game::Shapes::default();
         self.flow.shown = None;

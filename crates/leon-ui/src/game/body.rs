@@ -2,7 +2,10 @@
 //! little grace (coyote time, a buffered jump, a variable height, a hang
 //! at the top), and what the powers add: a higher jump, a double jump, a
 //! glide, the dash, the wall slide and jump. How a move meets the ground
-//! is `collide`'s. One step is `STEP`; the numbers are in `tuning`.
+//! is `collide`'s. One step is `STEP`; the numbers are in `tuning`. The
+//! small and jet pack powers, and the fall, are `powered`'s.
+
+mod powered;
 
 use super::collide::{self, Through, Upright};
 use super::ground::Ground;
@@ -11,9 +14,9 @@ use super::lift::{self, Lift};
 pub(crate) use super::power::{Drop, Moves, Powers};
 use super::rect::Rect;
 use super::tuning::{
-    AIR_CONTROL, BUFFER, COYOTE, DASH_END, DASH_SPEED, DASH_TIME, DOUBLE_SPEED, FALL_BRAKE,
-    FAST_FALL, GLIDE_FALL, GLIDE_RUN, GRAVITY, HIGH_SPEED, JUMP_BOOST, JUMP_SPEED, MAX_FALL, RUN,
-    RUN_ACCEL, RUN_REDUCE, SIDE, SLIDE, STEP, WALL_FORCE, WALL_KICK, WALL_REACH, approach, rise,
+    AIR_CONTROL, BUFFER, COYOTE, DASH_END, DASH_SPEED, DASH_TIME, DOUBLE_SPEED, GLIDE_RUN,
+    HIGH_SPEED, JET_ROOM, JUMP_BOOST, JUMP_SPEED, MAX_FALL, RUN, RUN_ACCEL, RUN_REDUCE, SIDE, STEP,
+    WALL_FORCE, WALL_KICK, WALL_REACH, approach, rise,
 };
 
 /// A drop through the ground starts at this speed down.
@@ -44,6 +47,10 @@ pub(crate) struct Body {
     pub prev: (f32, f32),
     /// -1 or 1: the way it last ran.
     pub facing: f32,
+    /// Its side: `SIDE`, smaller with the small power.
+    side: f32,
+    /// Flying on the jet pack: the jump held in the air with the power.
+    jetting: bool,
     grounded: bool,
     support: Option<Rect>,
     coyote: f32,
@@ -76,6 +83,8 @@ impl Body {
             vy: 0.,
             prev: (x, y),
             facing: 1.,
+            side: SIDE,
+            jetting: false,
             grounded: false,
             support: None,
             coyote: 0.,
@@ -95,7 +104,17 @@ impl Body {
     }
 
     pub(crate) fn rect(&self) -> Rect {
-        Rect::square(self.x, self.y, SIDE)
+        Rect::square(self.x, self.y, self.side)
+    }
+
+    /// Its side now: smaller while the small power lasts.
+    pub(crate) fn side(&self) -> f32 {
+        self.side
+    }
+
+    /// Whether it flies on the jet pack.
+    pub(crate) fn jetting(&self) -> bool {
+        self.jetting
     }
 
     pub(crate) fn grounded(&self) -> bool {
@@ -179,6 +198,7 @@ impl Body {
     ) -> Moves {
         let mut moves = Moves::default();
         self.prev = (self.x, self.y);
+        self.resize(powers, ground);
         // Just kicked off a wall: no control a moment, the kick's speed
         // kept, facing away.
         let kicked = match &mut self.forced {
@@ -240,6 +260,8 @@ impl Body {
         self.sliding = slide.map(|_| self.sliding.unwrap_or(0.) + STEP);
         if self.dash.is_none() {
             self.fall(input, powers);
+        } else {
+            self.jetting = false;
         }
         let speed = self.vy;
         self.travel(input, ground);
@@ -343,31 +365,19 @@ impl Body {
         self.vy = self.lift.let_go(self.vy, input.jumping());
     }
 
-    fn fall(&mut self, input: Input, powers: Powers) {
-        self.vy += GRAVITY * self.lift.gravity(self.vy, input.jumping()) * STEP;
-        self.gliding = powers.glide && input.jumping() && self.vy > 0. && !self.grounded;
-        let (slow, fast, time) = SLIDE;
-        let most = if let Some(slid) = self.sliding {
-            slow + (fast - slow) * (slid / time).min(1.)
-        } else if self.gliding {
-            GLIDE_FALL
-        } else if input.down() {
-            FAST_FALL
-        } else {
-            MAX_FALL
-        };
-        if self.vy > most {
-            self.vy = (self.vy - FALL_BRAKE * STEP).max(most);
-        }
-    }
-
     /// How much higher it can still rise.
     fn room(&self, input: Input) -> f32 {
         if let Some(dash) = self.dash {
             return dash.left.max(0.) * DASH_SPEED * -dash.way.1.min(0.)
                 + rise(DASH_END, 1., false);
         }
-        self.lift.room(self.vy, input.jumping())
+        let room = self.lift.room(self.vy, input.jumping());
+        // On the jet pack, a line over its head is gone through.
+        if self.jetting {
+            room.max(JET_ROOM)
+        } else {
+            room
+        }
     }
 
     /// Moves it by its speed for a step, against the ground.

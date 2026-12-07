@@ -82,6 +82,7 @@ mod sound;
 mod spinner;
 mod sprints;
 mod steady;
+mod suggestion;
 mod syntax;
 #[cfg(test)]
 mod test_data;

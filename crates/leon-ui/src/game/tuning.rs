@@ -88,8 +88,17 @@ pub(crate) const WALL_KICK: f32 = 200.;
 pub(crate) const WALL_FORCE: f32 = 0.09;
 
 /// How long each power lasts: higher jump, double jump, glide, dash, wall
-/// jump.
-pub(crate) const POWER_TIME: [f32; 5] = [15., 20., 15., 15., 20.];
+/// jump, small, jet pack.
+pub(crate) const POWER_TIME: [f32; 7] = [15., 20., 15., 15., 20., 15., 12.];
+
+/// Small: the square's side while it lasts, about half of `SIDE`, under a
+/// line's gap of text.
+pub(crate) const SMALL_SIDE: f32 = 6.;
+/// The jet pack: the climb it holds while the jump is held in the air, how
+/// fast it gets there, and how far up through a line it may then go.
+pub(crate) const JET_CLIMB: f32 = 250.;
+pub(crate) const JET_THRUST: f32 = 2400.;
+pub(crate) const JET_ROOM: f32 = 30.;
 /// Hit-stops: reaching a destination, picking a power up.
 pub(crate) const REACH_STOP: f32 = 0.05;
 pub(crate) const PICK_STOP: f32 = 0.04;

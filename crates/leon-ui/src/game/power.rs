@@ -12,6 +12,8 @@ pub(crate) struct Powers {
     pub glide: bool,
     pub dash: bool,
     pub wall: bool,
+    pub small: bool,
+    pub jet: bool,
 }
 
 /// What a step did, for the animation.
@@ -51,15 +53,21 @@ pub(crate) enum Power {
     Dash,
     /// It slides down walls and kicks off them.
     Wall,
+    /// It is half its size: it fits between lines.
+    Small,
+    /// Holding the jump in the air flies it up.
+    Jet,
 }
 
 impl Power {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::High,
         Self::Double,
         Self::Glide,
         Self::Dash,
         Self::Wall,
+        Self::Small,
+        Self::Jet,
     ];
 
     pub(crate) fn label(self) -> &'static str {
@@ -69,6 +77,8 @@ impl Power {
             Self::Glide => "Glide",
             Self::Dash => "Dash",
             Self::Wall => "Wall jump",
+            Self::Small => "Small",
+            Self::Jet => "Jet pack",
         }
     }
 
@@ -79,6 +89,8 @@ impl Power {
             Self::Glide => 2,
             Self::Dash => 3,
             Self::Wall => 4,
+            Self::Small => 5,
+            Self::Jet => 6,
         }
     }
 
@@ -90,6 +102,8 @@ impl Power {
             Self::Glide => powers.glide = true,
             Self::Dash => powers.dash = true,
             Self::Wall => powers.wall = true,
+            Self::Small => powers.small = true,
+            Self::Jet => powers.jet = true,
         }
         powers
     }

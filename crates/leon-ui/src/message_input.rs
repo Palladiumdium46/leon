@@ -4,7 +4,7 @@
 
 use gpui::{
     AnyElement, App, ContentMask, Context, Entity, ExternalPaths, Focusable, IntoElement,
-    SharedString, TextAlign, TextRun, Window, canvas, deferred, div, point, prelude::*,
+    TextAlign, TextRun, Window, canvas, deferred, div, point, prelude::*,
 };
 use gpui_component::input::{InlineToken, InputContent, Paste, TextareaState};
 use leon_core::ports::SlashCommand;
@@ -332,42 +332,6 @@ impl Workspace {
         // The box's text size, out of the box's layout.
         Some(deferred(div().absolute().text_sm().child(ghost.size_0())).into_any_element())
     }
-
-    /// The agent's suggested next message (CONV-10) shows as the message
-    /// box's placeholder while the box is empty; Tab writes it in.
-    pub(crate) fn show_suggestion(
-        &mut self,
-        suggestion: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let placeholder = suggestion.map_or_else(
-            || SharedString::from(PLACEHOLDER),
-            |text| SharedString::from(format!("{text}    ⇥ Tab")),
-        );
-        // Set only when it changes: setting it redraws the box.
-        if self.composer_placeholder != placeholder {
-            self.composer_placeholder = placeholder.clone();
-            self.composer.update(cx, |state, cx| {
-                state.set_placeholder(placeholder, window, cx);
-            });
-        }
-    }
-
-    /// Tab in an empty message box: writes the suggestion in; otherwise Tab
-    /// does what it does in a text box.
-    pub(crate) fn accept_suggestion(
-        &mut self,
-        text: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !text_of(&self.composer, cx).is_empty() {
-            return;
-        }
-        cx.stop_propagation();
-        write_in(&self.composer, text.to_owned(), window, cx);
-    }
 }
 
 /// Puts `text` in `input`, the caret after it.
@@ -383,9 +347,6 @@ pub(crate) fn write_in(
         state.set_selected_range(end..end, cx);
     });
 }
-
-/// The message box's placeholder without a suggestion.
-pub(crate) const PLACEHOLDER: &str = "Message the agent";
 
 #[cfg(test)]
 mod tests {

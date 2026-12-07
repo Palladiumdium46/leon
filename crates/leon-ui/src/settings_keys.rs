@@ -154,26 +154,12 @@ impl Workspace {
                     .collect(),
                 ..settings.clone()
             };
-            let (glyph, color) = if on {
-                (Icon::Passed, theme::ok())
-            } else {
-                (Icon::Pending, theme::fg_muted())
-            };
-            div()
-                .id(SharedString::from(format!("companion-{}", power.id())))
-                .flex()
-                .items_center()
-                .gap(theme::rem(6.))
-                .cursor_pointer()
-                .hover(|s| s.opacity(0.7))
-                .child(icon(glyph, color, 16.))
-                .child(
-                    div()
-                        .text_size(theme::rem(13.))
-                        .text_color(theme::fg_muted())
-                        .child(power.label()),
-                )
-                .on_click(cx.listener(move |this, _, _, _| this.save(next.clone())))
+            tick_box(
+                SharedString::from(format!("companion-{}", power.id())),
+                power.label(),
+                (on, next),
+                cx,
+            )
         });
         div()
             .flex()
@@ -189,4 +175,35 @@ impl Workspace {
             .children(boxes)
             .into_any_element()
     }
+}
+
+/// A setting's box (the to-do box: ticked `Passed` in `ok`, else
+/// `Pending`), its label beside it; a click saves `next`, the settings
+/// with it switched.
+pub(crate) fn tick_box(
+    id: SharedString,
+    label: &'static str,
+    (on, next): (bool, Settings),
+    cx: &mut Context<Workspace>,
+) -> gpui::Stateful<gpui::Div> {
+    let (glyph, color) = if on {
+        (Icon::Passed, theme::ok())
+    } else {
+        (Icon::Pending, theme::fg_muted())
+    };
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(theme::rem(6.))
+        .cursor_pointer()
+        .hover(|s| s.opacity(0.7))
+        .child(icon(glyph, color, 16.))
+        .child(
+            div()
+                .text_size(theme::rem(13.))
+                .text_color(theme::fg_muted())
+                .child(label),
+        )
+        .on_click(cx.listener(move |this, _, _, _| this.save(next.clone())))
 }

@@ -14,6 +14,8 @@ const WALL: Powers = Powers {
     glide: false,
     dash: false,
     wall: true,
+    small: false,
+    jet: false,
 };
 
 #[test]

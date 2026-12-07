@@ -3,6 +3,7 @@
 
 mod about;
 mod editors;
+mod logs;
 mod update;
 
 use std::ffi::OsString;
@@ -11,11 +12,16 @@ use std::time::Instant;
 
 use anyhow::Context as _;
 use leon_domain::Settings;
-use tracing_subscriber::EnvFilter;
 
 fn main() -> anyhow::Result<()> {
     let started = Instant::now();
-    init_tracing();
+    // The app's debug log (SETTINGS-6); the helpers Leon starts log to
+    // stderr only.
+    let helper = matches!(std::env::args().nth(1).as_deref(), Some("mcp" | "hold"));
+    let log_file = dirs::data_dir()
+        .filter(|_| !helper)
+        .map(|dir| dir.join("leon").join("logs").join("leon.log"));
+    let debug_log = logs::init(log_file);
     // A coding CLI inside Leon starts `leon mcp` as its MCP server (P10).
     if std::env::args().nth(1).as_deref() == Some("mcp") {
         return leon_app_tools::bridge().context("running the MCP bridge for Leon's tools");
@@ -80,6 +86,9 @@ fn main() -> anyhow::Result<()> {
         editors: Arc::new(editors::LocalEditors::new(login_path)),
     };
     let core = leon_core::start(runtime.handle(), ports, settings);
+    if let Some(switch) = debug_log {
+        logs::follow(runtime.handle(), &core, switch);
+    }
     match leon_app_tools::serve(runtime.handle(), &socket, core.app_tools()) {
         Ok(()) => {}
         Err(error @ leon_app_tools::Error::InUse { .. }) => {
@@ -164,14 +173,6 @@ fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
-}
-
-fn init_tracing() {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(std::io::stderr)
-        .init();
 }
 
 /// User settings (P9), the config file's path and its problems. Problems are

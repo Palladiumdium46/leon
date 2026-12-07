@@ -465,10 +465,12 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   size) and falling back to the shortest way out let the square through
   a box. The
   rest is pure and tested without GPUI: `game/input.rs` (keys held),
-  `game/tuning.rs` (the feel's numbers), `game/power.rs` (the five powers,
+  `game/tuning.rs` (the feel's numbers), `game/power.rs` (the seven powers,
   a step's and a frame's events), `game/body.rs` (the square's physics:
   fixed 1/120 s steps, coyote time, a buffered and variable jump, and the
-  powers: higher and double jump, glide, dash, wall slide and jump),
+  powers: higher and double jump, glide, dash, wall slide and jump; its
+  size, the jet pack and the fall in `game/body/powered.rs`: small at once,
+  grown back only where the whole square fits, its feet and middle kept),
   `game/collide.rs` (moves against the ground: corner and ledge help, up
   through a line or a box only when the square lands on top within its
   jump, down through what it stands on with Down and Jump only when it
@@ -500,7 +502,8 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   `game/pose.rs` (squash and stretch springs, lean, drift, breathing,
   eyes, flips). `game/play.rs` runs a frame and holds what it draws,
   shared with the paint closure (`Rc<RefCell<…>>`, nothing cloned per
-  frame); `game/paint.rs` draws, the square through
+  frame); `game/marks.rs` holds the powers' colours and marks;
+  `game/paint.rs` draws, the square through
   `spinner::square_outline`, between its last two steps; `game/hud.rs`
   lays out the floating words; `game/card.rs` places the game's card
   (dragged by its title bar, inside the window, folded, closed to quit)
@@ -533,9 +536,9 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   let go alone is let through (caught, it stopped the modifiers' change
   from reaching the game, so Dash stayed down and its next press was
   lost); opening it moves the focus off any text box. Leon alone
-  (`alone_route`) takes keys only while no text box has the keyboard (any
-  focus but the workspace's), leaves Esc and the game's shortcut to the
-  app, takes no focus, and a click out of a text box, or its key to leave
+  (`alone_route`) takes only its own keys (its moves, its click, its
+  scroll) and only while no text box has the keyboard; every other key
+  (copy, paste, Esc, Tab, the game's shortcut) is the app's, takes no focus, and a click out of a text box, or its key to leave
   one (`LeaveTextBox`, Esc by default: after closing what is open on top,
   before Stop; `game_keys::escape_job`), gives the keyboard back to the
   workspace. Its click key (`ClickUnderLeon`, Enter by default) sends the
@@ -612,3 +615,16 @@ Agents measure against them; they are not features.
 - `~/.config/leon/config.toml`, `<project>/.leon/config.toml` — TOML, versioned.
   A bad value warns and uses the default; the app always starts.
 - App data: SQLite (`rusqlite`, WAL) in the platform data folder.
+
+## Debug log (SETTINGS-6)
+
+`crates/leon/src/logs.rs` sets tracing up: info and up to stderr (or as
+`RUST_LOG` says), and a second layer writing Leon's crates at debug to
+`logs/leon.log` in the data folder behind a reloadable filter, off at
+first; a task follows the snapshots and switches it as `Settings::debug`
+changes (`debug.enabled` in the config file). The timings come from
+`leon_core::perf`: the core loop times each step and the publish after it,
+an intent carries when it was sent (`CoreHandle::send`), `blocking` names
+its caller, `ensure_live` times a CLI's start; the UI times applying each
+snapshot and building each redraw. A step is named (its variant, from its
+`Debug` form cut at the name) only while the debug log is on.

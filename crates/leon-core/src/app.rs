@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
 use leon_domain::{
     BackendKind, ConversationId, ConversationSettings, Entry, FlowId, REPLACES, Rewind, Settings,
@@ -55,7 +56,9 @@ pub struct Ports {
 #[derive(Debug, Clone)]
 pub struct CoreHandle {
     snapshots: watch::Receiver<Arc<Snapshot>>,
-    intents: UnboundedSender<Intent>,
+    /// Each intent with when it was sent: the debug log says how long it
+    /// waited (SETTINGS-6).
+    intents: UnboundedSender<(Instant, Intent)>,
     tools: AppToolSender,
 }
 
@@ -73,7 +76,7 @@ impl CoreHandle {
 
     /// Asks the core to do something. Ignored once the core has stopped.
     pub fn send(&self, intent: Intent) {
-        let _ = self.intents.send(intent);
+        let _ = self.intents.send((Instant::now(), intent));
     }
 
     /// Where the app's MCP server sends agents' tool calls (P10).
@@ -151,8 +154,8 @@ pub fn start(runtime: &Handle, ports: Ports, settings: Settings) -> CoreHandle {
 pub struct Detached {
     /// Publishes snapshots to the handle.
     pub publish: watch::Sender<Arc<Snapshot>>,
-    /// Intents sent through the handle.
-    pub intents: UnboundedReceiver<Intent>,
+    /// Intents sent through the handle, each with when.
+    pub intents: UnboundedReceiver<(Instant, Intent)>,
 }
 
 /// A handle with no core behind it: the caller publishes snapshots and reads
@@ -209,14 +212,23 @@ pub(crate) struct Core {
 }
 
 /// Runs a blocking store call without stalling the async workers.
+#[track_caller]
 pub(crate) fn blocking<T>(f: impl FnOnce() -> T) -> T {
-    tokio::task::block_in_place(f)
+    let at = std::panic::Location::caller();
+    let started = Instant::now();
+    let out = tokio::task::block_in_place(f);
+    crate::perf::slow(
+        &format!("blocking call at {at}"),
+        started.elapsed(),
+        crate::perf::SLOW,
+    );
+    out
 }
 
 impl Core {
     async fn run(
         mut self,
-        mut intents: UnboundedReceiver<Intent>,
+        mut intents: UnboundedReceiver<(Instant, Intent)>,
         mut events: UnboundedReceiver<ConversationEvent>,
         mut internal: UnboundedReceiver<Internal>,
         mut tools: UnboundedReceiver<AppToolRequest>,
@@ -231,16 +243,49 @@ impl Core {
         // The doctor's first run waits for the binary: Leon's tools must
         // listen first, or it reports them down at every start.
         loop {
-            tokio::select! {
+            // Each step timed for the debug log (SETTINGS-6), named only
+            // when it is on.
+            let started;
+            let step = tokio::select! {
                 intent = intents.recv() => match intent {
-                    Some(intent) => self.apply(intent),
+                    Some((sent, intent)) => {
+                        started = Instant::now();
+                        let step = crate::perf::on().then(|| crate::perf::name(&intent));
+                        if let Some(step) = &step {
+                            crate::perf::slow(&format!("{step} waited"), started - sent, crate::perf::SLOW);
+                        }
+                        self.apply(intent);
+                        step
+                    }
                     None => break,
                 },
-                Some((conversation, event)) = events.recv() => self.on_event(conversation, event),
-                Some(message) = internal.recv() => self.on_internal(message),
-                Some(request) = tools.recv() => self.on_tool(request),
-            }
+                Some((conversation, event)) = events.recv() => {
+                    started = Instant::now();
+                    self.on_event(conversation, event);
+                    Some("agent event".to_owned())
+                }
+                Some(message) = internal.recv() => {
+                    started = Instant::now();
+                    let step = crate::perf::on().then(|| crate::perf::name(&message));
+                    self.on_internal(message);
+                    step
+                }
+                Some(request) = tools.recv() => {
+                    started = Instant::now();
+                    self.on_tool(request);
+                    Some("agent tool call".to_owned())
+                }
+            };
+            let published = Instant::now();
             self.publish();
+            if crate::perf::on() {
+                let slow = |what: &str, took| crate::perf::slow(what, took, crate::perf::SLOW);
+                slow("publishing the state", published.elapsed());
+                slow(
+                    &format!("core step {}", step.unwrap_or_default()),
+                    started.elapsed(),
+                );
+            }
         }
     }
 
@@ -854,7 +899,14 @@ impl Core {
         let Some(spec) = self.session_spec(id) else {
             return false;
         };
-        match self.ports.backends.start(spec) {
+        let starting = Instant::now();
+        let started = self.ports.backends.start(spec);
+        crate::perf::slow(
+            "starting an agent's CLI",
+            starting.elapsed(),
+            crate::perf::SLOW,
+        );
+        match started {
             Ok(channel) => {
                 self.pump(id, channel);
                 true

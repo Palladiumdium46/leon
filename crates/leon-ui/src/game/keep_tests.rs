@@ -188,3 +188,61 @@ fn under_a_scrim_things_go_only_in_its_panel() {
     assert!(panel.contains(&world.goal), "{:?}", world.goal);
     assert!(moved(&world), "seen going");
 }
+
+/// Scrolling up and down a page of lines, by small and big steps: the flag
+/// and the power-ups always stay in the window, none lost. A line scrolled
+/// near the bottom once carried its flag past the window's edge, a few
+/// pixels at a time.
+#[test]
+fn scrolling_keeps_the_flag_and_power_ups_in_the_window() {
+    use super::rng::Rng;
+    let lines: Vec<Rect> = (0..60_u8)
+        .map(|k| {
+            let indent = f32::from(k % 3) * 30.;
+            let width = 300. + f32::from(k % 5) * 40.;
+            Rect::new(40. + indent, 20. + f32::from(k) * 22., width, 12.)
+        })
+        .collect();
+    let page = |offset: f32| {
+        let mut ground = Ground::new(800., 500.);
+        let shown: Vec<Rect> = lines
+            .iter()
+            .map(|r| r.shifted(0., offset))
+            .filter(|r| r.y > 0. && r.bottom() < 500.)
+            .collect();
+        ground.rebuild(800., 500., &shown);
+        ground
+    };
+    let inside = |r: &Rect| r.x >= 0. && r.y >= 0. && r.right() <= 800. && r.bottom() <= 500.;
+    for seed in 1..=60_u64 {
+        let mut rng = Rng::new(seed);
+        let mut offset = 0.;
+        let mut g = page(offset);
+        let mut world = World::new(&g, seed, false);
+        let pickups = world.pickups.len();
+        for frame in 0..300 {
+            let step = [-60., -30., -8., -3., 0., 3., 8., 30., 60.][rng.below(9)];
+            offset = f32::clamp(offset + step, -1000., 200.);
+            let next = page(offset);
+            world.ground_changed(&g, &next);
+            g = next;
+            assert!(
+                inside(&world.goal),
+                "seed {seed} frame {frame}: flag {:?}",
+                world.goal
+            );
+            for p in &world.pickups {
+                assert!(
+                    inside(&p.at),
+                    "seed {seed} frame {frame}: power-up {:?}",
+                    p.at
+                );
+            }
+            assert_eq!(
+                world.pickups.len(),
+                pickups,
+                "seed {seed} frame {frame}: one lost"
+            );
+        }
+    }
+}

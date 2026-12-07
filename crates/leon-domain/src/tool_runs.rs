@@ -251,4 +251,16 @@ mod tests {
             }
         );
     }
+
+    /// A command folds the same while it runs and once done: it never
+    /// shows on its own line, even for a moment, as it ends (CONV-20).
+    #[test]
+    fn a_command_folds_the_same_running_and_done() {
+        let running = [you(), text(), tool("Ran", None, false), text()];
+        let done = [you(), text(), tool("Ran", Some("ok"), false), text()];
+        let failed = [you(), text(), tool("Ran", Some("no"), true), text()];
+        assert_eq!(fold_turns(&running), fold_turns(&done));
+        assert_eq!(fold_turns(&running), fold_turns(&failed));
+        assert_eq!(fold_turns(&running)[2], Shown::Folded);
+    }
 }

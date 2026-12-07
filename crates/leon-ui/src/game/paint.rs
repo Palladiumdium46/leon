@@ -4,14 +4,16 @@
 //! are; nothing shows the ground. All of it is paths, which the ground
 //! never reads (`scene`): what the game draws is never ground.
 
-use gpui::{PathBuilder, Pixels, Point, Rgba, Window, point, px};
+use gpui::{PathBuilder, Rgba, Window, point, px};
 
 use super::fx::{ABSORB, Tint, back_out, ease_out};
+pub(crate) use super::marks::{draw_mark, power_colour};
+use super::marks::{fill_rect, pt, triangle};
 use super::play::{POP_TIME, Play};
 use super::pose::{EYES, Shape};
 use super::rect::Rect;
 use super::tuning::SIDE;
-use super::world::{ITEM, NEXT_GOAL, Pickup, Power};
+use super::world::{ITEM, NEXT_GOAL, Pickup};
 use crate::spinner::{fill_outline, square_outline};
 use crate::theme;
 
@@ -40,7 +42,8 @@ fn hint(play: &Play, window: &mut Window) {
         return;
     }
     let (x, y) = world.drawn_at();
-    let (sx, sy) = (x + SIDE / 2., y + SIDE / 2.);
+    let half = world.body.side() / 2.;
+    let (sx, sy) = (x + half, y + half);
     let (gx, gy) = world.goal.centre();
     let (dx, dy) = (gx - sx, gy - sy);
     let d = dx.hypot(dy);
@@ -80,17 +83,6 @@ const TIMER_RADIUS: f32 = 11.;
 /// life.
 const BEACON: (f32, f32) = (1.5, 0.9);
 
-/// The colour of a power: its marks, its ring, its outline.
-pub(crate) fn power_colour(power: Power) -> Rgba {
-    match power {
-        Power::High => theme::agent_color(3),
-        Power::Double => theme::agent_color(1),
-        Power::Glide => theme::agent_color(2),
-        Power::Dash => theme::agent_color(6),
-        Power::Wall => theme::agent_color(4),
-    }
-}
-
 fn tint(tint: Tint) -> Rgba {
     match tint {
         Tint::Dust => theme::fg_muted(),
@@ -112,14 +104,11 @@ fn faded(colour: Rgba, alpha: f32) -> Rgba {
     }
 }
 
-fn pt((x, y): (f32, f32)) -> Point<Pixels> {
-    point(px(x), px(y))
-}
-
 /// Paints the game's pieces, the square last.
 pub(super) fn paint(play: &Play, window: &mut Window) {
     let world = &play.world;
     let now = world.clock;
+    let side = world.body.side();
     // Leon alone: no flag, no hint, no power-up.
     if world.in_game() {
         goal(play, window);
@@ -145,7 +134,7 @@ pub(super) fn paint(play: &Play, window: &mut Window) {
     for (ghost, alpha) in play.fx.ghosts(now) {
         square(
             ghost.at,
-            SIDE,
+            side,
             ghost.shape,
             faded(theme::accent(), alpha),
             window,
@@ -172,15 +161,15 @@ pub(super) fn paint(play: &Play, window: &mut Window) {
         && (left > BLINK.0 || (left * BLINK.1).fract() < 0.5)
     {
         let grown = (drawn.0 - 1.5, drawn.1 - 1.5);
-        square(grown, SIDE + 3., shape, power_colour(power), window);
+        square(grown, side + 3., shape, power_colour(power), window);
     }
     let colour = if now < play.fx.flash_until {
         theme::fg()
     } else {
         theme::accent()
     };
-    square(drawn, SIDE, shape, colour, window);
-    eyes(drawn, shape, window);
+    square(drawn, side, shape, colour, window);
+    eyes(drawn, side, shape, window);
 }
 
 /// The square of `side` whose top left at rest is `top_left`, shaped by
@@ -208,15 +197,12 @@ fn placed(top_left: (f32, f32), side: f32, shape: Shape) -> impl Fn((f32, f32)) 
 }
 
 /// The square's eyes, looking where it goes, blinking.
-fn eyes(top_left: (f32, f32), shape: Shape, window: &mut Window) {
-    let place = placed(top_left, SIDE, shape);
+fn eyes(top_left: (f32, f32), side: f32, shape: Shape, window: &mut Window) {
+    let place = placed(top_left, side, shape);
     let (w, h, apart, up) = EYES;
     let h = h * shape.open;
-    for side in [-1., 1.] {
-        let (cx, cy) = (
-            side * apart + shape.look.0 / SIDE,
-            -up + shape.look.1 / SIDE,
-        );
+    for way in [-1., 1.] {
+        let (cx, cy) = (way * apart + shape.look.0 / side, -up + shape.look.1 / side);
         let outline = square_outline([0.5; 4], |(x, y)| place((cx + x * w, cy + y * h)));
         fill_outline(&outline, |(x, y)| pt((x, y)), theme::window(), window);
     }
@@ -324,75 +310,6 @@ fn mark(pickup: &Pickup, now: f32, window: &mut Window) {
         let angle = tau * (now / 1.5 + f32::from(k) / 3.);
         let dot = Rect::square(cx + 9. * angle.cos() - 1., cy + 9. * angle.sin() - 1., 2.);
         fill_rect(dot, colour, window);
-    }
-}
-
-/// A power's mark in `at`: one chevron up for the higher jump, two for
-/// the double jump, a wing (a flat bar) for the glide.
-pub(super) fn draw_mark(power: Power, at: Rect, window: &mut Window) {
-    let Rect { x, y, w, h } = at;
-    let colour = power_colour(power);
-    let up = |top: f32, bottom: f32| {
-        [
-            point(px(x + w * 0.08), px(bottom)),
-            point(px(x + w / 2.), px(top)),
-            point(px(x + w * 0.92), px(bottom)),
-        ]
-    };
-    match power {
-        Power::High => triangle(up(y + h * 0.17, y + h * 0.83), colour, window),
-        Power::Double => {
-            triangle(up(y, y + h / 2.), colour, window);
-            triangle(up(y + h / 2., y + h), colour, window);
-        }
-        Power::Glide => {
-            let wing = Rect::new(x, y + h / 2. - h / 6., w, h / 3.);
-            fill_rect(wing, colour, window);
-        }
-        // An arrow head pointing right, a dash behind it.
-        Power::Dash => {
-            let right = [
-                point(px(x + w * 0.4), px(y + h * 0.1)),
-                point(px(x + w), px(y + h / 2.)),
-                point(px(x + w * 0.4), px(y + h * 0.9)),
-            ];
-            triangle(right, colour, window);
-            fill_rect(Rect::new(x, y + h * 0.4, w * 0.35, h * 0.2), colour, window);
-        }
-        // A wall and a chevron going up off it.
-        Power::Wall => {
-            fill_rect(Rect::new(x, y, w * 0.25, h), colour, window);
-            let up_right = [
-                point(px(x + w * 0.4), px(y + h * 0.85)),
-                point(px(x + w * 0.7), px(y + h * 0.15)),
-                point(px(x + w), px(y + h * 0.85)),
-            ];
-            triangle(up_right, colour, window);
-        }
-    }
-}
-
-fn triangle(corners: [Point<Pixels>; 3], colour: Rgba, window: &mut Window) {
-    let mut path = PathBuilder::fill();
-    path.move_to(corners[0]);
-    path.line_to(corners[1]);
-    path.line_to(corners[2]);
-    path.close();
-    if let Ok(path) = path.build() {
-        window.paint_path(path, colour);
-    }
-}
-
-/// A filled rectangle.
-fn fill_rect(r: Rect, colour: Rgba, window: &mut Window) {
-    let mut path = PathBuilder::fill();
-    path.move_to(pt((r.x, r.y)));
-    path.line_to(pt((r.right(), r.y)));
-    path.line_to(pt((r.right(), r.bottom())));
-    path.line_to(pt((r.x, r.bottom())));
-    path.close();
-    if let Ok(path) = path.build() {
-        window.paint_path(path, colour);
     }
 }
 

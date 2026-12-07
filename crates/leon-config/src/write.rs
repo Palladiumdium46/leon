@@ -184,6 +184,12 @@ pub fn update(text: &str, settings: &Settings) -> Result<String, String> {
         .map(|p| p.id().to_owned())
         .collect();
     set(&mut doc, "companion", "powers", list(&powers));
+    set(
+        &mut doc,
+        "debug",
+        "enabled",
+        settings.debug.then(|| value(true)),
+    );
     Ok(doc.to_string())
 }
 
@@ -233,6 +239,21 @@ mod tests {
         );
         // What was written reads back as what was saved.
         assert_eq!(parse(&text).settings, settings);
+    }
+
+    #[test]
+    fn writes_debug_mode_only_when_on() {
+        let on = Settings {
+            debug: true,
+            ..Settings::default()
+        };
+        let text = update("", &on).unwrap();
+        assert_eq!(text, "version = 1\n\n[debug]\nenabled = true\n");
+        assert_eq!(parse(&text).settings, on);
+        assert_eq!(
+            update(&text, &Settings::default()).unwrap(),
+            "version = 1\n"
+        );
     }
 
     #[test]

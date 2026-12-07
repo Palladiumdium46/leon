@@ -39,6 +39,7 @@ mod keep;
 #[cfg(test)]
 mod keep_tests;
 mod lift;
+mod marks;
 mod paint;
 #[cfg(test)]
 mod pickups_tests;
@@ -52,6 +53,8 @@ mod powers_tests;
 mod rect;
 mod rng;
 mod scene;
+#[cfg(test)]
+mod small_jet_tests;
 #[cfg(test)]
 mod solid_tests;
 #[cfg(test)]

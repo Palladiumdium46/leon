@@ -17,7 +17,6 @@ fn game_shortcut(key: Key) -> Shortcut {
         Key::Left => Shortcut::GameLeft,
         Key::Right => Shortcut::GameRight,
         Key::Jump => Shortcut::GameJump,
-        Key::JumpAlt => Shortcut::GameJumpAlt,
         Key::Down => Shortcut::GameDown,
         Key::Dash => Shortcut::GameDash,
     }
@@ -165,11 +164,10 @@ pub(crate) fn escape_job(closed: bool, leaves: bool) -> EscapeJob {
 }
 
 /// What a key typed while Leon is out on its own does (GAME-2): nothing of
-/// Leon's while a text box has the keyboard (`typing`); else as in the
-/// game, but its quit key and the game's shortcut do their app job (Esc
-/// closes, stops…): only Leon's own shortcut sends it away. The message
-/// box's key, not one of Leon's, puts the focus there (Tab); its click
-/// key clicks what it stands on, its scroll keys scroll the view it is in.
+/// Leon's while a text box has the keyboard (`typing`); else Leon's own
+/// keys (its moves, its click, its scroll) are Leon's, and every other key
+/// is the app's as without Leon (copy, paste, Esc, Tab…): Leon alone
+/// changes nothing but its keys.
 pub(crate) fn alone_route(
     typed: &Keystroke,
     settings: &Settings,
@@ -179,21 +177,13 @@ pub(crate) fn alone_route(
     if typing {
         return GameRoute::Pass;
     }
+    let is = |shortcut| pressed(typed, settings.shortcut(shortcut), os);
     match game_route(typed, settings, os) {
-        GameRoute::Quit => GameRoute::Pass,
-        GameRoute::Swallow if pressed(typed, settings.shortcut(Shortcut::FocusMessage), os) => {
-            GameRoute::Pass
-        }
-        GameRoute::Swallow if pressed(typed, settings.shortcut(Shortcut::ClickUnderLeon), os) => {
-            GameRoute::Click
-        }
-        GameRoute::Swallow if pressed(typed, settings.shortcut(Shortcut::LeonScrollUp), os) => {
-            GameRoute::ScrollUp
-        }
-        GameRoute::Swallow if pressed(typed, settings.shortcut(Shortcut::LeonScrollDown), os) => {
-            GameRoute::ScrollDown
-        }
-        other => other,
+        route @ (GameRoute::Press(_) | GameRoute::Through) => route,
+        _ if is(Shortcut::ClickUnderLeon) => GameRoute::Click,
+        _ if is(Shortcut::LeonScrollUp) => GameRoute::ScrollUp,
+        _ if is(Shortcut::LeonScrollDown) => GameRoute::ScrollDown,
+        _ => GameRoute::Pass,
     }
 }
 
@@ -271,7 +261,8 @@ mod tests {
             // Shift is the dash: A still runs with it held.
             ("shift-a", &defaults, GameRoute::Press(Key::Left)),
             ("space", &defaults, GameRoute::Press(Key::Jump)),
-            ("w", &defaults, GameRoute::Press(Key::JumpAlt)),
+            // W is no game key by default: typing.
+            ("w", &defaults, GameRoute::Swallow),
             // GPUI's keystroke for Shift let go alone: the game hears its
             // release through the modifiers' change it lets through.
             ("shift", &defaults, GameRoute::Through),
@@ -305,10 +296,10 @@ mod tests {
         custom.shortcuts.insert(Shortcut::GameJump, "k".into());
         let cases = [
             ("space", &defaults, Some(Key::Jump)),
-            ("w", &defaults, Some(Key::JumpAlt)),
+            ("w", &defaults, None),
             // A modifier pressed meanwhile: still the jump let go.
             ("shift-space", &defaults, Some(Key::Jump)),
-            ("cmd-w", &defaults, Some(Key::JumpAlt)),
+            ("cmd-space", &defaults, Some(Key::Jump)),
             ("a", &defaults, Some(Key::Left)),
             ("x", &defaults, None),
             ("k", &custom, Some(Key::Jump)),
@@ -353,7 +344,13 @@ mod tests {
             ("up", false, GameRoute::ScrollUp),
             ("down", false, GameRoute::ScrollDown),
             ("down", true, GameRoute::Pass),
-            ("x", false, GameRoute::Swallow),
+            // Every other key is the app's, as without Leon: copy, paste,
+            // select all, a letter, Delete.
+            ("cmd-c", false, GameRoute::Pass),
+            ("cmd-v", false, GameRoute::Pass),
+            ("cmd-a", false, GameRoute::Pass),
+            ("x", false, GameRoute::Pass),
+            ("backspace", false, GameRoute::Pass),
         ];
         for (typed, typing, expected) in cases {
             assert_eq!(route(typed, typing), expected, "{typed}, typing {typing}");

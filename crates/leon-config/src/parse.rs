@@ -97,6 +97,14 @@ pub fn parse(text: &str) -> Loaded {
                     .collect();
             }
             "ui" => read_ui(value, &mut out.settings, &mut out.warnings),
+            "debug" => match value.get("enabled").map(Value::as_bool) {
+                Some(Some(on)) => out.settings.debug = on,
+                Some(None) => out.warnings.push(Warning::new(
+                    "debug.enabled",
+                    "must be true or false, ignored",
+                )),
+                None => {}
+            },
             "shortcuts" => read_shortcuts(value, &mut out.settings, &mut out.warnings),
             "companion" => {
                 out.settings.companion_powers =

@@ -23,6 +23,7 @@ mod link_list;
 mod links;
 mod model_pick;
 mod models;
+pub mod perf;
 pub mod ports;
 mod repo;
 mod reviewed;

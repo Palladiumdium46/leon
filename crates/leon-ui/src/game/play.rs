@@ -12,7 +12,7 @@ use super::ground::Ground;
 use super::pose::{Pose, Shape, State};
 use super::rect::Rect;
 use super::scene::{self, Shapes};
-use super::tuning::{MAX_FRAME, RUN, SIDE};
+use super::tuning::{MAX_FRAME, RUN};
 use super::world::{Event, NEXT_GOAL, World};
 use crate::game::Weight;
 
@@ -142,11 +142,15 @@ impl Play {
             shape: self.shape(),
         });
         let running = body.grounded() && body.vx.abs() > 0.9 * RUN;
+        let (half, feet) = (body.side() / 2., body.y + body.side());
         let puff = if body.sliding() {
             // Against the wall, at its feet.
-            Some((body.x + SIDE / 2. + body.facing * SIDE / 2., body.y + SIDE))
+            Some((body.x + half + body.facing * half, feet))
+        } else if body.jetting() {
+            // The jet pack's exhaust, under it.
+            Some((body.x + half, feet))
         } else {
-            running.then(|| (body.x + SIDE / 2. - body.facing * 4., body.y + SIDE))
+            running.then_some((body.x + half - body.facing * 4., feet))
         };
         self.fx.trail(now, ghost, puff);
     }
@@ -167,7 +171,7 @@ impl Play {
             _ => None,
         });
         Weight {
-            at: body.grounded().then_some((r.x + SIDE / 2., r.bottom())),
+            at: body.grounded().then_some((r.x + r.w / 2., r.bottom())),
             landed: landed.unwrap_or(0.),
         }
     }

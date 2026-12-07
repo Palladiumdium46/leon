@@ -130,10 +130,16 @@ fn kept(item: &Rect, before: &Ground, ground: &Ground) -> Option<Rect> {
         .or_else(|| nudged(ground, item))
 }
 
-/// Whether `at` overlaps nothing solid, inside the window, and is not
-/// hidden under a scrim.
+/// Whether `at` overlaps nothing solid, inside the window (its bottom
+/// too: a line scrolled down past it carries nothing out of sight), and is
+/// not hidden under a scrim.
 pub(crate) fn free(ground: &Ground, at: &Rect) -> bool {
-    at.x >= 0. && at.y >= 0. && at.right() <= ground.width && !ground.hits(at) && ground.shown(at)
+    at.x >= 0.
+        && at.y >= 0.
+        && at.right() <= ground.width
+        && at.bottom() <= ground.height
+        && !ground.hits(at)
+        && ground.shown(at)
 }
 
 /// The free spot nearest `item` within `NUDGE`, if any.
