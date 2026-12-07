@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use leon_domain::ConversationId;
+use leon_domain::{ConversationId, Entry};
 
 use crate::app::{Core, blocking};
 use crate::ports::{Image, PortError, WaitingFor};
@@ -137,26 +137,11 @@ impl Core {
         }
     }
 
-    /// "Stopped by you", and what still works for the conversation: those
-    /// answers wait with the rest (CONV-6, FLOW-1).
-    pub(crate) fn stopped_note(&self, id: ConversationId) -> String {
-        let mut names: Vec<String> = self
-            .state
-            .waiting_for(id)
-            .into_iter()
-            .map(|c| self.state.conversation_name(c))
-            .collect();
-        names.sort();
-        let Some(last) = names.pop() else {
-            return "Stopped by you".to_owned();
-        };
-        if names.is_empty() {
-            format!("Stopped by you. {last} is still working: its answer will wait.")
-        } else {
-            format!(
-                "Stopped by you. {} and {last} are still working: their answers will wait.",
-                names.join(", ")
-            )
-        }
+    /// "Stopped by you", and what still works for the conversation, by
+    /// name: those answers wait with the rest (CONV-6, FLOW-1).
+    pub(crate) fn stopped_entry(&self, id: ConversationId) -> Entry {
+        let mut working = self.state.waiting_for(id);
+        working.sort_by_cached_key(|c| self.state.conversation_name(*c));
+        Entry::Stopped { working }
     }
 }

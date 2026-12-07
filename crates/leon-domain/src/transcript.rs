@@ -54,10 +54,16 @@ pub enum Entry {
         /// The tool reported a failure.
         failed: bool,
     },
-    /// A note from Leon: "Stopped by you", a setting change.
+    /// A note from Leon: a setting change, an answer to a question.
     Notice {
         /// Note text.
         text: String,
+    },
+    /// The user stopped the turn (CONV-6).
+    Stopped {
+        /// The conversations still working for it then, by name: their
+        /// answers wait with the rest (FLOW-1).
+        working: Vec<ConversationId>,
     },
     /// The CLI reported an error or stopped.
     Error {
@@ -151,7 +157,10 @@ pub fn activity(entries: &[TimedEntry]) -> (usize, usize) {
             | Entry::Agent { .. }
             | Entry::FromAgent { .. }
             | Entry::ForYou { .. } => (messages + 1, tools),
-            Entry::Notice { .. } | Entry::Error { .. } | Entry::TurnEnd { .. } => (messages, tools),
+            Entry::Notice { .. }
+            | Entry::Stopped { .. }
+            | Entry::Error { .. }
+            | Entry::TurnEnd { .. } => (messages, tools),
         })
 }
 
@@ -497,6 +506,16 @@ mod tests {
         );
         let back: Entry = serde_json::from_str(&json).unwrap();
         assert_eq!(back, entry);
+    }
+
+    #[test]
+    fn a_stop_round_trips_with_who_still_works() {
+        let entry = Entry::Stopped {
+            working: vec![crate::ConversationId(2), crate::ConversationId(3)],
+        };
+        let json = serde_json::to_string(&entry).unwrap();
+        assert_eq!(json, r#"{"kind":"stopped","working":[2,3]}"#);
+        assert_eq!(serde_json::from_str::<Entry>(&json).unwrap(), entry);
     }
 
     #[test]

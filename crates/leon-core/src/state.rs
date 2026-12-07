@@ -150,49 +150,6 @@ pub(crate) struct State {
 }
 
 impl State {
-    /// A conversation's name, the same for the user and the agents: its
-    /// agent (else its CLI), numbered in start order when its flow has
-    /// several of that agent: "coder 2".
-    pub(crate) fn conversation_name(&self, id: ConversationId) -> String {
-        let Some(s) = self.conversations.get(&id) else {
-            return format!("conversation {}", id.0);
-        };
-        let label = |c: &ConversationState| {
-            c.conversation
-                .settings
-                .agent
-                .clone()
-                .unwrap_or_else(|| c.conversation.settings.backend.display_name().to_owned())
-        };
-        let name = label(s);
-        let same: Vec<ConversationId> = self
-            .conversations
-            .values()
-            .filter(|o| o.conversation.flow == s.conversation.flow && label(o) == name)
-            .map(|o| o.conversation.id)
-            .collect();
-        match same.iter().position(|o| *o == id) {
-            Some(ix) if same.len() > 1 => format!("{name} {}", ix + 1),
-            _ => name,
-        }
-    }
-
-    /// The conversation of flow `flow` that `to` names: its name as the user
-    /// sees it ("coder 2", any case), its id, or "conversation <id>".
-    pub(crate) fn find_conversation(&self, flow: FlowId, to: &str) -> Option<ConversationId> {
-        let to = to.trim();
-        let id = to
-            .strip_prefix("conversation ")
-            .unwrap_or(to)
-            .trim()
-            .parse::<i64>()
-            .ok()
-            .map(ConversationId);
-        self.conversations_of(flow)
-            .into_iter()
-            .find(|c| Some(*c) == id || self.conversation_name(*c).eq_ignore_ascii_case(to))
-    }
-
     /// A flow's worktrees: the folders its agents worked in, and before
     /// any, the folder it started in unless that is a repository's own
     /// checkout, which shows only once an agent works there (CTX-2).
@@ -237,7 +194,7 @@ impl State {
             })
     }
 
-    /// Every conversation of a flow, by name and id: "planner (1), coder 1 (2)".
+    /// Every conversation of a flow, by name and id: "planner (1), coder (2)".
     pub(crate) fn roll_call(&self, flow: FlowId) -> String {
         self.conversations_of(flow)
             .into_iter()

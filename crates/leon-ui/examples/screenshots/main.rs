@@ -162,11 +162,9 @@ fn conversation(
         } else {
             Vec::new()
         },
-        // Numbered as the core names them: two coders, two reviewers in
+        // Named as the core names them: two coders, two reviewers in
         // the first flow.
         name: match id {
-            2 => "coder 1".into(),
-            4 => "reviewer 1".into(),
             5 => "coder 2".into(),
             6 => "reviewer 2".into(),
             _ => agent.into(),

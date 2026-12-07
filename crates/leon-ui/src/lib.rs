@@ -53,6 +53,7 @@ mod links;
 mod live_lines;
 mod markdown;
 mod message_input;
+mod name_pill;
 mod nav;
 mod notify;
 mod panes;

@@ -192,7 +192,7 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
   long, its running
   subagents, or "Thinking…"; under its plan when it keeps one. Below, and
   also while it does nothing itself, each agent it waits for — one it asked
-  that has not answered yet — with that agent's state ("Waiting for coder 1 ·
+  that has not answered yet — with that agent's state ("Waiting for coder ·
   Working"), here and on its Flow box.
 - **CONV-17** Agents keep working when Leon quits (I24): a conversation in a
   turn goes on, its CLI held by a small process of Leon's. Reopening Leon
@@ -266,8 +266,11 @@ flow**: one item in the left pane (D5).
   the new one carries on, the way FLOW-2 names them (FLOW-4).
 - **FLOW-2** An agent can send a follow-up to a conversation it started (e.g.
   the same coder fixes the reviewer's findings). Agents name the flow's
-  conversations as the user sees them (planner, coder 1, coder 2…), so
-  when the user names one, the agent reaches it by that name.
+  conversations as the user sees them (planner, coder, coder 2, Pickle…),
+  so when the user names one, the agent reaches it by that name. One without
+  an agent file gets a playful name (Pickle, Noodle…) instead of its CLI's,
+  and in a conversation a name is a pill whose hover shows its CLI, model
+  and effort.
 - **FLOW-3** Switch between the conversations of a flow and talk to any of
   them directly. A conversation's tab shows its name alone, not its CLI.
   Only the conversations the user talks with (wrote to, or started for

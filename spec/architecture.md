@@ -165,9 +165,14 @@ In code: `Flow` (`FlowId`, SQLite table `flows`) and `Conversation`
    (`crates/leon-core/src/agents.rs`) creates the coder's conversation in the
    same flow with the planner's CLI, model, effort and permission, sends the
    prompt as `[From planner · conversation N]` and answers the tool at once.
-   Names are the ones the user sees (`State::conversation_name`: the agent,
-   numbered when the flow has several: `coder 2`), in the UI and for the
-   agents alike; `message_agent` takes a name or an id.
+   Names are the ones the user sees (`State::conversation_name`, in
+   `crates/leon-core/src/names.rs`: the agent, else, for the CLI's own
+   agent, a word from a fixed list picked by the conversation's id (`Pickle`),
+   so nothing is saved; the later ones of one name in a flow are numbered:
+   `coder`, `coder 2`; `Pickle`, `Pickle 2`), in the UI and for the agents
+   alike; `message_agent` takes a name or an id. A stop records
+   `Entry::Stopped` with the ids of the conversations still working for it,
+   so the UI draws their names as pills.
 3. The coder's transcript records the prompt as `Entry::FromAgent { answer:
    false }`; the coder's `reply_to` is the planner.
 4. When the coder's turn ends, its answer (its agent messages since the

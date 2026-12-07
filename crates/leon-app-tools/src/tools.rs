@@ -40,7 +40,7 @@ they did one, call `mark_todo_done`; when one is no longer needed, `remove_todo`
 themselves), call `start_agent` with `for_user: true`: its answers go to the user, not \
 back to you.
 - Leon names this flow's conversations for the user as `[From …]` messages show them \
-(`planner`, `coder 1`, `coder 2`…): when the user names one, pass that name to \
+(`planner`, `coder`, `coder 2`, `Pickle`…): when the user names one, pass that name to \
 `message_agent`.";
 
 /// Why a `tools/call` could not become an [`AppToolCall`].
@@ -68,10 +68,10 @@ pub(crate) fn list() -> Value {
                     "conversation": {
                         "type": "string",
                         "description": "The conversation: its name as Leon shows it to the \
-                            user (`coder 2`; a name gains a number when another conversation \
-                            of the same agent starts), or its id (`14`), as start_agent \
-                            returned them or a `[From <name> · conversation <id>]` message \
-                            shows them.",
+                            user (`coder 2`; a later conversation with the name of an \
+                            earlier one in this flow gets a number), or its id (`14`), as \
+                            start_agent returned them or a `[From <name> · conversation <id>]` \
+                            message shows them.",
                     },
                     "text": { "type": "string", "description": "The message." },
                 },

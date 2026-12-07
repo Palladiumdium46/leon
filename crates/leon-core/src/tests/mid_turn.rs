@@ -52,8 +52,8 @@ async fn a_stop_holds_the_queued_messages_until_the_user_writes_again() {
     let s = until(&h.core, "stopped", |s| s.flows[0].status == Status::Idle).await;
     assert_eq!(
         entries(&s, id).iter().rev().nth(1),
-        Some(&Entry::Notice {
-            text: "Stopped by you".into()
+        Some(&Entry::Stopped {
+            working: Vec::new()
         })
     );
     nothing_sent(&h, 0).await;
@@ -148,8 +148,8 @@ async fn a_stop_holds_the_answers_of_the_agents_it_started() {
         s.conversations[&planner].status == Status::Idle
     })
     .await;
-    assert!(entries(&s, planner).contains(&Entry::Notice {
-        text: "Stopped by you. coder is still working: its answer will wait.".into()
+    assert!(entries(&s, planner).contains(&Entry::Stopped {
+        working: vec![ConversationId(2)]
     }));
     assert_eq!(s.conversations[&ConversationId(2)].status, Status::Running);
 

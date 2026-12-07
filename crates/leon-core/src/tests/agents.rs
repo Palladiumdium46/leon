@@ -210,7 +210,7 @@ async fn an_agent_starts_one_without_an_agent_file() {
     };
     let reply = call(&h, planner, start).await.unwrap();
     assert!(
-        reply.starts_with("Started Claude Code (conversation 2)."),
+        reply.starts_with("Started Biscuit (conversation 2)."),
         "{reply}"
     );
     started(&h, 2).await;
@@ -357,7 +357,7 @@ async fn a_started_agent_carries_on_the_conversation_named() {
         call(&h, planner, start(Some("reviewer"))).await,
         Err(
             "No conversation of this flow is called \"reviewer\". Its conversations: \
-             planner (1), coder 1 (2), coder 2 (3), coder 3 (4), coder 4 (5)."
+             planner (1), coder (2), coder 2 (3), coder 3 (4), coder 4 (5)."
                 .to_owned()
         )
     );
@@ -513,7 +513,7 @@ async fn an_agent_is_to_review_once_every_report_is_back() {
 }
 
 /// The agents name conversations as the user sees them: a second coder
-/// makes "coder 1" and "coder 2", and `message_agent` takes those names.
+/// makes "coder" and "coder 2", and `message_agent` takes those names.
 #[tokio::test(flavor = "multi_thread")]
 async fn agents_use_the_names_the_user_sees() {
     let h = harness();
@@ -531,7 +531,7 @@ async fn agents_use_the_names_the_user_sees() {
     let reply = call(&h, planner, start()).await.unwrap();
     assert!(
         reply.starts_with("Started coder 2 (conversation 3).")
-            && reply.ends_with("The flow's conversations: planner (1), coder 1 (2), coder 2 (3)."),
+            && reply.ends_with("The flow's conversations: planner (1), coder (2), coder 2 (3)."),
         "{reply}"
     );
     let s = until(&h.core, "three conversations", |s| {
@@ -541,13 +541,13 @@ async fn agents_use_the_names_the_user_sees() {
     let names: Vec<&str> = (1..=3)
         .map(|id| s.conversations[&ConversationId(id)].name.as_str())
         .collect();
-    assert_eq!(names, ["planner", "coder 1", "coder 2"]);
+    assert_eq!(names, ["planner", "coder", "coder 2"]);
     let to_first = AppToolCall::MessageAgent {
-        conversation: "coder 1".into(),
+        conversation: "coder".into(),
         text: "Also the tests".into(),
     };
     let reply = call(&h, planner, to_first).await.unwrap();
-    assert!(reply.starts_with("coder 1 (conversation 2)"), "{reply}");
+    assert!(reply.starts_with("coder (conversation 2)"), "{reply}");
 }
 
 /// An agent starts another for the user: its answers go to the user, who
@@ -576,7 +576,7 @@ async fn an_agent_started_for_the_user_answers_the_user() {
         panic!("no first message");
     };
     assert!(
-        first.starts_with("[From planner 1 · conversation 1 · for the user"),
+        first.starts_with("[From planner · conversation 1 · for the user"),
         "{first}"
     );
     end_turn(&h, 0, "Started a planner for task B.");
