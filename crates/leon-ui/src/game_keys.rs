@@ -96,6 +96,9 @@ pub(crate) enum GameRoute {
     Pass,
     /// Leon alone clicks what it stands on (GAME-2).
     Click,
+    /// Leon alone scrolls the view it is in up or down (GAME-2).
+    ScrollUp,
+    ScrollDown,
 }
 
 /// Keys that edit text even with ⌘ or Ctrl: paste, cut, copy, undo, redo,
@@ -166,7 +169,7 @@ pub(crate) fn escape_job(closed: bool, leaves: bool) -> EscapeJob {
 /// game, but its quit key and the game's shortcut do their app job (Esc
 /// closes, stops…): only Leon's own shortcut sends it away. The message
 /// box's key, not one of Leon's, puts the focus there (Tab); its click
-/// key clicks what it stands on.
+/// key clicks what it stands on, its scroll keys scroll the view it is in.
 pub(crate) fn alone_route(
     typed: &Keystroke,
     settings: &Settings,
@@ -183,6 +186,12 @@ pub(crate) fn alone_route(
         }
         GameRoute::Swallow if pressed(typed, settings.shortcut(Shortcut::ClickUnderLeon), os) => {
             GameRoute::Click
+        }
+        GameRoute::Swallow if pressed(typed, settings.shortcut(Shortcut::LeonScrollUp), os) => {
+            GameRoute::ScrollUp
+        }
+        GameRoute::Swallow if pressed(typed, settings.shortcut(Shortcut::LeonScrollDown), os) => {
+            GameRoute::ScrollDown
         }
         other => other,
     }
@@ -212,7 +221,7 @@ impl Workspace {
             return;
         };
         // Shift in a text box is typing, not Leon's dash (GAME-2).
-        let waiting = game.read(cx).is_alone() && self.text_focused(window, cx);
+        let waiting = game.read(cx).is_alone() && crate::keys::text_focused(window);
         let os = cx.platform_info().os;
         let keys: Vec<(Key, bool)> = game_keys(&self.snapshot.settings, os)
             .filter(|(_, set)| set.is_modifier_key())
@@ -340,6 +349,10 @@ mod tests {
             // Enter clicks what Leon stands on; in a text box, it types.
             ("enter", false, GameRoute::Click),
             ("enter", true, GameRoute::Pass),
+            // The arrows scroll the view Leon is in.
+            ("up", false, GameRoute::ScrollUp),
+            ("down", false, GameRoute::ScrollDown),
+            ("down", true, GameRoute::Pass),
             ("x", false, GameRoute::Swallow),
         ];
         for (typed, typing, expected) in cases {

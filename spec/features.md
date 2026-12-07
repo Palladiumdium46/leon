@@ -676,7 +676,11 @@ flow**: one item in the left pane (D5).
   default). It takes the keys only while no text box has the focus: in a
   text box, typing works as usual and Leon waits. A key (Enter by default,
   changed in Settings) clicks what Leon stands on, as the mouse would: a
-  button, a flow, a tab, a pull request or an issue in a list. It stays
+  button, a flow, a tab, a pull request or an issue in a list; two keys (the
+  up and down arrows by default) scroll the view Leon is in, as the mouse
+  wheel would, smoothly; anywhere in the main pane, on its tabs or its
+  message box too, they scroll the main pane's view. Only a text box with the focus makes Leon wait: what its
+  click focuses otherwise leaves it the keys. It stays
   out until sent away, and costs next to nothing while it rests.
 
 ## Layout *(proposal)*

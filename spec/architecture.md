@@ -541,8 +541,16 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   workspace. Its click key (`ClickUnderLeon`, Enter by default) sends the
   window a left mouse down and up 2 px under the square's feet, deferred
   past the key's handling, then the mouse back where it was
-  (`crates/leon-ui/src/click_under.rs`), so whatever is there acts as on a
-  real click and nothing stays hovered under Leon; for a second after,
+  (`crates/leon-ui/src/leon_mouse.rs`), so whatever is there acts as on a
+  real click and nothing stays hovered under Leon; its scroll keys
+  (`LeonScrollUp`, `LeonScrollDown`, the arrows by default) add 80 px to
+  the game's scroll (`Game::scroll`), sent as wheel steps a slice per
+  frame at the square's middle, or, anywhere in the main pane (its bounds
+  read by a probe, `game::Kept::main`), at that pane's middle height
+  (`leon_mouse::scroll_target`), eased out (`leon_mouse::scroll_slice`, time
+  constant 50 ms), so a press glides and a held key flows. "A text box has the
+  keyboard" is the focused element's key contexts holding `Input`
+  (`keys::text_focused`), not any focus off the workspace; for a second after,
   what the click changes moves Leon only up or down
   (`World::keeps_across`, read in `World::ground_changed`). The game says where the square stands (`game::Weight`, window
   pixels, and a landing's impact); the workspace hands it to the flow

@@ -89,6 +89,9 @@ use power::Powers;
 pub(crate) struct Kept {
     /// The best streak, as kept across restarts and beaten since.
     pub best: Rc<Cell<u32>>,
+    /// Where the main pane is, as last drawn: Leon alone in it scrolls
+    /// its view (GAME-2).
+    pub main: crate::widgets::Area,
     pub objects: Objects,
     pub card_at: Rc<Cell<Option<(f32, f32)>>>,
 }
@@ -155,6 +158,9 @@ pub(crate) struct Game {
     weight: Option<(f32, f32)>,
     /// The next idle frame, while one is waited for.
     wake: Option<Task<()>>,
+    /// Leon alone's scroll still to do, in pixels (up when positive), and
+    /// when its last slice went (GAME-2).
+    scroll: (f32, Instant),
     _activation: gpui::Subscription,
     /// The preview's debug shot outlines the ground (never in the app).
     #[cfg(feature = "preview")]
@@ -231,6 +237,7 @@ impl Game {
             alone: (powers, false),
             weight: None,
             wake: None,
+            scroll: (0., Instant::now()),
             // Back in the window: frames again.
             _activation: cx.observe_window_activation(window, |_, _, cx| cx.notify()),
             #[cfg(feature = "preview")]
@@ -315,6 +322,40 @@ impl Game {
     /// `None` in the air.
     pub(crate) fn feet(&self) -> Option<(f32, f32)> {
         self.play.try_borrow().ok()?.weight().at
+    }
+
+    /// The middle of the square (window pixels), on the ground or not.
+    pub(crate) fn middle(&self) -> Option<(f32, f32)> {
+        Some(self.play.try_borrow().ok()?.world.body.rect().centre())
+    }
+
+    /// Adds `pixels` to Leon alone's scroll (GAME-2).
+    pub(crate) fn scroll(&mut self, pixels: f32) {
+        if self.scroll.0 == 0. {
+            self.scroll.1 = Instant::now();
+        }
+        self.scroll.0 += pixels;
+    }
+
+    /// Sends this frame's slice of Leon alone's scroll at its middle;
+    /// whether some is left for the next frames.
+    fn drain_scroll(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let (left, last) = self.scroll;
+        if left == 0. {
+            return false;
+        }
+        let now = Instant::now();
+        let slice = crate::leon_mouse::scroll_slice(left, now.duration_since(last).as_secs_f32());
+        self.scroll = (left - slice, now);
+        if let Some(middle) = self.middle()
+            && slice != 0.
+        {
+            let at = crate::leon_mouse::scroll_target(middle, self.kept.main.get());
+            window.defer(cx, move |window, cx| {
+                crate::leon_mouse::scroll_by(at, slice, window, cx);
+            });
+        }
+        true
     }
 
     /// Leon alone just clicked what it stands on (GAME-2).
@@ -447,8 +488,13 @@ impl Render for Game {
             return div().into_any_element();
         }
         self.report(cx);
+        let scrolling = self.drain_scroll(window, cx);
         let hidden = self.play.try_borrow().is_ok_and(|play| play.hidden());
-        match pace(busy, self.is_alone(), self.live(window) && !hidden) {
+        match pace(
+            busy || scrolling,
+            self.is_alone(),
+            self.live(window) && !hidden,
+        ) {
             Pace::Now => window.request_animation_frame(),
             Pace::After(wait) => self.wake_later(wait, window, cx),
             Pace::Still => {}

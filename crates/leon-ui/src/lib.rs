@@ -13,7 +13,6 @@
 mod agent_color;
 mod attach;
 mod click_slop;
-mod click_under;
 mod clipboard;
 mod composer;
 mod diff_drawer;
@@ -47,6 +46,7 @@ mod info_rail;
 mod info_refs;
 mod keys;
 mod left;
+mod leon_mouse;
 mod limits_view;
 mod links;
 mod live_lines;

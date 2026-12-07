@@ -58,6 +58,10 @@ pub enum Shortcut {
     /// With Leon alone out, click what it stands on, as the mouse would
     /// (GAME-2).
     ClickUnderLeon,
+    /// With Leon alone out, scroll the view it is in up (GAME-2).
+    LeonScrollUp,
+    /// …or down.
+    LeonScrollDown,
     /// In the game, run left.
     GameLeft,
     /// In the game, run right.
@@ -77,7 +81,7 @@ pub enum Shortcut {
 
 impl Shortcut {
     /// Every action, in the order Settings lists them.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 25] = [
         Self::Send,
         Self::Stop,
         Self::AddComment,
@@ -94,6 +98,8 @@ impl Shortcut {
         Self::ToggleCompanion,
         Self::LeaveTextBox,
         Self::ClickUnderLeon,
+        Self::LeonScrollUp,
+        Self::LeonScrollDown,
         Self::GameLeft,
         Self::GameRight,
         Self::GameJump,
@@ -118,9 +124,11 @@ impl Shortcut {
             | Self::GameJumpAlt
             | Self::GameDown
             | Self::GameDash => Some(LeonScope::Both),
-            Self::ToggleCompanion | Self::LeaveTextBox | Self::ClickUnderLeon => {
-                Some(LeonScope::Alone)
-            }
+            Self::ToggleCompanion
+            | Self::LeaveTextBox
+            | Self::ClickUnderLeon
+            | Self::LeonScrollUp
+            | Self::LeonScrollDown => Some(LeonScope::Alone),
             Self::ToggleGame | Self::GameQuit => Some(LeonScope::Game),
             Self::NewFlow
             | Self::OpenSettings
@@ -156,6 +164,8 @@ impl Shortcut {
             Self::ToggleCompanion => "companion",
             Self::LeaveTextBox => "leave_text_box",
             Self::ClickUnderLeon => "click_under_leon",
+            Self::LeonScrollUp => "leon_scroll_up",
+            Self::LeonScrollDown => "leon_scroll_down",
             Self::GameLeft => "game_left",
             Self::GameRight => "game_right",
             Self::GameJump => "game_jump",
@@ -190,6 +200,8 @@ impl Shortcut {
             Self::ToggleCompanion => "Bring out or send away",
             Self::LeaveTextBox => "Leave a text box",
             Self::ClickUnderLeon => "Click under Leon",
+            Self::LeonScrollUp => "Scroll up",
+            Self::LeonScrollDown => "Scroll down",
             Self::GameLeft => "Left",
             Self::GameRight => "Right",
             Self::GameJump => "Jump",
@@ -218,6 +230,8 @@ impl Shortcut {
             Self::Stop | Self::GameQuit | Self::LeaveTextBox => "escape",
             Self::ToggleGame => primary("cmd-shift-g", "ctrl-shift-g"),
             Self::ToggleCompanion => primary("cmd-shift-l", "ctrl-shift-l"),
+            Self::LeonScrollUp => "up",
+            Self::LeonScrollDown => "down",
             Self::GameLeft => "a",
             Self::GameRight => "d",
             Self::GameJump => "space",
@@ -251,6 +265,7 @@ mod tests {
             (Shortcut::GameLeft, Some(Both)),
             (Shortcut::GameDash, Some(Both)),
             (Shortcut::ClickUnderLeon, Some(Alone)),
+            (Shortcut::LeonScrollDown, Some(Alone)),
             (Shortcut::LeaveTextBox, Some(Alone)),
             (Shortcut::ToggleCompanion, Some(Alone)),
             (Shortcut::ToggleGame, Some(Game)),

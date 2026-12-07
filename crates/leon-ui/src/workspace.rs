@@ -553,6 +553,8 @@ impl Render for Workspace {
                     .flex_col()
                     // The user back on the main view reads it (NAV-4).
                     .child(crate::presence::watch(&self.present, &self.core))
+                    // Leon alone in it scrolls its view (GAME-2).
+                    .child(crate::widgets::probe(self.game_kept.main.clone()))
                     .child(main)
                     // Every flow's to-dos, at its top right (TODO-3).
                     .child(self.todos_corner(cx)),

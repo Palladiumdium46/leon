@@ -70,6 +70,8 @@ fn action(shortcut: Shortcut) -> Option<(Box<dyn Action>, Option<&'static str>)>
         Shortcut::Send
         | Shortcut::LeaveTextBox
         | Shortcut::ClickUnderLeon
+        | Shortcut::LeonScrollUp
+        | Shortcut::LeonScrollDown
         | Shortcut::Stop
         | Shortcut::AddComment
         | Shortcut::GameLeft
@@ -83,9 +85,23 @@ fn action(shortcut: Shortcut) -> Option<(Box<dyn Action>, Option<&'static str>)>
     Some((action, None))
 }
 
-/// Outside a text box: "Input" is the text boxes' key context
-/// (gpui-base 0.10, read 2026-11-20).
+/// The text boxes' key context (gpui-base 0.10, read 2026-11-20)…
+const TEXT_BOX: &str = "Input";
+/// …and outside one.
 pub(crate) const OUTSIDE_TEXT: &str = "!Input";
+
+/// Whether a text box has the keyboard in `window` (GAME-2): what has
+/// the focus is in one. Anything else focused (a list Leon clicked) is not
+/// typing: Leon keeps the keys.
+pub(crate) fn text_focused(window: &Window) -> bool {
+    typing_in(&window.context_stack())
+}
+
+/// Whether the focus, in `contexts` (the focused element's key contexts,
+/// outermost first), is in a text box.
+fn typing_in(contexts: &[gpui::KeyContext]) -> bool {
+    contexts.iter().any(|c| c.contains(TEXT_BOX))
+}
 
 /// The pending review's key context (GIT-5).
 pub(crate) const PENDING_REVIEW: &str = "PendingReview";
@@ -193,7 +209,7 @@ impl Workspace {
         }
         if let Some(game) = self.game.clone().filter(|g| !g.read(cx).quitting()) {
             let route = if game.read(cx).is_alone() {
-                let typing = self.text_focused(window, cx);
+                let typing = text_focused(window);
                 if typing {
                     // Leon alone waits while a text box has the keyboard.
                     game.update(cx, |game, _| game.release_all());
@@ -210,7 +226,9 @@ impl Workspace {
                 GameRoute::Swallow => {}
                 GameRoute::Through => return false,
                 GameRoute::Pass => return self.catch_app_key(typed, window, cx),
-                GameRoute::Click => crate::click_under::click_under_leon(&game, window, cx),
+                GameRoute::Click => crate::leon_mouse::click_under_leon(&game, window, cx),
+                GameRoute::ScrollUp => crate::leon_mouse::scroll_under_leon(&game, true, cx),
+                GameRoute::ScrollDown => crate::leon_mouse::scroll_under_leon(&game, false, cx),
             }
             return true;
         }
@@ -235,7 +253,7 @@ impl Workspace {
         let alone = self.game.as_ref().is_some_and(|g| g.read(cx).is_alone());
         let job = crate::game_keys::escape_job(
             typed.key == "escape" && self.close_top(cx),
-            alone && self.text_focused(window, cx) && is(Shortcut::LeaveTextBox),
+            alone && text_focused(window) && is(Shortcut::LeaveTextBox),
         );
         match job {
             crate::game_keys::EscapeJob::Closed => return true,
@@ -273,14 +291,6 @@ impl Workspace {
         true
     }
 
-    /// Whether something other than the workspace itself has the
-    /// keyboard: a text box (GAME-2).
-    pub(crate) fn text_focused(&self, window: &Window, cx: &App) -> bool {
-        window
-            .focused(cx)
-            .is_some_and(|focused| focused != self.focus)
-    }
-
     /// The key typed while `shortcut`'s is being set in Settings becomes
     /// its key; a modifier alone waits for the rest.
     fn record(&mut self, shortcut: Shortcut, typed: &Keystroke, os: OperatingSystem) -> bool {
@@ -309,7 +319,22 @@ mod tests {
     use gpui::OperatingSystem::Mac;
     use leon_domain::Shortcut;
 
-    use super::label;
+    use super::{label, typing_in};
+
+    /// Leon waits only while a text box has the focus, not for any focus.
+    #[test]
+    fn only_a_text_box_is_typing() {
+        let parse = |c: &str| gpui::KeyContext::parse(c).expect("a context");
+        let cases = [
+            (vec![], false),
+            (vec![parse("Root"), parse("Workspace")], false),
+            (vec![parse("Root"), parse("List")], false),
+            (vec![parse("Root"), parse("Input")], true),
+        ];
+        for (contexts, typing) in cases {
+            assert_eq!(typing_in(&contexts), typing, "{contexts:?}");
+        }
+    }
 
     /// Every default reads; a few labels.
     #[test]

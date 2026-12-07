@@ -3,6 +3,11 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.9
+
+- **Leon alone**: the arrow keys (changeable in Settings) scroll smoothly the view Leon is in; anywhere in the main pane, the main view.
+- **Leon alone**: no longer stuck after clicking something that is not a text box; it waits only while a text box has the focus.
+
 ## v0.12.8
 
 - **Leon**: your outlined message box is crossed through its edges again, where there is room above them; big paragraphs block Leon from below again.
