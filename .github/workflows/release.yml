@@ -131,11 +131,15 @@ jobs:
           path: dist
           merge-multiple: true
 
-      # What changed, for users: CHANGELOG.md's section for the tag.
+      # What changed, for users: CHANGELOG.md's sections from the tag down
+      # to the last release published, so a version whose release a newer
+      # tag cancelled is told here too.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          .github/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          since=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 \
+            --exclude-drafts --exclude-pre-releases --json tagName --jq '.[0].tagName // ""')
+          .github/release-notes.sh "$GITHUB_REF_NAME" "$since" > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "Leon $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
