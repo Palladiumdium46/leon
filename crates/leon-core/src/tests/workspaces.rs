@@ -13,14 +13,27 @@ use crate::ports::WorkspaceFiles;
 #[derive(Default)]
 pub(super) struct FakeFiles {
     files: Mutex<HashMap<PathBuf, Result<ProjectWorkspace, String>>>,
-    /// Skill files' text, by folder and file.
-    pub skills: Mutex<HashMap<(PathBuf, String), String>>,
+    /// The text of files not kept as items, by folder and file: a
+    /// skill's, or an item Leon cannot read.
+    pub texts: Mutex<HashMap<(PathBuf, String), String>>,
 }
 
 impl FakeFiles {
     /// `folder` holds Project workspace `w`.
     pub(super) fn put(&self, folder: &str, w: ProjectWorkspace) {
         self.files.lock().unwrap().insert(folder.into(), Ok(w));
+    }
+
+    /// File `file` of `folder` is neither an item nor unreadable now.
+    fn forget(&self, folder: &Path, file: &str) {
+        if let Some(Ok(w)) = self.files.lock().unwrap().get_mut(folder) {
+            w.items.retain(|i| i.file != file);
+            w.unreadable.retain(|u| u.file != file);
+        }
+        self.texts
+            .lock()
+            .unwrap()
+            .remove(&(folder.to_owned(), file.to_owned()));
     }
 }
 
@@ -52,7 +65,12 @@ impl WorkspaceFiles for FakeFiles {
     }
     /// In place of the item of its file, else last.
     fn write_item(&self, folder: &Path, item: &leon_domain::Item) -> Result<(), PortError> {
+        self.texts
+            .lock()
+            .unwrap()
+            .remove(&(folder.to_owned(), item.file.clone()));
         if let Some(Ok(w)) = self.files.lock().unwrap().get_mut(folder) {
+            w.unreadable.retain(|u| u.file != item.file);
             match w.items.iter_mut().find(|i| i.file == item.file) {
                 Some(kept) => *kept = item.clone(),
                 None => w.items.push(item.clone()),
@@ -61,36 +79,45 @@ impl WorkspaceFiles for FakeFiles {
         Ok(())
     }
     fn remove_item(&self, folder: &Path, file: &str) -> Result<(), PortError> {
-        if let Some(Ok(w)) = self.files.lock().unwrap().get_mut(folder) {
-            w.items.retain(|i| i.file != file);
-        }
+        self.forget(folder, file);
         Ok(())
     }
-    /// A profile as its item renders, else a skill's file.
+    /// An item as it renders, else the file's text.
     fn read_text(&self, folder: &Path, file: &str) -> Result<String, PortError> {
         if let Some(Ok(w)) = self.files.lock().unwrap().get(folder)
             && let Some(item) = w.items.iter().find(|i| i.file == file)
         {
             return Ok(item.render());
         }
-        self.skills
+        self.texts
             .lock()
             .unwrap()
             .get(&(folder.to_owned(), file.to_owned()))
             .cloned()
             .ok_or_else(|| PortError::new("reading a file", file))
     }
-    /// An item read back as itself, else a skill's file.
+    /// An item read back as itself, or listed as unreadable with why, as
+    /// the folder's reading does; else a skill's file.
     fn write_text(&self, folder: &Path, file: &str, text: &str) -> Result<(), PortError> {
         let item = leon_domain::ItemKind::ALL
             .iter()
             .any(|k| file.starts_with(&format!("{}/", k.folder())));
         if item {
-            let item = leon_domain::Item::parse(file, text)
-                .map_err(|e| PortError::new("writing a file", e))?;
-            return self.write_item(folder, &item);
+            match leon_domain::Item::parse(file, text) {
+                Ok(item) => return self.write_item(folder, &item),
+                Err(why) => {
+                    self.forget(folder, file);
+                    if let Some(Ok(w)) = self.files.lock().unwrap().get_mut(folder) {
+                        w.unreadable.push(leon_domain::Unreadable {
+                            file: file.to_owned(),
+                            why,
+                            bytes: Some(text.as_bytes().to_vec()),
+                        });
+                    }
+                }
+            }
         }
-        self.skills
+        self.texts
             .lock()
             .unwrap()
             .insert((folder.to_owned(), file.to_owned()), text.to_owned());

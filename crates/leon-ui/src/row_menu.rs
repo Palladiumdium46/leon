@@ -278,7 +278,7 @@ impl Workspace {
     /// Cancel comes first: it is the button Enter and Esc pick on Windows
     /// (`TaskDialog`'s first button), and Esc's on macOS (`NSAlert`), so the
     /// keyboard never confirms a destructive `yes`.
-    fn confirm(
+    pub(crate) fn confirm(
         &self,
         question: &str,
         detail: &str,

@@ -749,15 +749,16 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   the shared file's `version`. `WorkspaceFiles::read` reads them with the
   shared file (`leon-config/src/known.rs`): a file that cannot be read (no
   header, an unknown kind, a kind in another kind's folder, no line) is
-  left out and named in `ProjectWorkspace::unreadable`, the core flashing
+  left out and named in `ProjectWorkspace::unreadable` (a
+  `leon_domain::Unreadable`: its file, why, and its bytes), the core flashing
   each one once; `WorkspaceFiles::write_item` writes one whole
   (`files::write_atomic`), only as a file of its kind's folder. The core
   reads the shared files and items in a job (`workspaces/read.rs`, an
   older reading landing late dropped), at start, when a project is added
   and whenever a turn of one of its conversations ends
   (`Core::reread_workspace_of`), since agents write these files; only
-  `remember` and Undo read at once (`read_workspaces_now`), their answer
-  depending on it.
+  `remember`, Undo and the user's edits of what is known (PW-20) read at
+  once (`read_workspaces_now`), their answer depending on it.
 - A member's profile (PW-6, I40, I46) is `leon_domain::Profile`, read from
   and written into its item: the line says what the member is, then the
   summary's `Called:`, `Owns:`, `Uses:` lines, then `## ` sections
@@ -911,13 +912,46 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   gets its words anew, its date and source kept; the file is written
   through `read_text`/`write_text`, the row through
   `Storage::update_noted`, so the lists, Undo and later conversations
-  have the new text; `Snapshot::noted_edit` (a sequence and why it was
+  have the new text; `Snapshot::item_saved` (a sequence and why it was
   not saved) answers the dialog. The UI's "Learned"
   (`crates/leon-ui/src/learned_info.rs`: `flow_learned`,
   `workspace_learned`, its view-models) shows what was not undone, newest
   first, in a flow's Info under its to-dos and in the page's "What is
   known" card, with "Tidy what is known" on its head; a click opens one
   in full in a dialog (`learned_edit.rs`) to edit and save.
+- What is known, file by file (PW-20, I53), is `Screen::Known`, a place
+  of NAV-12 opened from the counts row of the page's "What is known"
+  (`known_view.rs`). Its view-model, `leon_ui::known_page::known_page`,
+  lists `ProjectWorkspace::items` and `unreadable` by kind in their
+  folders' order, newest first by `Item::day`, each row keeping the item
+  or the unreadable file as listed. A click sends `Intent::OpenKnown`:
+  the core reads the file whole (`WorkspaceFiles::read_text`) into
+  `Snapshot::known_text` (a sequence and a `leon_core::KnownText` naming
+  the file, its text `None` with a flash when it cannot be read), and the
+  UI opens it in the Learned dialog (`learned_edit::Editing::Known`) when
+  it is the file it asked for and no other dialog opened since.
+  Save sends `Intent::SaveKnown` with the text it opened on, an empty one
+  too: `crates/leon-core/src/workspaces/known.rs` writes it (`write_text`)
+  only while the file is that text byte for byte and Leon can read the
+  new one (`leon_domain::may_save`: `Item::parse`, its kind the one its
+  folder keeps), answering in `Snapshot::item_saved`. "Retire"
+  (`Intent::RetireKnown`, every item still given but a profile) sets the
+  header's `status: retired`, every other byte kept
+  (`leon_domain::retired`, in `known/edit.rs`); "Delete"
+  (`Intent::DeleteKnown`, after the system's confirmation, as deleting a
+  flow) removes the file (`remove_item`: its kind's folder resolved
+  through links and refused outside the Project workspace's folder; a
+  file that is a link is removed itself, never what it points to). Both
+  act only while the file, read again then, is as listed
+  (`ProjectWorkspace::file`: the same item, or for an unreadable file the
+  same bytes), else a flash says why. The Project workspace is read again
+  after each, so the page, the map and its budget follow. What a flow
+  noted in a file deleted so (its own file, or the profile a fact is a
+  line of) is marked undone in the store, as Undo marks it, so its
+  "Learned" row goes for good; one in a file only edited keeps its row,
+  and its Undo finds the file changed and refuses, as for any change.
+  Skills' files are not listed there, so Delete never reaches a lesson
+  about a skill. Never git (D4).
 - "Projects touched" (PW-12, I46) is `crates/leon-core/src/touched.rs`:
   where a flow went is its working trees (CTX-2), its conversations' last
   folders and the folders they were started in (`Visits`); a member's

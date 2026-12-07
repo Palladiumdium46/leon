@@ -1,8 +1,10 @@
 //! Project workspaces (PW-1 to PW-5, PW-15): each project's shared file and
 //! what it knows read (`read`), its members written there, which folder
 //! each member is on this machine, bound by `origin` without asking
-//! (HOST-4) or by the user.
+//! (HOST-4) or by the user; what it knows edited file by file (`known`,
+//! PW-20).
 
+mod known;
 pub(crate) mod read;
 mod rename;
 

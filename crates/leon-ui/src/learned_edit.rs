@@ -1,16 +1,17 @@
-//! A "Learned" item opened in full (PW-14): a dialog over the window, its
-//! whole text in a box to edit, "Cancel" and "Save" (⌘↵ / Ctrl+↵). Esc
-//! and Cancel give up; a click outside closes it only while the text is
-//! as it opened, so no edit is lost to a stray click. Saved, it closes;
-//! not saved, it says why and keeps the text.
+//! The item dialog: a "Learned" item opened in full (PW-14), or a file of
+//! what a Project workspace knows opened whole, header included (PW-20).
+//! Over the window, its text in a box to edit, "Cancel" and "Save" (⌘↵ /
+//! Ctrl+↵). Esc and Cancel give up; a click outside closes it only while
+//! the text is as it opened, so no edit is lost to a stray click. Saved,
+//! it closes; not saved, it says why and keeps the text.
 
 use gpui::{
-    AnyElement, Context, Div, Entity, FontWeight, IntoElement, SharedString, Stateful,
+    AnyElement, Context, Div, ElementId, Entity, FontWeight, IntoElement, SharedString, Stateful,
     Subscription, Window, div, prelude::*,
 };
 use gpui_component::input::{InputEvent, TextareaState};
 use leon_core::Intent;
-use leon_domain::NotedId;
+use leon_domain::{NotedId, ProjectId};
 
 use crate::learned_info::LearnedRow;
 use crate::theme::{self, rem};
@@ -20,11 +21,21 @@ use crate::workspace::{Workspace, text_of};
 /// The dialog's width at most: a text's, not a diff's.
 const WIDTH: f32 = 640.;
 
+/// What the dialog edits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Editing {
+    /// What a flow noted: its line and detail, or the words of the line
+    /// it added (PW-14).
+    Noted(NotedId),
+    /// A file of what a Project workspace knows, whole (PW-20).
+    Known(ProjectId, String),
+}
+
 /// The item being read and edited.
 pub(crate) struct LearnedEdit {
-    pub id: NotedId,
-    /// Its kind, and where it is kept and which flow noted it.
-    pub kind: &'static str,
+    pub what: Editing,
+    /// Its title ("Learned · lesson"), and where it is kept.
+    pub title: String,
     pub place: String,
     /// Its whole text as it opened.
     pub original: String,
@@ -32,28 +43,44 @@ pub(crate) struct LearnedEdit {
     /// line, Enter saves it.
     pub one_line: bool,
     pub input: Entity<TextareaState>,
-    /// The sequence of the core's edits when Save was sent, until it
+    /// The sequence of the core's saves when Save was sent, until it
     /// answers.
     pub saving: Option<u64>,
-    /// Why it was not saved.
+    /// Why it was not saved; for a file Leon cannot read, why from the
+    /// start.
     pub error: Option<String>,
     _subscription: Subscription,
 }
 
 impl Workspace {
-    /// `row` made to open its item: pointer, `surface` on hover.
+    /// `row` made to open what it shows on a click: pointer, `surface` on
+    /// hover.
+    pub(crate) fn opens(
+        row: Div,
+        id: impl Into<ElementId>,
+        open: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        row.id(id)
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::surface()))
+            .on_click(cx.listener(move |this, _, window, cx| open(this, window, cx)))
+    }
+
+    /// `row` made to open its item.
     pub(crate) fn opens_learned(
         row: Div,
         item: &LearnedRow,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let item = item.clone();
-        row.id(SharedString::from(format!("learned-{}", item.id.0)))
-            .cursor_pointer()
-            .hover(|s| s.bg(theme::surface()))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.open_learned(&item, window, cx);
-            }))
+        let id = SharedString::from(format!("learned-{}", item.id.0));
+        Self::opens(
+            row,
+            id,
+            move |this, window, cx| this.open_learned(&item, window, cx),
+            cx,
+        )
     }
 
     /// Opens `item` in full, its text in the box, which takes the keys.
@@ -66,8 +93,75 @@ impl Workspace {
         let Some(noted) = self.snapshot.noted.iter().find(|n| n.id == item.id) else {
             return;
         };
-        let original = noted.body();
-        let one_line = noted.written.is_some();
+        let (original, one_line) = (noted.body(), noted.written.is_some());
+        let title = format!("Learned · {}", item.kind);
+        let place = format!("{} · {}", item.file, item.flow);
+        self.open_dialog(
+            Editing::Noted(item.id),
+            (title, place),
+            (original, one_line),
+            window,
+            cx,
+        );
+    }
+
+    /// Opens `file` of Project workspace `workspace`, read whole as `text`
+    /// (PW-20); one Leon cannot read says why from the start.
+    pub(crate) fn open_known(
+        &mut self,
+        (workspace, file): (ProjectId, &str),
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let why = self
+            .snapshot
+            .workspaces
+            .get(&workspace)
+            .and_then(|w| w.file(file)?.err())
+            .map(|u| format!("Leon cannot read it: {}", u.why));
+        self.open_dialog(
+            Editing::Known(workspace, file.to_owned()),
+            ("What is known".to_owned(), file.to_owned()),
+            (text, false),
+            window,
+            cx,
+        );
+        if let Some(e) = self.learned_edit.as_mut() {
+            e.error = why;
+        }
+    }
+
+    /// The core's answer to opening a file of what is known: the dialog
+    /// opens on it when it is the file asked for; an earlier ask's answer,
+    /// read or not, waits for this one's.
+    pub(crate) fn known_opened(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((sent, workspace, file)) = &self.members.opening else {
+            return;
+        };
+        let (seq, opened) = &self.snapshot.known_text;
+        let Some(o) = opened
+            .clone()
+            .filter(|o| seq > sent && o.workspace == *workspace && o.file == *file)
+        else {
+            return;
+        };
+        self.members.opening = None;
+        // Not read: a flash says why.
+        if let Some(text) = o.text.clone() {
+            self.open_known((o.workspace, &o.file), text, window, cx);
+        }
+    }
+
+    /// The dialog on `original`, its title and place above.
+    fn open_dialog(
+        &mut self,
+        what: Editing,
+        (title, place): (String, String),
+        (original, one_line): (String, bool),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let input = cx.new(|cx| {
             let state = TextareaState::new(window, cx);
             // One line: Enter saves, as the to-dos' boxes; else Enter is
@@ -88,10 +182,12 @@ impl Workspace {
             }
         });
         gpui::Focusable::focus_handle(&input, cx).focus(window, cx);
+        // A file asked for before does not take this dialog's place.
+        self.members.opening = None;
         self.learned_edit = Some(LearnedEdit {
-            id: item.id,
-            kind: item.kind,
-            place: format!("{} · {}", item.file, item.flow),
+            what,
+            title,
+            place,
             original,
             one_line,
             input,
@@ -102,17 +198,23 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Sends the text to be saved, once; an empty one is not.
+    /// Sends the text to be saved, once; the core says why it is not, an
+    /// empty one included.
     pub(crate) fn save_learned(&mut self, cx: &mut Context<Self>) {
-        let sent = self.snapshot.noted_edit.0;
+        let sent = self.snapshot.item_saved.0;
         let Some(e) = self.learned_edit.as_mut().filter(|e| e.saving.is_none()) else {
             return;
         };
         let text = text_of(&e.input, cx);
-        if text.trim().is_empty() {
-            return;
-        }
-        self.core.send(Intent::EditNoted(e.id, text));
+        self.core.send(match &e.what {
+            Editing::Noted(id) => Intent::EditNoted(*id, text),
+            Editing::Known(workspace, file) => Intent::SaveKnown {
+                workspace: *workspace,
+                file: file.clone(),
+                opened: e.original.clone(),
+                text,
+            },
+        });
         e.saving = Some(sent);
         e.error = None;
         cx.notify();
@@ -121,7 +223,7 @@ impl Workspace {
     /// The core's answer to Save: saved, the dialog closes; not, it says
     /// why.
     pub(crate) fn learned_saved(&mut self) {
-        let (seq, error) = &self.snapshot.noted_edit;
+        let (seq, error) = &self.snapshot.item_saved;
         let Some(e) = self
             .learned_edit
             .as_mut()
@@ -149,7 +251,7 @@ impl Workspace {
                 div()
                     .text_size(rem(14.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(format!("Learned · {}", e.kind)),
+                    .child(e.title.clone()),
             )
             .child(
                 div()

@@ -93,6 +93,9 @@ pub(crate) struct PageState {
     pub folders_of: Option<ProjectId>,
     /// A member's part being edited in place.
     pub editing: Option<crate::members_view::Editing>,
+    /// The file of what is known asked to be opened (PW-20): the core's
+    /// answers up to then, its Project workspace and its file.
+    pub opening: Option<(u64, ProjectId, String)>,
     /// The baseline the user asked for, said before it starts (PW-8).
     pub baseline: Option<(ProjectId, Baseline)>,
 }
@@ -248,11 +251,45 @@ pub(crate) fn row() -> gpui::Div {
 
 /// A row of a card saying one thing, 12.5 muted.
 pub(crate) fn note_row(text: impl Into<SharedString>) -> AnyElement {
+    note(text).into_any_element()
+}
+
+/// The same, to make clickable.
+pub(crate) fn note(text: impl Into<SharedString>) -> gpui::Div {
     row()
         .text_size(rem(12.5))
         .text_color(theme::fg_muted())
         .child(text.into())
-        .into_any_element()
+}
+
+/// A row of a card for one item: its line (13.5) over what is said of it
+/// (12.5, `meta`'s colour), `actions` on its right (what was learned, what
+/// is known).
+pub(crate) fn item_row(
+    line: impl Into<SharedString>,
+    (meta, color): (impl Into<SharedString>, gpui::Rgba),
+    actions: impl IntoElement,
+) -> gpui::Div {
+    row()
+        .flex()
+        .items_start()
+        .gap_3()
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(rem(3.))
+                .child(div().text_size(rem(13.5)).child(line.into()))
+                .child(
+                    div()
+                        .text_size(rem(12.5))
+                        .text_color(color)
+                        .child(meta.into()),
+                ),
+        )
+        .child(actions)
 }
 
 #[cfg(test)]

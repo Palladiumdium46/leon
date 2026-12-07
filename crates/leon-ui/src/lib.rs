@@ -52,6 +52,7 @@ mod icons;
 mod info_rail;
 mod info_refs;
 mod keys;
+mod known_page;
 mod known_view;
 mod learned_edit;
 mod learned_info;

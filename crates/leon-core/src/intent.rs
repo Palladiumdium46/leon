@@ -170,6 +170,30 @@ pub enum Intent {
     UndoNoted(leon_domain::NotedId),
     /// Save the user's text in place of what a flow noted (PW-14).
     EditNoted(leon_domain::NotedId, String),
+    /// Read a file of what a Project workspace knows whole, for the item
+    /// dialog (PW-20).
+    OpenKnown(ProjectId, String),
+    /// Save `text` whole in a file of what a Project workspace knows, only
+    /// while it is still `opened` and Leon can read `text` (PW-20).
+    SaveKnown {
+        /// The Project workspace.
+        workspace: ProjectId,
+        /// The file, from its folder.
+        file: String,
+        /// Its text when the user opened it.
+        opened: String,
+        /// The user's text.
+        text: String,
+    },
+    /// Retire an item of a Project workspace, as listed: its status
+    /// becomes `retired` (PW-20).
+    RetireKnown(ProjectId, leon_domain::Item),
+    /// Delete a file of what a Project workspace knows, as listed: its
+    /// item, or the file Leon cannot read (PW-20).
+    DeleteKnown(
+        ProjectId,
+        Result<leon_domain::Item, leon_domain::Unreadable>,
+    ),
     /// Mark a file of a diff reviewed, or take its mark away (GIT-8).
     SetReviewed(leon_domain::Reviewed, bool),
     /// Change a to-do's when and what (TODO-1).

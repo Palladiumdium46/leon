@@ -1,12 +1,13 @@
-//! A Project workspace, `platform`, and one of its flows with what its
-//! agents noted (PW-14): the "Learned" shots, in Info and in its dialog.
+//! A Project workspace, `platform`, what it knows and one of its flows with
+//! what its agents noted (PW-14): the "Learned" shots, in Info and in its
+//! dialog, and What is known with a file open whole (PW-20).
 
 use std::sync::Arc;
 
 use leon_core::{FlowView, Snapshot};
 use leon_domain::{
     Flow, FlowId, Item, ItemKind, Member, NoteKind, Noted, NotedId, Project, ProjectId,
-    ProjectWorkspace, Status,
+    ProjectWorkspace, Status, Unreadable,
 };
 use leon_ui::preview::Shot;
 
@@ -17,6 +18,9 @@ pub const PLATFORM: ProjectId = ProjectId(3);
 
 /// The flow that noted things, of `platform`.
 pub const FLOW: FlowId = FlowId(5);
+
+/// The long lesson's file.
+const LESSON_FILE: &str = "lessons/2026-12-02-run-the-contract-tests-before-tagging-a-release.md";
 
 /// A file of its own Leon wrote: its text, as `Noted::text` keeps it.
 fn own_file(file: &str, kind: ItemKind, (line, detail): (&str, &str)) -> String {
@@ -63,7 +67,6 @@ fn noted() -> Vec<Noted> {
          When it does not apply: a release with no change to any event or \
          endpoint, which the changelog says.",
     );
-    let lesson_file = "lessons/2026-12-02-run-the-contract-tests-before-tagging-a-release.md";
     let decision = (
         "Version the public events with a schema registry rather than per-topic JSON files, \
          so that every consumer can pin the version it reads",
@@ -75,7 +78,7 @@ fn noted() -> Vec<Noted> {
         "Released 2.4.0 to staging.",
         "Evidence: pipeline 1182, green.",
     );
-    let record_file = "records/2026-12-03-released-2-4-0-to-staging.md";
+    let record_file = "records/2026-12-02-released-2-4-0-to-staging.md";
     let fact =
         "The gateway reads its rate limits from config/limits.toml at start, not per request.";
     let skill = "Tag from main only, after the changelog is merged.";
@@ -83,10 +86,10 @@ fn noted() -> Vec<Noted> {
         noted(
             1,
             NoteKind::Lesson,
-            lesson_file,
+            LESSON_FILE,
             lesson.0,
             None,
-            Some(own_file(lesson_file, ItemKind::Lesson, lesson)),
+            Some(own_file(LESSON_FILE, ItemKind::Lesson, lesson)),
         ),
         noted(
             2,
@@ -148,17 +151,88 @@ pub fn add(s: &mut Snapshot, flow: Flow) {
         ProjectWorkspace {
             name: "Platform".into(),
             members: vec![member("billing"), member("gateway"), member("web")],
+            items: items(),
+            unreadable: vec![Unreadable {
+                file: UNREADABLE.0.into(),
+                why: "its header has no kind".into(),
+                bytes: Some(UNREADABLE.1.into()),
+            }],
             ..ProjectWorkspace::default()
         },
     );
     s.noted = Arc::new(noted());
 }
 
+/// A file Leon cannot read, and its text.
+const UNREADABLE: (&str, &str) = (
+    "decisions/2026-11-18-a-managed-queue-for-billing-events.md",
+    "---\nabout: billing\ndate: 2026-11-18\nsource: the user\n---\nUse a managed queue for \
+     billing events, not one we run.\n",
+);
+
+/// What `platform` knows: two profiles, two older lessons, one retired,
+/// and the files its flow wrote.
+fn items() -> Vec<Item> {
+    let item = |file: &str, kind, (about, date, status): (&str, &str, &str), line: &str| Item {
+        file: file.into(),
+        kind,
+        about: Some(about.into()),
+        date: Some(date.into()),
+        source: Some("the user".into()),
+        status: Some(status.into()),
+        other: Vec::new(),
+        line: line.into(),
+        detail: String::new(),
+    };
+    let mut items = vec![
+        item(
+            "projects/billing.md",
+            ItemKind::Profile,
+            ("billing", "2026-11-28", "kept"),
+            "Invoices, payments and the billing events.",
+        ),
+        item(
+            "projects/gateway.md",
+            ItemKind::Profile,
+            ("gateway", "2026-11-30", "kept"),
+            "The public API gateway: routing, authentication and rate limits.",
+        ),
+        item(
+            "lessons/2026-11-20-deploy-the-gateway-before-billing.md",
+            ItemKind::Lesson,
+            ("gateway, billing", "2026-11-20", "retired"),
+            "Deploy the gateway before billing when an endpoint moves.",
+        ),
+        item(
+            "lessons/2026-11-25-ask-before-renaming-an-event.md",
+            ItemKind::Lesson,
+            ("all", "2026-11-25", "kept"),
+            "Ask before renaming an event: other teams read them.",
+        ),
+    ];
+    items.extend(
+        noted()
+            .iter()
+            .filter_map(|n| Item::parse(&n.file, n.text.as_deref()?).ok()),
+    );
+    items
+}
+
 /// "Learned" in the flow's Info; the dialog on the long lesson, on a short
 /// fact, and saying why it was not saved.
 pub fn shots() -> Vec<(String, Shot)> {
+    let lesson = noted().remove(0).text.unwrap_or_default();
     vec![
         ("learned-info".to_owned(), Shot::Learned(FLOW, None, None)),
+        ("known".to_owned(), Shot::Known(PLATFORM, None)),
+        (
+            "known-file".to_owned(),
+            Shot::Known(PLATFORM, Some((LESSON_FILE, lesson))),
+        ),
+        (
+            "known-unreadable".to_owned(),
+            Shot::Known(PLATFORM, Some((UNREADABLE.0, UNREADABLE.1.to_owned()))),
+        ),
         (
             "learned-lesson".to_owned(),
             Shot::Learned(FLOW, Some(NotedId(1)), None),

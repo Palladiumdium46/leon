@@ -17,7 +17,7 @@ impl Core {
     pub(super) fn profile_clash(&self, workspace: ProjectId, new: &str) -> Option<String> {
         let w = self.state.workspaces.get(&workspace)?;
         let to = profile_file(new);
-        let taken = w.profile(new).is_some() || w.unreadable.iter().any(|(file, _)| *file == to);
+        let taken = w.profile(new).is_some() || w.unreadable.iter().any(|u| u.file == to);
         taken.then(|| format!("{to} exists already: the member keeps its name"))
     }
 

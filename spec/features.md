@@ -817,12 +817,25 @@ already knowing them.
   profile's age (the date it was written and how many commits the member
   got since), with "Import", "Discover", the binding and "Clone" (PW-3). What is
   known: what was learned, newest first; how many lessons, decisions,
-  feature notes and records are kept; what the budget left out; how much
+  feature notes and records are kept, a click on it opening all of them
+  (PW-20); what the budget left out; how much
   every conversation is made to read (the lines Leon gives, and the size of
   the folder's own `AGENTS.md` and `CLAUDE.md`). Work in progress: its
   flows by state, their to-dos, and what its members got from them: the
   commits, the pull requests or merge requests, and their branches'
   pipelines (HOST-5). The numbers: USE-2's figures, month by month.
+- **PW-20** What is known, a page of each Project workspace in the main
+  pane, a place of NAV-12, opened from its page (PW-15): a section per kind
+  (profiles, lessons, decisions, feature notes, records), each item with
+  its line, what it is about and its date, newest first, a retired one
+  marked so, and a file Leon cannot read with why. A click opens the whole
+  file, its header included, where it can be edited and saved; Leon saves
+  it only while the file is as it was opened and when it can still read
+  it, else says why. Every item but a profile has "Retire": its status
+  becomes `retired` and it is no longer given (PW-9, PW-10). Every item
+  has "Delete", which removes its file after a confirmation; what a flow
+  noted in that file leaves its "Learned" (PW-14). Retire and Delete
+  refuse a file changed since the page listed it.
 
 ### Later
 
@@ -1009,7 +1022,7 @@ already knowing them.
 | M8 | Copilot CLI | CONV-3 |
 | M9 | Usage stats | USE-1 |
 | M10 | Scheduled tasks, git buttons | SCHED-1, GIT-6 |
-| M11 | Project workspace: it knows its members and learns | USE-2, PW-1…15 |
+| M11 | Project workspace: it knows its members and learns | USE-2, PW-1…15, PW-20 |
 | M12 | GitLab, discovery and cloning on both hosts | HOST-1…5, GL-1…4 |
 
 ## Open

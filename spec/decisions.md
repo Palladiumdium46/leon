@@ -673,6 +673,21 @@ after the user replies in the message box: they stay until answered or
 skipped, as CONV-25 says. Keyboard focus on the sheet's choices and on
 buttons: not part of CONV-25; app-wide, if ever.
 
+**I53 — Every item of what is known is read and edited on a page of its
+own (PW-20).** Asked by the maintainer on 2026-12-07: "I need to be able to
+consult and edit every lesson or else of the workspace". Proposed as every
+kind, lessons only, or all but the profiles; listed in the page's "What is
+known" or on a page of its own; the line and detail edited, or the whole
+file. Chosen by the maintainer on 2026-12-07: "Every kind: lessons,
+decisions, feature notes, records, and member profiles"; "A separate
+"Known" page per Project workspace, with one section per kind"; "The whole
+file, header included"; and, offered as extras, both "Retire" (its status
+`retired`, so agents stop getting it) and "Delete" (removes the file, after
+a confirmation). Asked once it was built, the same day: no "Retire" on a
+profile, "ok"; Retire and Delete refuse a file changed since it was listed,
+"keep"; a Learned row whose file was deleted there, "make it disappear";
+the `serde_json` advisories cargo-deny reported, "yes update serde_json".
+
 **I55 — Leon builds and runs on Windows (PLAT-1). Changes D9's "maybe" for
 Windows.** The same app as on macOS and Linux, built for
 `x86_64-pc-windows-msvc` and released as `leon.exe` in a zip. What differs

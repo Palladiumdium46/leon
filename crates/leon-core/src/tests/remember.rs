@@ -45,7 +45,7 @@ pub(super) fn league_files(files: &FakeFiles) -> ProjectWorkspace {
 /// League's skill `release` and its text.
 pub(super) fn release(files: &FakeFiles) -> Option<String> {
     files
-        .skills
+        .texts
         .lock()
         .unwrap()
         .get(&(PathBuf::from("/docs/league"), SKILL.to_owned()))
@@ -53,7 +53,7 @@ pub(super) fn release(files: &FakeFiles) -> Option<String> {
 }
 
 pub(super) fn put_release(files: &FakeFiles) {
-    files.skills.lock().unwrap().insert(
+    files.texts.lock().unwrap().insert(
         (PathBuf::from("/docs/league"), SKILL.to_owned()),
         RELEASE.to_owned(),
     );

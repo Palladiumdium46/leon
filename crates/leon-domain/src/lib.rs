@@ -64,7 +64,7 @@ pub use host::{
     Host, Repository, address_of, clone_folder, known_repo, named_gitlab, repo_address,
     repo_of_address, repo_of_remote, repo_path,
 };
-pub use known::{Item, ItemKind, item_file, profile_file, rename_about};
+pub use known::{Item, ItemKind, item_file, may_save, profile_file, rename_about, retired};
 pub use limits::{LimitWindow, PlanUsage, window_name, with_model_windows};
 pub use mcp::{McpServer, mcp_servers_map, split_command};
 pub use merge_rail::{LinkAfter, Rail, RailState, RailStep, Refused, merge_rail, set_after};
@@ -91,5 +91,6 @@ pub use transcript::{
 pub use unified_diff::parse_diff;
 pub use update::{Release, Update, is_newer};
 pub use workspace::{
-    Binding, Member, ProjectWorkspace, bind_by_origin, folder_of, free_name, is_machine_path,
+    Binding, Member, ProjectWorkspace, Unreadable, bind_by_origin, folder_of, free_name,
+    is_machine_path,
 };

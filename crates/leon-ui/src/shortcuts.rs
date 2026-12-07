@@ -203,7 +203,8 @@ impl Workspace {
             | Screen::Settings
             | Screen::Todos
             | Screen::Repositories
-            | Screen::ProjectWorkspace(_) => None,
+            | Screen::ProjectWorkspace(_)
+            | Screen::Known(_) => None,
         }
     }
 

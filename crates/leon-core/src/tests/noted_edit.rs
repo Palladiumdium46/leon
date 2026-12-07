@@ -12,9 +12,9 @@ use crate::ports::{AppToolCall, WorkspaceFiles};
 
 /// The user's `body` sent for `id`; the snapshot once it is saved or not.
 async fn edit(h: &Harness, id: NotedId, body: &str) -> Arc<Snapshot> {
-    let sent = h.core.snapshot().noted_edit.0;
+    let sent = h.core.snapshot().item_saved.0;
     h.core.send(Intent::EditNoted(id, body.into()));
-    until(&h.core, "the edit answered", |s| s.noted_edit.0 > sent).await
+    until(&h.core, "the edit answered", |s| s.item_saved.0 > sent).await
 }
 
 /// Each kind is rewritten where it is kept, its header, date and source
@@ -59,7 +59,7 @@ async fn each_kind_is_edited_in_its_place_then_still_undone() {
             .into_iter()
             .find(|i| i.file == n.file);
         let after = edit(&h, n.id, body).await;
-        assert_eq!(after.noted_edit.1, None, "{body}");
+        assert_eq!(after.item_saved.1, None, "{body}");
         let kept = after.noted.iter().find(|k| k.id == n.id).unwrap();
         assert_eq!((kept.line.as_str(), &kept.file), (line, &n.file));
         if n.written.is_none() {
@@ -155,7 +155,7 @@ async fn what_changed_since_or_is_empty_is_not_saved() {
         (fact, "Edited.", "changed since it was noted"),
         (decision, "Edited.", "no longer kept"),
     ] {
-        let said = edit(&h, n.id, body).await.noted_edit.1.clone().unwrap();
+        let said = edit(&h, n.id, body).await.item_saved.1.clone().unwrap();
         assert!(said.contains(why), "{said}");
         if n.id != decision.id {
             assert!(said.contains(n.line.as_str()), "{said}");
@@ -192,7 +192,7 @@ async fn a_store_failure_puts_the_file_back() {
     for n in s.noted.iter() {
         let said = edit(&h, n.id, "Edited.")
             .await
-            .noted_edit
+            .item_saved
             .1
             .clone()
             .unwrap();

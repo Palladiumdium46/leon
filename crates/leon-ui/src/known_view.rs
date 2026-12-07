@@ -1,18 +1,19 @@
 //! "What is known" on a Project workspace's page (PW-15): how many
-//! lessons, decisions, feature notes and records it keeps, how much every
-//! conversation started in its folder is made to read, what its flows
-//! learned with "Undo" (`learned_info`, PW-14) and "Tidy what is known",
-//! and what the budgets left out (PW-11).
+//! lessons, decisions, feature notes and records it keeps, a click on it
+//! opening all of them (`known_page`, PW-20), how much every conversation
+//! started in its folder is made to read, what its flows learned with
+//! "Undo" (`learned_info`, PW-14) and "Tidy what is known", and what the
+//! budgets left out (PW-11).
 
-use gpui::{AnyElement, Context, IntoElement, div, prelude::*};
+use gpui::{AnyElement, Context, IntoElement, prelude::*};
 use leon_core::{Baseline, MAP_LINES, Snapshot};
 use leon_domain::{ItemKind, ProjectId};
 
 use crate::learned_info::workspace_learned;
-use crate::theme::{self, rem};
+use crate::theme;
 use crate::widgets::{empty, text_action};
-use crate::workspace::Workspace;
-use crate::workspace_page::{card, note_row, row};
+use crate::workspace::{Screen, Workspace};
+use crate::workspace_page::{card, item_row, note, note_row, row};
 
 /// What the card says besides what was learned.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,7 +80,13 @@ impl Workspace {
             }),
         );
         let learned = workspace_learned(&self.snapshot, id);
-        let mut rows = vec![note_row(known.kept), note_row(known.reading)];
+        let kept = Self::opens(
+            note(known.kept),
+            "workspace-known",
+            move |this, window, cx| this.open_screen(Screen::Known(id), window, cx),
+            cx,
+        );
+        let mut rows = vec![kept.into_any_element(), note_row(known.reading)];
         if learned.is_empty() {
             rows.push(
                 row()
@@ -88,26 +95,12 @@ impl Workspace {
             );
         }
         rows.extend(learned.into_iter().map(|r| {
-            let line = row()
-                .flex()
-                .items_start()
-                .gap_3()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(rem(3.))
-                        .child(div().text_size(rem(13.5)).child(r.line.clone()))
-                        .child(
-                            div()
-                                .text_size(rem(12.5))
-                                .text_color(theme::fg_muted())
-                                .child(format!("{} · {} · {}", r.kind, r.file, r.flow)),
-                        ),
-                )
-                .child(Self::undo(r.id, cx));
+            let meta = format!("{} · {} · {}", r.kind, r.file, r.flow);
+            let line = item_row(
+                r.line.clone(),
+                (meta, theme::fg_muted()),
+                Self::undo(r.id, cx),
+            );
             Self::opens_learned(line, &r, cx).into_any_element()
         }));
         rows.extend(known.left_out.map(note_row));

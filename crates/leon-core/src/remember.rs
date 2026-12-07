@@ -180,10 +180,10 @@ impl Core {
     /// The user edits what a flow noted (PW-14): its file's line and
     /// detail, or the words of the line it added, rewritten while still as
     /// Leon kept it; the store follows, so the lists and Undo have it, and
-    /// so do later conversations. `noted_edit` says whether it was saved.
+    /// so do later conversations. `item_saved` says whether it was saved.
     pub(crate) fn edit_noted(&mut self, id: NotedId, body: &str) {
         let result = self.save_noted(id, body);
-        self.state.noted_edit = (self.state.noted_edit.0 + 1, result.err());
+        self.state.item_saved = (self.state.item_saved.0 + 1, result.err());
     }
 
     /// Writes `body` in place of what `id` kept; why not, naming it.

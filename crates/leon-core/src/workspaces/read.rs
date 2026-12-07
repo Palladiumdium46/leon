@@ -95,8 +95,12 @@ impl Core {
                         workspace
                             .unreadable
                             .iter()
-                            .filter(|bad| !before.is_some_and(|b| b.contains(bad)))
-                            .map(|(file, why)| format!("{name}: {file} cannot be read: {why}")),
+                            .filter(|bad| {
+                                !before.is_some_and(|b| {
+                                    b.iter().any(|u| (&u.file, &u.why) == (&bad.file, &bad.why))
+                                })
+                            })
+                            .map(|u| format!("{name}: {} cannot be read: {}", u.file, u.why)),
                     );
                     workspaces.insert(id, workspace);
                 }

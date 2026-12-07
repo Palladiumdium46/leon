@@ -101,7 +101,8 @@ impl Workspace {
             | Screen::Flow(_)
             | Screen::NewFlow
             | Screen::GitHub(_)
-            | Screen::Todos => {}
+            | Screen::Todos
+            | Screen::Known(_) => {}
         }
         cx.notify();
     }

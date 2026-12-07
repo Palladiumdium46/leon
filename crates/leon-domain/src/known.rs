@@ -5,9 +5,14 @@
 //! The files are version 1 of the Project workspace, the version of its
 //! shared file (PW-2).
 
+mod edit;
+
 use std::fmt::Write as _;
 
 use crate::{Day, frontmatter};
+
+use edit::header;
+pub use edit::{may_save, retired};
 
 /// A kind of item, each kept in its own folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -200,11 +205,7 @@ impl Item {
 /// or in a list, the rest byte for byte; `None` when it does not name
 /// `old` (PW-3).
 pub fn rename_about(text: &str, old: &str, new: &str) -> Option<String> {
-    let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_owned).collect();
-    if lines.first().map(|l| l.trim_end()) != Some("---") {
-        return None;
-    }
-    let end = lines.iter().skip(1).position(|l| l.trim_end() == "---")? + 1;
+    let (mut lines, end) = header(text)?;
     let at = (1..end).find(|&i| lines[i].starts_with("about:"))?;
     let mut changed = false;
     // Its value: the rest of its line, then the lines set in under it.

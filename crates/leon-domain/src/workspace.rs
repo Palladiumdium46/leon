@@ -30,12 +30,24 @@ pub struct ProjectWorkspace {
     pub members: Vec<Member>,
     /// What it knows (PW-5), each item in its folder's file order.
     pub items: Vec<Item>,
-    /// The files of what it knows that cannot be read, `(file, why)`.
-    pub unreadable: Vec<(String, String)>,
+    /// The files of what it knows that cannot be read.
+    pub unreadable: Vec<Unreadable>,
     /// Its folder's own `AGENTS.md` and `CLAUDE.md`, those it has, with how
     /// many lines each: what a CLI reads in every conversation started
     /// there (PW-15).
     pub guides: Vec<(String, usize)>,
+}
+
+/// A file of what a Project workspace knows that Leon cannot read (PW-5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unreadable {
+    /// The file, from the folder, `/`-separated.
+    pub file: String,
+    /// Why Leon cannot read it.
+    pub why: String,
+    /// Its bytes as read, so it is changed only while it is as listed
+    /// (PW-20); `None` when they could not be read.
+    pub bytes: Option<Vec<u8>>,
 }
 
 impl ProjectWorkspace {
@@ -54,6 +66,14 @@ impl ProjectWorkspace {
         self.items
             .iter()
             .find(|i| i.kind == ItemKind::Profile && i.file == file)
+    }
+
+    /// File `file` of what it knows as read: its item, or what Leon could
+    /// not read; `None` when it has no such file (PW-20).
+    pub fn file(&self, file: &str) -> Option<Result<&Item, &Unreadable>> {
+        let item = self.items.iter().find(|i| i.file == file);
+        item.map(Ok)
+            .or_else(|| self.unreadable.iter().find(|u| u.file == file).map(Err))
     }
 }
 

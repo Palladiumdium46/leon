@@ -106,9 +106,14 @@ pub struct Snapshot {
     /// USE-2), with the id of the flash message saying so: the UI copies
     /// each once.
     pub copy: Option<(u64, Arc<str>)>,
-    /// The user's latest edit of what a flow noted (PW-14): its sequence,
-    /// advancing on each, and why it was not saved, when it was not.
-    pub noted_edit: (u64, Option<String>),
+    /// The user's latest save from the item dialog, of what a flow noted
+    /// (PW-14) or of a file of what a Project workspace knows (PW-20): its
+    /// sequence, advancing on each, and why it was not saved, when it was
+    /// not.
+    pub item_saved: (u64, Option<String>),
+    /// The latest file of what a Project workspace knows the user opened,
+    /// read whole (PW-20): its sequence, advancing on each, and the file.
+    pub known_text: (u64, Option<Arc<KnownText>>),
     /// The last doctor report (sections) and when it was made.
     pub doctor: Option<(i64, Arc<Vec<leon_domain::DoctorSection>>)>,
     /// The doctor's checks are running.
@@ -162,6 +167,19 @@ pub struct Snapshot {
     /// Desktop notifications to show (NOTIF-1), oldest first. Each has a
     /// unique id so the UI shows it once.
     pub notifications: Arc<Vec<Notification>>,
+}
+
+/// A file of what a Project workspace knows, read whole, header included,
+/// for the user to edit (PW-20).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownText {
+    /// The Project workspace.
+    pub workspace: ProjectId,
+    /// The file, from its folder (`lessons/….md`).
+    pub file: String,
+    /// Its text, byte for byte; `None` when it could not be read (a flash
+    /// says why).
+    pub text: Option<String>,
 }
 
 impl ConversationView {

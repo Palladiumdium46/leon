@@ -39,6 +39,8 @@ pub(crate) enum Screen {
     Repositories,
     /// A Project workspace's page (PW-15).
     ProjectWorkspace(ProjectId),
+    /// Everything a Project workspace knows, file by file (PW-20).
+    Known(ProjectId),
 }
 
 /// The tab shown for a flow (FLOW-3): its diagram, one of its conversations,
@@ -369,6 +371,7 @@ impl Workspace {
             self.submission_finished(window, cx);
         }
         self.learned_saved();
+        self.known_opened(window, cx);
         self.show_notifications(first_load, cx);
         self.apply_shortcuts(cx);
         // Leon alone takes the powers chosen at once (GAME-2).
@@ -394,7 +397,9 @@ impl Workspace {
         }
         let gone = match self.screen {
             Screen::Flow(id) => self.snapshot.flow(id).is_none(),
-            Screen::ProjectWorkspace(id) => !self.snapshot.workspaces.contains_key(&id),
+            Screen::ProjectWorkspace(id) | Screen::Known(id) => {
+                !self.snapshot.workspaces.contains_key(&id)
+            }
             Screen::Nothing
             | Screen::NewFlow
             | Screen::GitHub(_)
@@ -633,6 +638,7 @@ impl Workspace {
             Screen::Todos => self.render_todos(cx),
             Screen::Repositories => self.render_repositories(cx),
             Screen::ProjectWorkspace(id) => self.render_project_workspace(id, cx),
+            Screen::Known(id) => self.render_known(id, cx),
         };
         let root = self.shortcut_handlers(div(), cx);
         root.size_full()

@@ -102,6 +102,9 @@ pub enum Shot {
     /// item open in the Learned dialog, and with words, the dialog saying
     /// they are why it was not saved.
     Learned(FlowId, Option<leon_domain::NotedId>, Option<&'static str>),
+    /// A Project workspace's What is known (PW-20); with a file and its
+    /// text, that file open whole in the item dialog.
+    Known(leon_domain::ProjectId, Option<(&'static str, String)>),
 }
 
 impl Workspace {
@@ -325,6 +328,12 @@ impl Workspace {
                     crate::row_menu::MenuFor::Flow(*id),
                     gpui::point(gpui::px(200.), gpui::px(520.)),
                 ));
+            }
+            Shot::Known(id, open) => {
+                self.screen = Screen::Known(*id);
+                if let Some((file, text)) = open {
+                    self.open_known((*id, file), text.clone(), window, cx);
+                }
             }
             Shot::Learned(id, open, error) => {
                 self.select(*id, cx);

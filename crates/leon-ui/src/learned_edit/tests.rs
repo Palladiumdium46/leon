@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use leon_core::{Detached, Intent, Snapshot};
-use leon_domain::{FlowId, Item, NoteKind, Noted, NotedId};
+use leon_domain::{FlowId, Item, NoteKind, Noted, NotedId, ProjectId};
 
+use crate::learned_edit::Editing;
 use crate::learned_info::flow_learned;
 use crate::workspace::{Workspace, text_of};
 use crate::workspace_tests::{one_flow, workspace};
@@ -86,7 +87,8 @@ fn a_click_opens_the_whole_text(cx: &mut TestAppContext) {
         let (view, _core, cx) = opened(cx, id);
         view.update(cx, |w, cx| {
             let e = w.learned_edit.as_ref().unwrap();
-            assert_eq!((e.id, e.kind), (NotedId(id), kind));
+            assert_eq!(e.what, Editing::Noted(NotedId(id)));
+            assert_eq!(e.title, format!("Learned · {kind}"));
             assert_eq!(text_of(&e.input, cx), text);
             assert_eq!(text, e.original);
         });
@@ -127,22 +129,26 @@ fn save_sends_the_text_then_closes_once_saved(cx: &mut TestAppContext) {
     );
     assert!(core.intents.try_recv().is_err());
     let mut saved = noted();
-    saved.noted_edit = (1, None);
+    saved.item_saved = (1, None);
     core.publish.send(saved.into()).unwrap();
     cx.run_until_parked();
     view.update(cx, |w, _| assert!(w.learned_edit.is_none()));
 }
 
-/// An empty text is not sent.
+/// An empty text is sent too, never dropped without a word: the core says
+/// why it is not saved.
 #[gpui::test]
-fn an_empty_text_is_not_saved(cx: &mut TestAppContext) {
+fn an_empty_text_is_sent_for_the_core_to_say_why(cx: &mut TestAppContext) {
     let (view, mut core, cx) = opened(cx, 2);
     write(&view, cx, " \n ");
     view.update(cx, |w, cx| {
         w.save_learned(cx);
-        assert_eq!(w.learned_edit.as_ref().unwrap().saving, None);
+        assert_eq!(w.learned_edit.as_ref().unwrap().saving, Some(0));
     });
-    assert!(core.intents.try_recv().is_err());
+    assert_eq!(
+        core.intents.try_recv().unwrap().1,
+        Intent::EditNoted(NotedId(2), " \n ".into())
+    );
 }
 
 /// Not saved (changed since, gone): the dialog stays with its text and
@@ -154,7 +160,7 @@ fn not_saved_it_stays_and_says_why(cx: &mut TestAppContext) {
     view.update(cx, Workspace::save_learned);
     let why = "Could not save \"Run make sync first.\": lessons/a.md changed since it was noted";
     let mut refused = noted();
-    refused.noted_edit = (1, Some(why.into()));
+    refused.item_saved = (1, Some(why.into()));
     core.publish.send(refused.into()).unwrap();
     cx.run_until_parked();
     view.update(cx, |w, cx| {
@@ -204,8 +210,117 @@ fn while_saving_nothing_closes_it_but_the_answer(cx: &mut TestAppContext) {
         assert_eq!(w.learned_edit.as_ref().unwrap().saving, Some(0));
     });
     let mut saved = noted();
-    saved.noted_edit = (1, None);
+    saved.item_saved = (1, None);
     core.publish.send(saved.into()).unwrap();
     cx.run_until_parked();
     view.update(cx, |w, _| assert!(w.learned_edit.is_none()));
+}
+
+/// `snapshot` with the core's answer `seq` to opening League's `file`:
+/// its text, or `None` when it could not be read.
+fn answer(snapshot: &Snapshot, seq: u64, file: &str, text: Option<&str>) -> Arc<Snapshot> {
+    let mut s = snapshot.clone();
+    s.known_text = (
+        seq,
+        Some(Arc::new(leon_core::KnownText {
+            workspace: ProjectId(1),
+            file: file.into(),
+            text: text.map(Into::into),
+        })),
+    );
+    Arc::new(s)
+}
+
+/// A file of what is known opens on the core's answer for it, not on an
+/// earlier ask's, read or not: whole, and for one Leon cannot read, saying
+/// why. Save sends its text with the text it opened on; saved, it closes.
+#[gpui::test]
+fn a_known_file_opens_on_its_answer_and_is_saved_whole(cx: &mut TestAppContext) {
+    let mut snapshot = crate::test_data::league(&["atlas"], &["atlas"]);
+    Arc::make_mut(&mut snapshot.workspaces)
+        .get_mut(&ProjectId(1))
+        .unwrap()
+        .unreadable = vec![leon_domain::Unreadable {
+        file: "lessons/broken.md".into(),
+        why: "it has no header".into(),
+        bytes: None,
+    }];
+    let answer = |seq, file: &str, text| answer(&snapshot, seq, file, text);
+    let (view, mut core, cx) = workspace(cx, snapshot.clone());
+    let profile = "---\nkind: profile\n---\nWhat atlas is.\n";
+    let cases = [
+        ("projects/atlas.md", profile, None),
+        (
+            "lessons/broken.md",
+            "Tag from main.\n",
+            Some("Leon cannot read it: it has no header"),
+        ),
+    ];
+    for (n, (file, text, why)) in (0u64..).zip(cases) {
+        view.update(cx, |w, cx| w.ask_known(ProjectId(1), file.into(), cx));
+        assert_eq!(
+            core.intents.try_recv().unwrap().1,
+            Intent::OpenKnown(ProjectId(1), file.into())
+        );
+        // An earlier ask's answer, a file that could not be read.
+        core.publish
+            .send(answer(3 * n + 1, "lessons/other.md", None))
+            .unwrap();
+        cx.run_until_parked();
+        view.update(cx, |w, _| assert!(w.learned_edit.is_none(), "{file}"));
+        core.publish
+            .send(answer(3 * n + 2, file, Some(text)))
+            .unwrap();
+        cx.run_until_parked();
+        view.update(cx, |w, cx| {
+            let e = w.learned_edit.as_ref().unwrap();
+            assert_eq!(e.what, Editing::Known(ProjectId(1), file.into()));
+            assert_eq!(
+                (e.title.as_str(), e.place.as_str()),
+                ("What is known", file)
+            );
+            assert_eq!(text_of(&e.input, cx), text);
+            assert_eq!(e.error.as_deref(), why);
+        });
+        let edited = format!("---\nkind: lesson\n---\n{text}");
+        write(&view, cx, &edited);
+        view.update(cx, Workspace::save_learned);
+        assert_eq!(
+            core.intents.try_recv().unwrap().1,
+            Intent::SaveKnown {
+                workspace: ProjectId(1),
+                file: file.into(),
+                opened: text.into(),
+                text: edited,
+            }
+        );
+        let mut saved = (*answer(3 * n + 2, file, Some(text))).clone();
+        saved.item_saved = (n + 1, None);
+        core.publish.send(saved.into()).unwrap();
+        cx.run_until_parked();
+        view.update(cx, |w, _| assert!(w.learned_edit.is_none(), "{file}"));
+    }
+}
+
+/// A file asked for, then another item opened before its answer: the
+/// answer does not take the open dialog's place, edits and all.
+#[gpui::test]
+fn a_late_answer_leaves_an_open_dialog_alone(cx: &mut TestAppContext) {
+    let snapshot = noted();
+    let (view, core, cx) = workspace(cx, snapshot.clone());
+    let row = flow_learned(&snapshot, FlowId(1)).remove(0);
+    view.update(cx, |w, cx| {
+        w.ask_known(ProjectId(1), "lessons/a.md".into(), cx);
+    });
+    cx.update(|window, cx| view.update(cx, |w, cx| w.open_learned(&row, window, cx)));
+    write(&view, cx, "Edited.");
+    core.publish
+        .send(answer(&snapshot, 1, "lessons/a.md", Some(LESSON)))
+        .unwrap();
+    cx.run_until_parked();
+    view.update(cx, |w, cx| {
+        let e = w.learned_edit.as_ref().unwrap();
+        assert_eq!(e.what, Editing::Noted(row.id));
+        assert_eq!(text_of(&e.input, cx), "Edited.");
+    });
 }

@@ -9,6 +9,7 @@ mod folders;
 mod given;
 mod held;
 mod hosts;
+mod known;
 mod login;
 mod mid_turn;
 mod noted_edit;
