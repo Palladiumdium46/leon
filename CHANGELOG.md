@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.12
+
+- **Leon**: pressing Down (S) while standing drops it through what it stands on, no jump needed; held while falling, it lands as before.
+
 ## v0.12.11
 
 - **GitHub lists**: Refresh reads "Refreshing…", dimmed, while My issues and My open pull requests are read again.

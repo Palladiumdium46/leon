@@ -112,6 +112,9 @@ fn run(seed: u64, frames: usize) -> Option<String> {
         }
         let before = ground;
         let was = world.body.rect();
+        // Dropping through a box at the frame's start: ending past it, or
+        // under it when it moved meanwhile, is the drop, not a crossing.
+        let passing = world.body.through_pending();
         let old = boxes.clone();
         let old_ids_before = ids.clone();
         move_boxes(&mut boxes, &mut rng, mode, &was);
@@ -142,7 +145,8 @@ fn run(seed: u64, frames: usize) -> Option<String> {
         world.ground_changed(&before, &ground);
         world.frame(1. / 60., &ground);
         let me = world.body.rect().grown(-0.05);
-        if world.body.through_pending()
+        if passing
+            || world.body.through_pending()
             || world
                 .events
                 .iter()
@@ -151,6 +155,12 @@ fn run(seed: u64, frames: usize) -> Option<String> {
             continue;
         }
         let across = |a: &Rect, b: &Rect| a.x < b.right() && b.x < a.right();
+        // A box that swept into the square pushed it, out of a squeeze
+        // too: where that puts it is judged below, never inside a box.
+        let pushed = old
+            .iter()
+            .zip(&boxes)
+            .any(|(o, b)| super::follow::swept(o, b, &was));
         for ((o, b), (was_id, id)) in old
             .iter()
             .zip(&boxes)
@@ -166,7 +176,7 @@ fn run(seed: u64, frames: usize) -> Option<String> {
                 was.right() <= o.x + 1. && rows(&was, o) && me.x >= b.right() - 1. && rows(&me, b);
             let right =
                 was.x >= o.right() - 1. && rows(&was, o) && me.right() <= b.x + 1. && rows(&me, b);
-            if above && below || left || right {
+            if !pushed && (above && below || left || right) {
                 return Some(format!(
                     "seed {seed} frame {frame} mode {mode}: square went across {o:?} ({was:?}) to under {b:?} ({me:?}) old {old:?} new {boxes:?}"
                 ));

@@ -45,6 +45,8 @@ pub(crate) struct Body {
     support: Option<Rect>,
     coyote: f32,
     buffer: f32,
+    /// Down was held at the last step: a press while standing drops.
+    down_held: bool,
     /// The last jump's rise, its height from how long it is held.
     lift: Lift,
     air_jumps: u8,
@@ -73,6 +75,7 @@ impl Body {
             support: None,
             coyote: 0.,
             buffer: 0.,
+            down_held: false,
             lift: Lift::default(),
             air_jumps: 0,
             dash: None,
@@ -211,7 +214,10 @@ impl Body {
         let wall = (powers.wall && !self.grounded)
             .then(|| collide::wall(ground, self.rect(), WALL_REACH))
             .flatten();
-        self.jump(dir, input, (powers, wall, ground), &mut moves);
+        // Down pressed now, not held from the air onto what it lands on.
+        let fresh_down = input.down() && !self.down_held;
+        self.down_held = input.down();
+        self.jump(dir, (input, fresh_down), (powers, wall, ground), &mut moves);
         let slide = wall.filter(|side| side * dir > 0. && self.vy > 0. && self.dash.is_none());
         self.sliding = slide.map(|_| self.sliding.unwrap_or(0.) + STEP);
         if self.dash.is_none() {
@@ -256,29 +262,34 @@ impl Body {
     fn jump(
         &mut self,
         dir: f32,
-        input: Input,
+        (input, fresh_down): (Input, bool),
         (powers, wall, ground): (Powers, Option<f32>, &Ground),
         moves: &mut Moves,
     ) {
         let speed = if powers.high { HIGH_SPEED } else { JUMP_SPEED };
-        if self.buffer > 0. {
-            if self.grounded && input.down() {
-                // Down and jump standing: dropped through what it stands
-                // on, when there is room under it; else nothing.
+        // Down pressed standing, or held with a jump: dropped through what
+        // it stands on, when there is room under it; with a jump and no
+        // room, a little bump; Down alone and no room, nothing.
+        let with_jump = self.buffer > 0. && input.down();
+        if self.grounded && (fresh_down || with_jump) {
+            let room = lift::height(speed);
+            let under = self
+                .support
+                .and_then(|s| collide::drop_through(ground, self.rect(), s, room));
+            if let Some(top) = under {
                 self.buffer = 0.;
-                let room = lift::height(speed);
-                let under = self
-                    .support
-                    .and_then(|s| collide::drop_through(ground, self.rect(), s, room));
-                if let Some(top) = under {
-                    self.through = Some(Through::Down(top));
-                    (self.vy, self.grounded, self.coyote) = (DROP_SPEED, false, 0.);
-                    moves.drop = Some(Drop::Through);
-                } else {
-                    moves.drop = Some(Drop::Refused);
-                }
+                self.through = Some(Through::Down(top));
+                (self.vy, self.grounded, self.coyote) = (DROP_SPEED, false, 0.);
+                moves.drop = Some(Drop::Through);
                 return self.variable_height(input);
             }
+            if with_jump {
+                self.buffer = 0.;
+                moves.drop = Some(Drop::Refused);
+                return self.variable_height(input);
+            }
+        }
+        if self.buffer > 0. {
             if self.grounded || self.coyote > 0. {
                 self.vy = -speed;
                 self.vx += JUMP_BOOST * dir;

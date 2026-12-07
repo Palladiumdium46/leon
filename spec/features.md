@@ -639,7 +639,8 @@ flow**: one item in the left pane (D5).
   with a very small scoreboard under it: the score is the streak of flags
   reached, and the best streak ever, kept across restarts and updates. A small square, like the
   loader's, appears at a starting point picked at random, and the user moves
-  it with A and D, jumps with Space or W, and drops faster with S. Esc quits
+  it with A and D, jumps with Space or W, and drops faster with S; S pressed
+  while standing drops it down through what it stands on. Esc quits
   the game whatever it is doing. Each key is changed in Settings, where
   Leon's keys have their own section, grouped by where they work (alone and in
   the game, alone only, in the game only). What is visible in the window is the

@@ -237,6 +237,35 @@ fn down_and_jump_drop_through_ground_only_where_there_is_room_under() {
     }
 }
 
+/// Down alone, pressed standing, drops through what the square stands on;
+/// held from the air, it lands and stays: a held Down never sinks it line
+/// after line.
+#[test]
+fn a_press_of_down_standing_drops_through_held_from_the_air_it_lands() {
+    let line = Rect::new(0., 300., 800., 12.);
+    let g = ground(&[line]);
+    // Standing on the line, Down pressed and held: through it, once.
+    let mut body = standing(100., 300. - SIDE, &g);
+    for _ in 0..steps(1.) {
+        body.step(held(&[Key::Down]), false, &g, Powers::default());
+    }
+    assert!(
+        (body.y - ON_FLOOR).abs() < 0.5,
+        "dropped: rests at {}",
+        body.y
+    );
+    // Falling onto the line with Down held: it lands on it and stays.
+    let mut body = Body::new(100., 200.);
+    for _ in 0..steps(1.) {
+        body.step(held(&[Key::Down]), false, &g, Powers::default());
+    }
+    assert!(
+        (body.y - (300. - SIDE)).abs() < 0.5,
+        "landed and stayed: rests at {}",
+        body.y
+    );
+}
+
 /// How much higher than where it starts `body` goes over `seconds`, the
 /// jump pressed on the first step and held `held_for`, `keys` held too.
 fn rise_held(body: &mut Body, g: &Ground, powers: Powers, keys: &[Key], held_for: f32) -> f32 {
