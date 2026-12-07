@@ -155,7 +155,13 @@ impl Workspace {
             .size_full()
             .flex()
             .flex_col()
-            .child(header(list, count, filter, cx))
+            .child(header(
+                list,
+                count,
+                filter,
+                self.snapshot.github_loading,
+                cx,
+            ))
             .child(
                 div()
                     .id("gh-list")
@@ -368,18 +374,23 @@ pub(crate) fn pr_icon(state: PrState, size: f32) -> gpui::Svg {
     icon(pr_glyph(state), pr_state(state).0, size)
 }
 
-/// The list's title, its size and what it holds, the filter and Refresh.
+/// The list's title, its size and what it holds, the filter and Refresh,
+/// "Refreshing…" and dimmed while the lists are read again.
 fn header(
     list: GhList,
     count: usize,
     filter: Option<AnyElement>,
+    loading: bool,
     cx: &mut Context<Workspace>,
 ) -> Div {
     pane_header(list.title(), Some(format!("{count} · {}", list.subtitle())))
         .children(filter)
-        .child(button(
-            "gh-refresh",
-            "Refresh",
-            cx.listener(|this, _, _, _| this.core.send(Intent::RefreshGitHub)),
-        ))
+        .child(
+            button(
+                "gh-refresh",
+                if loading { "Refreshing…" } else { "Refresh" },
+                cx.listener(|this, _, _, _| this.core.send(Intent::RefreshGitHub)),
+            )
+            .when(loading, |b| b.opacity(0.6)),
+        )
 }

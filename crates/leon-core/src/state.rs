@@ -112,6 +112,8 @@ pub(crate) struct State {
     pub my_issues: Arc<Vec<leon_domain::Issue>>,
     pub my_prs: Arc<Vec<leon_domain::PullRequest>>,
     pub github_error: Option<String>,
+    /// The GitHub lists are being read again (GH-2, GH-3).
+    pub github_loading: bool,
     /// The issue or pull request whose details are shown.
     pub detail: Option<crate::Detail>,
     pub pr_diff: Option<crate::PrDiff>,
@@ -393,6 +395,7 @@ impl State {
             my_issues: Arc::clone(&self.my_issues),
             my_prs: Arc::clone(&self.my_prs),
             github_error: self.github_error.clone(),
+            github_loading: self.github_loading,
             detail: self.detail.clone(),
             pr_diff: self.pr_diff.clone(),
             fold: Arc::clone(&self.fold),

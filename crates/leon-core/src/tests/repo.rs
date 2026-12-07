@@ -311,6 +311,10 @@ async fn a_github_failure_is_shown_not_fatal() {
             .as_deref()
             .is_some_and(|e| e.contains("not logged in"))
     );
+    // A reading that fails ends too: Refresh does not stay "Refreshing…".
+    assert!(!s.github_loading);
+    h.core.send(Intent::RefreshGitHub);
+    until(&h.core, "read again", |s| !s.github_loading).await;
 }
 
 /// A pull request's changes are read from GitHub for the diff drawer, and

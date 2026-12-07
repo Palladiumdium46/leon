@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.12.11
+
+- **GitHub lists**: Refresh reads "Refreshing…", dimmed, while My issues and My open pull requests are read again.
+
 ## v0.12.10
 
 - **Leon**: runs across the columns of a table in an answer; its column lines are no longer walls.

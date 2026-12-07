@@ -59,6 +59,8 @@ pub struct Snapshot {
     pub my_prs: Arc<Vec<PullRequest>>,
     /// Why the GitHub lists could not be read, if they could not.
     pub github_error: Option<String>,
+    /// The GitHub lists are being read again: Refresh says so (GH-2, GH-3).
+    pub github_loading: bool,
     /// The issue or pull request whose details are shown (GH-2, GH-3).
     pub detail: Option<Detail>,
     /// A pull request's changes as GitHub shows them, for the diff drawer

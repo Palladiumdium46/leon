@@ -198,6 +198,11 @@ impl Core {
 
     /// Re-reads my issues and pull requests.
     pub(crate) fn refresh_lists(&mut self) {
+        // One reading at a time: a second click while one runs adds none.
+        if self.state.github_loading {
+            return;
+        }
+        self.state.github_loading = true;
         let github = Arc::clone(&self.ports.github);
         let tx = self.internal_tx.clone();
         crate::jobs::spawn(move || {
@@ -395,8 +400,14 @@ impl Core {
                 main,
                 came,
             } => self.working_tree_found((conversation, seq), flow, dir, (root, main), came),
-            Internal::Lists(Ok((issues, prs))) => self.lists_read(issues, prs),
-            Internal::Lists(Err(error)) => self.state.github_error = Some(error),
+            Internal::Lists(Ok((issues, prs))) => {
+                self.state.github_loading = false;
+                self.lists_read(issues, prs);
+            }
+            Internal::Lists(Err(error)) => {
+                self.state.github_loading = false;
+                self.state.github_error = Some(error);
+            }
             Internal::Done(item, acting, message) => {
                 Arc::make_mut(&mut self.state.acting).remove(&acting);
                 self.flash(message);
