@@ -603,6 +603,7 @@ impl Core {
             // On its host at once: its issues and requests, Doctor (HOST-1);
             // its members bound by origin (PW-3).
             self.read_origins(vec![project.clone()]);
+            self.state.added.push(project.id);
             self.read_workspaces(&[project]);
         }
     }

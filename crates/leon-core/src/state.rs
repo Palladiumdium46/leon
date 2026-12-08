@@ -198,6 +198,9 @@ pub(crate) struct State {
     /// The last reading of each project's shared file asked: an older one
     /// landing after it is dropped.
     pub workspaces_asked: HashMap<ProjectId, u64>,
+    /// Projects the user just added, until their shared file is read: one
+    /// that is a Project workspace then says what its agents are given.
+    pub added: Vec<ProjectId>,
     /// What each Project workspace's conversations are given, counted once
     /// per reading for its page (PW-11, PW-15).
     pub budgets: Arc<HashMap<ProjectId, crate::Budget>>,

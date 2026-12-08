@@ -86,6 +86,7 @@ impl Core {
         if read.is_empty() {
             return;
         }
+        let ids: Vec<ProjectId> = read.iter().map(|(id, ..)| *id).collect();
         let (mut ordinary, mut skipped) = (Vec::new(), Vec::new());
         let workspaces = Arc::make_mut(&mut self.state.workspaces);
         for (id, name, read) in read {
@@ -123,11 +124,42 @@ impl Core {
             let them = if skipped.len() == 1 { "it" } else { "them" };
             notices.push(format!("{}. Leon leaves {them} out.", skipped.join("; ")));
         }
+        self.bind_by_origin();
+        // A project just added says at once what its files give its agents
+        // and which folders here its members were bound to (PW-3).
+        let added: Vec<ProjectId> = (ids.iter().copied())
+            .filter(|id| self.state.added.contains(id))
+            .collect();
+        self.state.added.retain(|id| !ids.contains(id));
+        notices.extend(added.into_iter().filter_map(|id| self.added_notice(id)));
         if !notices.is_empty() {
             self.flash(notices.join(" "));
         }
-        self.bind_by_origin();
         self.workspaces_changed();
+    }
+
+    /// What project `id`, just added, gives its agents when it is a
+    /// Project workspace: how many lessons, and its members bound here.
+    fn added_notice(&self, id: ProjectId) -> Option<String> {
+        let w = self.state.workspaces.get(&id)?;
+        let name = w.name_or(&self.state.project(id)?.name);
+        let lessons = (w.items.iter())
+            .filter(|i| i.kind == ItemKind::Lesson && i.is_kept())
+            .count();
+        let s = if lessons == 1 { "" } else { "s" };
+        let bound: Vec<String> = (self.state.bindings.iter())
+            .filter(|b| b.workspace == id)
+            .map(|b| format!("{} to {}", b.member, b.folder.display()))
+            .collect();
+        let members = if bound.is_empty() {
+            "no member is bound to a folder here".to_owned()
+        } else {
+            format!("its members bound here: {}", bound.join(", "))
+        };
+        Some(format!(
+            "{name} is a Project workspace: its agents are given {lessons} lesson{s} from its \
+             files; {members}."
+        ))
     }
 
     /// File `file` of Project workspace `id` is now `text`, or removed

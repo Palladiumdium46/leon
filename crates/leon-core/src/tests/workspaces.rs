@@ -590,3 +590,46 @@ async fn a_shared_file_that_cannot_be_read_shows_a_notice() {
         "{notice}"
     );
 }
+
+/// A project added that is a Project workspace says at once how many
+/// lessons its agents are given and which members were bound to which
+/// folders here; one read at start says nothing (PW-3).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_added_project_workspace_says_what_it_gives() {
+    let storage = Arc::new(FakeStorage::default());
+    let api = storage
+        .add_project("api", Path::new("/code/api"), 0)
+        .unwrap();
+    let files = Arc::new(FakeFiles::default());
+    let mut league = crate::given::tests::league();
+    league.members.push(member(
+        "worker",
+        Some("gitlab.com/acme/api"),
+        Some("services/worker"),
+    ));
+    files.put("/docs/league", league.clone());
+    files.put("/docs/other", league);
+    storage
+        .add_project("other", Path::new("/docs/other"), 0)
+        .unwrap();
+    let core = core_with(&storage, &files).await;
+    until(&core, "api's origin", |s| {
+        s.project_repos.contains_key(&api.id)
+    })
+    .await;
+    let s = until(&core, "bound", |s| s.bindings.len() == 2).await;
+    assert_eq!(s.flash, None);
+
+    core.send(Intent::AddProject("/docs/league".into()));
+    let s = until(&core, "told", |s| s.flash.is_some()).await;
+    let (_, said) = s.flash.clone().unwrap();
+    let worker = Path::new("/code/api").join("services").join("worker");
+    assert_eq!(
+        said,
+        format!(
+            "League is a Project workspace: its agents are given 2 lessons from its files; its \
+             members bound here: atlas to /code/api, worker to {}.",
+            worker.display()
+        )
+    );
+}

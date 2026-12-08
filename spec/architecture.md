@@ -836,7 +836,11 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   the projects' addresses (`Core::read_origins`) are read, it binds
   without asking each member not bound yet whose repository is a
   project's `origin`, in any case
-  (`leon_domain::bind_by_origin`, never by name). The user adds, edits,
+  (`leon_domain::bind_by_origin`, never by name). A project just added
+  (`State::added`, in memory only) that is a Project workspace says so at
+  once in the flash once its shared file is read: its name, how many kept
+  lessons its agents are given, and each member bound here with its folder
+  (`workspaces/read.rs`, `added_notice`); one read at start says nothing. The user adds, edits,
   removes and binds members with `Intent::Member` (`MemberChange`); an
   edit, a removal and a folder added read the shared file again first
   (`read_members_now`), so a member a pull or a hand edit added since is
