@@ -76,7 +76,9 @@ where
     let (read, write) = tokio::io::split(stream);
     let mut reader = BufReader::new(read);
     let mut line = Vec::new();
-    let Some(conversation) = conversation_line(&mut reader, &mut line).await else {
+    let first = conversation_line(&mut reader, &mut line);
+    let Ok(Some(conversation)) = tokio::time::timeout(leon_core::ipc::FIRST_LINE, first).await
+    else {
         tracing::warn!("app tools: connection without a session line, closed");
         return;
     };

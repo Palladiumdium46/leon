@@ -47,7 +47,8 @@ How the code is organised. Owned by agents; must follow
   Codex); the message box holds them meanwhile (`leon-ui/src/attach.rs`).
   The holder keeps the
   CLI's stdin open, appends its stdout to `out` and stderr to `err`, takes
-  the app's lines at `sock` (`>line` to stdin, `!stop`; on Windows a stop
+  the app's lines at `sock` (first `!leon` at once, else the connection
+  is dropped after `ipc::FIRST_LINE`; `>line` to stdin, `!stop`; on Windows a stop
   ends the CLI's process tree, `%SystemRoot%\System32\taskkill.exe /PID
   <pid> /T /F`, never one found on `PATH`, since an npm
   `.cmd` runs `node` under `cmd.exe`: a `.cmd` CLI's grandchild ended, run

@@ -16,7 +16,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio::task::JoinHandle;
 
-use crate::holder::{BUSY, ERR, EXIT, OUT, SOCK, TURN};
+use crate::holder::{BUSY, ERR, EXIT, HELLO, OUT, SOCK, TURN};
 use crate::process::{command, spawn, stderr_tail};
 
 /// How often a quiet holder's output is looked at again.
@@ -205,12 +205,14 @@ impl Opening {
     }
 }
 
-/// The holder's connection once it listens; `None` when the holder is gone
-/// (its output can still be read).
+/// The holder's connection once it listens, greeted; `None` when the
+/// holder is gone (its output can still be read).
 async fn connect(dir: &Path) -> Option<ipc::Connected> {
     let started = std::time::Instant::now();
     loop {
-        if let Ok(sock) = ipc::connect(&dir.join(SOCK)).await {
+        if let Ok(mut sock) = ipc::connect(&dir.join(SOCK)).await
+            && sock.write_all(HELLO).await.is_ok()
+        {
             return Some(sock);
         }
         if dir.join(EXIT).exists() || started.elapsed() > STARTING {

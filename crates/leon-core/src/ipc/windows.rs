@@ -17,7 +17,8 @@
 //! `LocalSystem` and administrators, read access for everyone and
 //! anonymous ("Named Pipe Security and Access Rights", Microsoft Learn,
 //! read 2026-12-04). So only the user running Leon, or an administrator,
-//! can send a line; another user can connect read-only.
+//! can send a line; another user can connect read-only, and is dropped
+//! once [`super::FIRST_LINE`] passes without a line.
 //!
 //! Error codes and flags are Win32's (`winerror.h`, `WinBase.h`).
 

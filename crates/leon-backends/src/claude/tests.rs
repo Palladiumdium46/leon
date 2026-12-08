@@ -56,6 +56,7 @@ async fn a_held_session_sends_the_prompt_and_stops_on_interrupt() {
     });
     let exchange = async {
         let mut lines = BufReader::new(listener.accept().await.unwrap()).lines();
+        assert_eq!(lines.next_line().await.unwrap().as_deref(), Some("!leon"));
         channel
             .commands
             .send(BackendCommand::Send("one\ntwo".into()))

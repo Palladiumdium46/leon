@@ -6,13 +6,17 @@
 //! file naming its named pipe: `leon_core::ipc`), and writes `<dir>/exit`
 //! once the CLI has ended and all its output is written.
 //!
-//! On that connection, a line `>text` goes to the CLI's input as `text`;
-//! the line `!stop` ends the CLI. When Leon goes away (its connection ends)
-//! between turns — no `busy` mark — the holder ends the CLI and itself:
-//! only working agents outlive Leon.
+//! On that connection, Leon's first line ([`HELLO`]) comes at once; a
+//! client silent for `leon_core::ipc::FIRST_LINE` is dropped. Then a line
+//! `>text` goes to the CLI's input as `text`; the line `!stop` ends the
+//! CLI. When Leon goes away (its connection ends) between turns — no
+//! `busy` mark — the holder ends the CLI and itself: only working agents
+//! outlive Leon.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use leon_core::ipc::Listener;
@@ -31,6 +35,8 @@ pub(crate) const EXIT: &str = "exit";
 /// Leon's marks: a turn runs; where in `out` it started.
 pub(crate) const BUSY: &str = "busy";
 pub(crate) const TURN: &str = "turn";
+/// Leon's first line on a holder's connection.
+pub(crate) const HELLO: &[u8] = b"!leon\n";
 
 /// What Leon asks of the CLI.
 enum Ask {
@@ -191,34 +197,87 @@ async fn append(mut from: impl AsyncRead + Unpin, mut file: File) {
 
 /// Takes Leon's connections, one after another as Leon comes back. Once
 /// the last one ends with no turn running, the CLI is ended.
-async fn accept(mut listener: Listener, asks: UnboundedSender<Ask>, dir: std::path::PathBuf) {
-    let connected = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+async fn accept(mut listener: Listener, asks: UnboundedSender<Ask>, dir: PathBuf) {
+    let connected = Arc::new(AtomicUsize::new(0));
     loop {
         let Ok(stream) = listener.accept().await else {
             // A client gone before it was taken: Leon connects again.
             tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
-        let (asks, connected, dir) = (asks.clone(), connected.clone(), dir.clone());
-        connected.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        tokio::spawn(async move {
-            let mut lines = BufReader::new(stream).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
-                let ask = if let Some(text) = line.strip_prefix('>') {
-                    Ask::Line(text.to_owned())
-                } else if line == "!stop" {
-                    Ask::Stop
-                } else {
-                    continue;
-                };
-                if asks.send(ask).is_err() {
-                    return;
-                }
-            }
-            let left = connected.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) - 1;
-            if left == 0 && !dir.join(BUSY).exists() {
-                let _ = asks.send(Ask::Stop);
-            }
-        });
+        tokio::spawn(connection(
+            stream,
+            asks.clone(),
+            connected.clone(),
+            dir.clone(),
+        ));
+    }
+}
+
+/// Serves one connection: counted once its first line came, so a silent
+/// client neither keeps a pipe instance nor ends the CLI by leaving.
+async fn connection(
+    stream: impl AsyncRead + Unpin,
+    asks: UnboundedSender<Ask>,
+    connected: Arc<AtomicUsize>,
+    dir: PathBuf,
+) {
+    let mut lines = BufReader::new(stream).lines();
+    let first = tokio::time::timeout(leon_core::ipc::FIRST_LINE, lines.next_line()).await;
+    let Ok(Ok(Some(mut line))) = first else {
+        return;
+    };
+    connected.fetch_add(1, Ordering::SeqCst);
+    loop {
+        let ask = if let Some(text) = line.strip_prefix('>') {
+            Some(Ask::Line(text.to_owned()))
+        } else if line == "!stop" {
+            Some(Ask::Stop)
+        } else {
+            None
+        };
+        if let Some(ask) = ask
+            && asks.send(ask).is_err()
+        {
+            return;
+        }
+        match lines.next_line().await {
+            Ok(Some(next)) => line = next,
+            _ => break,
+        }
+    }
+    let left = connected.fetch_sub(1, Ordering::SeqCst) - 1;
+    if left == 0 && !dir.join(BUSY).exists() {
+        let _ = asks.send(Ask::Stop);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use tokio::sync::mpsc::unbounded_channel;
+
+    use super::connection;
+
+    /// A client that says nothing (another account may open a Windows
+    /// pipe read-only) is dropped after a few seconds, uncounted: it keeps
+    /// no pipe instance and ends nothing.
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_client_is_dropped_and_ends_nothing() {
+        let (client, server) = tokio::io::duplex(64);
+        let (asks, mut asked) = unbounded_channel();
+        let connected = Arc::new(AtomicUsize::new(0));
+        let serving = tokio::spawn(connection(server, asks, connected.clone(), PathBuf::new()));
+        tokio::time::timeout(Duration::from_secs(60), serving)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(asked.try_recv().is_err());
+        assert_eq!(connected.load(Ordering::SeqCst), 0);
+        drop(client);
     }
 }

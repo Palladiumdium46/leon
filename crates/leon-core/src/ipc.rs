@@ -18,5 +18,10 @@ pub use unix::{Accepted, Blocking, Connected, Listener, connect, connect_blockin
 #[cfg(windows)]
 pub use windows::{Accepted, Blocking, Connected, Listener, connect, connect_blocking, exists};
 
+/// How long a listener waits for a client's first line. Leon's own clients
+/// write it at once; one that says nothing is dropped, so another account
+/// opening a Windows pipe read-only cannot keep its instances taken.
+pub const FIRST_LINE: std::time::Duration = std::time::Duration::from_secs(5);
+
 #[cfg(test)]
 mod tests;

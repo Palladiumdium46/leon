@@ -372,3 +372,17 @@ async fn serve_refuses_to_replace_a_file_that_is_not_a_socket() {
     );
     assert_eq!(std::fs::read_to_string(&socket).unwrap(), "keep me");
 }
+
+/// A client that says nothing (another account may open a Windows pipe
+/// read-only) is dropped after a few seconds: it keeps no pipe instance.
+#[tokio::test(start_paused = true)]
+async fn a_silent_connection_is_closed() {
+    let (core, _requests) = unbounded_channel();
+    let (client, server) = tokio::io::duplex(1024);
+    let serving = tokio::spawn(connection(server, core));
+    tokio::time::timeout(Duration::from_secs(60), serving)
+        .await
+        .unwrap()
+        .unwrap();
+    drop(client);
+}

@@ -108,9 +108,12 @@ async fn live_holder_forwards_initial_and_command_messages_and_events() {
                 tokio::fs::write(&exit, "0").await.unwrap();
                 break;
             }
-            let method = line
-                .strip_prefix('>')
-                .and_then(|line| serde_json::from_str::<Value>(line).ok())
+            // Like the real holder: only `>` lines reach the CLI.
+            let Some(message) = line.strip_prefix('>') else {
+                continue;
+            };
+            let method = serde_json::from_str::<Value>(message)
+                .ok()
                 .and_then(|message| message["method"].as_str().map(str::to_owned))
                 .unwrap_or_else(|| "unknown".to_owned());
             let mut file = tokio::fs::OpenOptions::new()
