@@ -47,7 +47,8 @@ pub struct CliUpdate {
     /// What the last one printed; `Err` when it failed.
     pub said: Option<(CliAction, Result<String, String>)>,
     /// The last update left the version as it was: another install of the
-    /// CLI may come first on `PATH`.
+    /// CLI may come first on `PATH`, or its updater may not offer the
+    /// latest release yet.
     pub unchanged: bool,
 }
 
@@ -99,9 +100,10 @@ impl CliUpdate {
             check.output = (!out.trim().is_empty()).then(|| out.clone());
             check.failed = said.is_err();
             if let (true, Some(installed)) = (self.unchanged && said.is_ok(), &self.installed) {
+                let latest = self.latest.as_deref().unwrap_or("a newer version");
                 check.fix = Some(format!(
                     "Still {installed} after the update: another install of {} may come \
-                     first on your PATH",
+                     first on your PATH, or its updater does not offer {latest} yet",
                     backend.display_name()
                 ));
             } else if check.failed || check.output.is_some() {
@@ -310,7 +312,7 @@ mod tests {
                     false,
                     Some(
                         "Still 0.160.0 after the update: another install of Codex may come \
-                         first on your PATH",
+                         first on your PATH, or its updater does not offer 0.174.0 yet",
                     ),
                     Some("Already up to date"),
                 ),

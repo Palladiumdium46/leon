@@ -1305,8 +1305,9 @@ the CLI and its line. Then `PATH` is read again, and the version, which the
 row then shows: an install whose CLI is not found failed ("installed, but
 Codex is not found on PATH"), since a piped script can exit 0 when what it
 runs fails; an update that left the version as it was says another install
-may come first on `PATH` (`CliUpdate::unchanged`). A CLI installed is
-managed, and the core runs Doctor and asks that CLI's models again.
+may come first on `PATH`, or its updater may not offer the latest release
+yet (`CliUpdate::unchanged`). A CLI installed is managed, and the core
+runs Doctor and asks that CLI's models again.
 
 ## Speed targets (QUAL-1, QUAL-2)
 

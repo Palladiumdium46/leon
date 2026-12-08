@@ -195,7 +195,7 @@ async fn an_install_whose_cli_is_not_found_failed() {
 }
 
 /// An update that leaves the version as it was says so: another install
-/// may come first on `PATH`.
+/// may come first on `PATH`, or the updater may not offer it yet.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_update_that_changes_nothing_says_so() {
     let (core, backends, _config) = core_with(Some("0.160.0"));
@@ -214,7 +214,7 @@ async fn an_update_that_changes_nothing_says_so() {
         row.fix.as_deref(),
         Some(
             "Still 0.160.0 after the update: another install of Codex may come first on \
-             your PATH"
+             your PATH, or its updater does not offer 0.174.0 yet"
         )
     );
     assert_eq!(row.output.as_deref(), Some("Updated to 0.174.0"));
