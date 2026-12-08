@@ -93,12 +93,7 @@ impl Workspace {
             primary(
                 "repositories-add",
                 label,
-                cx.listener(move |this, e: &gpui::ClickEvent, _, cx| {
-                    this.add_folders(&adds);
-                    if !clones.is_empty() {
-                        this.ask_clone(clones.clone(), e.position(), cx);
-                    }
-                }),
+                cx.listener(|this, e: &gpui::ClickEvent, _, cx| this.add_picked(e.position(), cx)),
             )
         });
         let (shown, hidden) = capped(&listed.found);
@@ -181,6 +176,24 @@ impl Workspace {
                     )),
             )
             .into_any_element()
+    }
+
+    /// "Clone and add N" (HOST-2): every pick in a member's folder is added
+    /// from its checkout, the others are cloned into a folder asked for at
+    /// `at`.
+    fn add_picked(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        let search = value_of(&self.repos.search, cx);
+        let listed = self.repos.cache.rows(
+            &self.snapshot,
+            &search,
+            &self.repos.picked,
+            self.repos.picks,
+        );
+        let (clones, adds) = (to_clone(&listed.all), to_add(&listed.all));
+        self.add_folders(&adds);
+        if !clones.is_empty() {
+            self.ask_clone(clones, at, cx);
+        }
     }
 
     /// Asks where to clone `repos`: a menu at `at` with the folder last
@@ -367,3 +380,6 @@ impl Workspace {
             .into_any_element()
     }
 }
+
+#[cfg(all(test, feature = "preview"))]
+mod tests;

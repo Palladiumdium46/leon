@@ -48,6 +48,17 @@ impl Workspace {
         cx.notify();
     }
 
+    /// "Start": the baseline asked for in Project workspace `id` runs; its
+    /// flow opens once the core has made it.
+    pub(crate) fn start_baseline(&mut self, id: ProjectId, cx: &mut Context<Self>) {
+        let Some((_, baseline)) = self.members.baseline.take_if(|(w, _)| *w == id) else {
+            return;
+        };
+        self.core.send(Intent::Baseline(id, baseline));
+        self.pending = Some(crate::drafts::Pending::Flow);
+        cx.notify();
+    }
+
     /// The baseline asked for in Project workspace `id`: what will run, how
     /// many agents on which CLI and model, with "Start" and "Cancel".
     pub(crate) fn baseline_card(
@@ -64,16 +75,10 @@ impl Workspace {
         };
         let said = leon_core::announce(&self.snapshot, id, baseline);
         let start = said.is_some().then(|| {
-            let baseline = baseline.clone();
             primary(
                 "baseline-start",
                 "Start",
-                cx.listener(move |this, _, _, cx| {
-                    this.members.baseline = None;
-                    this.core.send(Intent::Baseline(id, baseline.clone()));
-                    this.pending = Some(crate::drafts::Pending::Flow);
-                    cx.notify();
-                }),
+                cx.listener(move |this, _, _, cx| this.start_baseline(id, cx)),
             )
         });
         let actions = div()

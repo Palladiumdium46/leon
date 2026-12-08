@@ -69,12 +69,15 @@ impl Workspace {
             .child(text_action(
                 SharedString::from(format!("member-remove-{name}")),
                 "Remove",
-                cx.listener(move |this, _, _, _| {
-                    this.core
-                        .send(Intent::Member(id, MemberChange::Remove(name.clone())));
-                }),
+                cx.listener(move |this, _, _, _| this.remove_member(id, &name)),
             ))
             .into_any_element()
+    }
+
+    /// "Remove": member `name` leaves Project workspace `id`'s shared file.
+    fn remove_member(&self, id: ProjectId, name: &str) {
+        let remove = MemberChange::Remove(name.to_owned());
+        self.core.send(Intent::Member(id, remove));
     }
 
     /// One part of member `m`, or its box while it is edited; a click
@@ -369,6 +372,9 @@ fn folder_text(folder: Option<&Path>) -> AnyElement {
     }
     .into_any_element()
 }
+
+#[cfg(all(test, feature = "preview"))]
+mod edit_tests;
 
 #[cfg(test)]
 mod tests {
