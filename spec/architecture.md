@@ -290,6 +290,10 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   is `git fetch --no-write-fetch-head --no-auto-maintenance origin <base>`,
   with `GIT_TERMINAL_PROMPT=0`, run by the core at most every five minutes
   per folder (I22).
+- Every call has `-c safe.bareRepository=explicit`: a folder shaped like a
+  bare repository inside a checkout is not read as one, so a cloned
+  repository's own `config` (`core.fsmonitor`) runs nothing. A project that
+  is itself a bare repository is not read either; its linked worktrees are.
 - Uncommitted: `git status --porcelain=v2 -z` for untracked files, one
   `git diff HEAD` for tracked ones; untracked files are read from disk.
 - Branch diff: `git diff <merge-base(base, HEAD)> HEAD`; the base is

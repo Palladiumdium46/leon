@@ -5,8 +5,16 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 /// Options set on every call: paths printed as they are (not octal-escaped),
-/// no index refresh written to the repository (D4).
-const GLOBAL_ARGS: [&str; 3] = ["--no-optional-locks", "-c", "core.quotepath=off"];
+/// no index refresh written to the repository (D4), and no bare repository
+/// found by looking around `dir`: one inside a checkout comes with its own
+/// `config`, whose commands (`core.fsmonitor`) git would run.
+const GLOBAL_ARGS: [&str; 5] = [
+    "--no-optional-locks",
+    "-c",
+    "core.quotepath=off",
+    "-c",
+    "safe.bareRepository=explicit",
+];
 
 /// Inherited variables that would make git read another repository than the
 /// one at `dir`.

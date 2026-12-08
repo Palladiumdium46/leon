@@ -312,3 +312,86 @@ fn a_fetch_moves_only_the_remote_tracking_branch() {
     let error = GitCli::default().fetch(clone.path(), "gone").unwrap_err();
     assert_eq!(error.context, "fetching the base branch");
 }
+
+/// A folder shaped like a bare repository inside a checkout, which a cloned
+/// repository can ship and an agent or a Project workspace can name, is not
+/// read as a repository, so its `config` runs no command. Without
+/// `safe.bareRepository=explicit`, `git status` there ran `core.fsmonitor`
+/// (git 2.55.0.windows.2, 2026-12-08).
+#[test]
+fn a_bare_repository_inside_a_checkout_runs_nothing() {
+    let dir = repo();
+    let marker = dir.path().join("marker");
+    // Forward slashes: the command runs in a POSIX shell, also on Windows.
+    let target = marker.to_str().unwrap().replace('\\', "/");
+    write(dir.path(), "sub/e/HEAD", "ref: refs/heads/main\n");
+    write(dir.path(), "sub/e/objects/x", "");
+    write(dir.path(), "sub/e/refs/x", "");
+    let config = format!(
+        "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\
+         \tfsmonitor = \"echo > '{target}'\"\n"
+    );
+    write(dir.path(), "sub/e/config", config);
+
+    let read = GitCli::default().changes(&dir.path().join("sub/e"));
+    assert!(!marker.exists(), "the repository's command ran");
+    assert!(read.is_err(), "{read:?}");
+}
+
+/// A repository, a linked worktree (D3) and a checkout whose `.git` is a
+/// file are read from their root and from a subfolder.
+#[test]
+fn every_kind_of_checkout_is_read_from_its_root_and_a_subfolder() {
+    let main = repo();
+    write(main.path(), "src/a.rs", "a\n");
+    commit_all(main.path(), "first");
+    let worktrees = tempfile::tempdir().unwrap();
+    let worktree = worktrees.path().join("fix");
+    git(
+        main.path(),
+        &[
+            "worktree",
+            "add",
+            "-q",
+            worktree.to_str().unwrap(),
+            "-b",
+            "fix",
+        ],
+    );
+    let git_dirs = tempfile::tempdir().unwrap();
+    let apart = tempfile::tempdir().unwrap();
+    let git_dir = git_dirs.path().join("apart");
+    git(
+        apart.path(),
+        &[
+            "init",
+            "-q",
+            "--separate-git-dir",
+            git_dir.to_str().unwrap(),
+        ],
+    );
+    write(apart.path(), "src/a.rs", "a\n");
+    commit_all(apart.path(), "first");
+
+    let cli = GitCli::default();
+    let checkouts = [
+        // root, branch, main checkout
+        (main.path(), "main", true),
+        (worktree.as_path(), "fix", false),
+        (apart.path(), "main", true),
+    ];
+    for (root, branch, is_main) in checkouts {
+        write(root, "src/a.rs", "b\n");
+        for dir in [root.to_path_buf(), root.join("src")] {
+            let files = cli.changes(&dir).unwrap();
+            let shown = dir.display();
+            assert_eq!(
+                summary(&files),
+                [("src/a.rs", FileStatus::Modified, 1, 1, false)],
+                "{shown}"
+            );
+            assert_eq!(cli.branch(&dir).as_deref(), Some(branch), "{shown}");
+            assert_eq!(cli.is_main_checkout(&dir), is_main, "{shown}");
+        }
+    }
+}
