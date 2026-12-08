@@ -536,7 +536,10 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   `glab auth status --all --output json`, `GitHub::is_host`). A folder
   whose `origin` Leon does not place goes to GitHub, as before: `gh` finds
   its repository by itself. `leon_domain::repo_address` gives any remote
-  as `host/path`, the same for its https and ssh addresses (HOST-4).
+  as `host/path`, the same for its https and ssh addresses (HOST-4). It
+  drops every port (a `shortcut:` there): a self-managed GitLab served on
+  a port other than 443 is not matched to its `glab` login, until a real
+  server shows how `glab` names it (⚠️ not verified).
 - My issues and requests are read from both hosts at once (`hosts::on_both`,
   one thread each) and shown together (`hosts::merge`): a host that fails
   keeps the items it gave before, and its error shows while a project is on

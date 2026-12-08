@@ -162,6 +162,10 @@ pub fn repo_address(url: &str) -> Option<String> {
         (authority, path)
     };
     let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    // shortcut: every port is dropped, so the https and ssh remotes of one
+    // repository stay one address; a self-managed GitLab served on a port
+    // other than 443 is then not matched to its `glab` login. Upgrade when
+    // a real server shows how `glab` names it (⚠️ not verified).
     let host = host.split_once(':').map_or(host, |(h, _)| h);
     let path = path.trim_matches('/');
     let path = path.strip_suffix(".git").unwrap_or(path);
