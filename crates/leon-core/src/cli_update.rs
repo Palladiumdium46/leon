@@ -7,7 +7,9 @@
 //! or an update, `PATH` is read again (I11, I54), then the CLI's version,
 //! Doctor and the CLI's models, so its new models show without a restart;
 //! an install whose CLI is not found then failed, and an update that left
-//! the version as it was says so. Conversations keep running.
+//! the version as it was says so. Conversations keep running; on Windows,
+//! where a running program cannot be replaced, whether an update copes
+//! with a CLI an open conversation holds is ⚠️ not verified.
 
 use std::sync::Arc;
 
