@@ -97,7 +97,10 @@ How the code is organised. Owned by agents; must follow
   without `/opt/homebrew/bin`. On Windows an app gets the user's whole
   `PATH`: none is read at launch; after an install or update the machine's
   then the user's `Path` are read through PowerShell, its output in UTF-8
-  (`programs::POWERSHELL_UTF8`), and joined (I54). Programs start
+  (`programs::POWERSHELL_UTF8`), and each of their folders the `PATH` Leon
+  started with lacks follows that `PATH`, so the launch environment's own
+  folders (a developer shell's, a virtual environment's) keep their place
+  ahead and a newly installed CLI is still found (I54). Programs start
   through `leon_core::programs`: found on that `PATH` (with `PATHEXT` on
   Windows, where npm installs a CLI as a `.cmd` next to a shell script:
   npm 11.16.0, 2026-12-04), with no console window. A relative `PATH`

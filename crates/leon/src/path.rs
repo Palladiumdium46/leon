@@ -27,9 +27,9 @@ pub(crate) fn login_path() -> Option<Arc<OsString>> {
 }
 
 /// Reads `PATH` again: an installer may have added a folder. From the login
-/// shell on macOS and Linux; on Windows, the machine's and the user's `Path`
-/// (I54), which an app keeps as it started with. A failed read keeps the
-/// `PATH` Leon has.
+/// shell on macOS and Linux; on Windows, what Leon started with, then the
+/// folders of the machine's and the user's `Path` (I54) it lacks, which an
+/// app keeps as it started with. A failed read keeps the `PATH` Leon has.
 pub(crate) fn reread_path() {
     let path = if cfg!(windows) {
         read_windows_path()
@@ -49,15 +49,17 @@ fn read_login_path() -> Option<Arc<OsString>> {
     Some(Arc::new(OsString::from(path)))
 }
 
-/// Windows' `Path` as a new terminal gets it: the machine's, then the
-/// user's.
+/// The `PATH` Leon started with, then the folders it lacks of Windows'
+/// `Path` as a new terminal gets it, the machine's then the user's.
 fn read_windows_path() -> Option<Arc<OsString>> {
     let script = windows_script();
     let out = printed(
         OsStr::new("powershell"),
         &["-NoProfile", "-Command", &script],
     )?;
-    Some(Arc::new(OsString::from(joined_path(&out)?)))
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    let path = joined_path(&out, &inherited.to_string_lossy())?;
+    Some(Arc::new(OsString::from(path)))
 }
 
 /// The PowerShell script that prints the machine's then the user's `Path`,
@@ -105,19 +107,29 @@ fn marked_path(out: &str) -> Option<String> {
     (!path.trim().is_empty()).then(|| path.trim().to_owned())
 }
 
-/// The marked `Path`s joined as Windows joins them, in order, `;` between
-/// folders; empty entries and a missing value are left out. `None` when
-/// none is left.
-fn joined_path(out: &str) -> Option<String> {
+/// The folders of `inherited`, `;` between them, then each folder of the
+/// marked `Path`s it lacks, in order: the launch environment's own folders
+/// (a developer shell's, a virtual environment's) keep their place ahead
+/// of the system's, and a folder an installer added is found. Duplicates,
+/// whatever their case, empty entries and a missing value are left out.
+/// `None` when the marks hold none.
+fn joined_path(out: &str, inherited: &str) -> Option<String> {
+    fn folders(path: &str) -> impl Iterator<Item = &str> {
+        path.split(';').map(str::trim).filter(|f| !f.is_empty())
+    }
     let (_, rest) = out.split_once(MARK)?;
     let (paths, _) = rest.rsplit_once(MARK)?;
-    let folders: Vec<&str> = paths
-        .split(MARK)
-        .flat_map(|path| path.split(';'))
-        .map(str::trim)
-        .filter(|folder| !folder.is_empty())
-        .collect();
-    (!folders.is_empty()).then(|| folders.join(";"))
+    let read: Vec<&str> = paths.split(MARK).flat_map(folders).collect();
+    if read.is_empty() {
+        return None;
+    }
+    let mut joined: Vec<&str> = Vec::new();
+    for folder in folders(inherited).chain(read) {
+        if !joined.iter().any(|f| f.eq_ignore_ascii_case(folder)) {
+            joined.push(folder);
+        }
+    }
+    Some(joined.join(";"))
 }
 
 #[cfg(test)]
@@ -156,34 +168,48 @@ mod tests {
         );
     }
 
-    /// Windows' `Path`: the machine's then the user's, as PowerShell
-    /// prints them between marks; empty entries and a missing value are
-    /// left out (I54).
+    /// Windows' `Path`: the inherited `PATH`'s folders, then those of the
+    /// machine's and the user's, as PowerShell prints them between marks,
+    /// that it lacks, whatever their case; empty entries and a missing
+    /// value are left out (I54).
     #[test]
-    fn the_windows_path_is_the_machine_s_then_the_user_s() {
+    fn the_windows_path_is_the_inherited_then_the_machine_s_and_the_user_s() {
         let cases = [
             (
                 "__LEON_PATH__C:\\Windows;C:\\Git\\cmd__LEON_PATH__C:\\Users\\Rémi\\.local\\bin__LEON_PATH__\r\n",
+                "",
                 Some("C:\\Windows;C:\\Git\\cmd;C:\\Users\\Rémi\\.local\\bin"),
             ),
             (
                 "__LEON_PATH__C:\\Windows;;C:\\Git\\cmd;__LEON_PATH__;C:\\u\\bin; __LEON_PATH__",
+                "",
                 Some("C:\\Windows;C:\\Git\\cmd;C:\\u\\bin"),
             ),
             (
+                "__LEON_PATH__C:\\Windows;C:\\u\\.local\\bin__LEON_PATH____LEON_PATH__",
+                "C:\\VS\\bin;c:\\windows;;C:\\venv\\Scripts",
+                Some("C:\\VS\\bin;c:\\windows;C:\\venv\\Scripts;C:\\u\\.local\\bin"),
+            ),
+            (
                 "__LEON_PATH____LEON_PATH__C:\\u\\bin__LEON_PATH__",
+                "",
                 Some("C:\\u\\bin"),
             ),
             (
                 "__LEON_PATH__C:\\Windows__LEON_PATH____LEON_PATH__",
+                "",
                 Some("C:\\Windows"),
             ),
-            ("__LEON_PATH____LEON_PATH____LEON_PATH__", None),
-            ("__LEON_PATH__C:\\Windows", None),
-            ("", None),
+            (
+                "__LEON_PATH____LEON_PATH____LEON_PATH__",
+                "C:\\Windows",
+                None,
+            ),
+            ("__LEON_PATH__C:\\Windows", "", None),
+            ("", "C:\\Windows", None),
         ];
-        for (out, expected) in cases {
-            assert_eq!(joined_path(out).as_deref(), expected, "{out:?}");
+        for (out, inherited, expected) in cases {
+            assert_eq!(joined_path(out, inherited).as_deref(), expected, "{out:?}");
         }
     }
 
