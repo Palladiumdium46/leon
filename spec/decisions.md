@@ -68,6 +68,7 @@ sessions started in a terminal, "no"; Windows, Linux arm64, remote/SSH,
 the UI word for the CLI choice, "same as today"; manual file editing in the
 app, "no"; Claude's plan mode, "no need for the plan permission mode of
 claude" (no longer offered in the permission picker).
+For Windows, see I55 (2026-12-05).
 
 ## Accepted on 2026-11-17
 
@@ -463,3 +464,68 @@ keeping it inside leon repo. just document this well. but I feel the
 advantage of doing this (perf and portability) is worth the price", "the
 last frame seemed the best solution and the cost if it's simply coping a
 crate and edit it with only 3 lines, this seems doable".
+
+**I55 — Leon builds and runs on Windows (PLAT-1). Changes D9's "maybe" for
+Windows.** The same app as on macOS and Linux, built for
+`x86_64-pc-windows-msvc` and released as `leon.exe` in a zip. What differs
+there (finding the CLIs through `PATH` and `PATHEXT`, hidden console
+windows, a process tree ended with `taskkill /T`, named pipes, I56) is in
+architecture.md. Asked by the maintainer on 2026-12-04: "See this repo can
+we make a build for windows?"; on 2026-12-05, once it was built: "keep
+Windows in PLAT-1". Left to the lead, not chosen by the maintainer:
+`leon.exe` carries the C runtime (`+crt-static`, `.cargo/config.toml`), so
+it starts on a Windows without the Visual C++ Redistributable; its icon is
+embedded at build time by the `embed-resource` crate (MIT, a build
+dependency of `crates/leon` only). Leon's log is upstream's
+(`logs/leon.log` in the data folder, SETTINGS-6); a Windows release has no
+console, so its warnings, errors and panics go to that file too. I55 to I58
+were written on 2026-12-08, when a review found these choices unrecorded
+and the maintainer said: "fix every findings with commits".
+
+**I56 — On Windows, Leon's processes talk over named pipes (P10, I24).**
+The app tools' bridge and the app, and Leon and a conversation's holder,
+use a named pipe where macOS and Linux use a Unix socket
+(`leon_core::ipc`). Chosen by the maintainer on 2026-12-04: "Go with option
+1, named pipes, I'll record the decision". Left to the lead:
+- Each listener's pipe has a fresh name, `\\.\pipe\leon-` and 128 random
+  bits from the `getrandom` crate (MIT or Apache-2.0, already in the tree
+  through GPUI, a direct dependency of `leon-core` on Windows only). The
+  name is written in a file at the socket's path, so the paths Leon uses
+  stay the same on every system.
+- Only this machine's processes may connect, and a listener may only
+  identify a client, never act as it. The pipe keeps Windows' default
+  security, so another account can open it read-only; it cannot send a
+  line, and a client that sends none within a few seconds is dropped
+  (`ipc::FIRST_LINE`), so it cannot keep the pipe's instances taken. A Leon
+  from before this rule never greets a holder: a holder of this build drops
+  it after those seconds. Its turn's answer is still read from the holder's
+  files and its CLI is not ended, but Stop and the next message fail until
+  a Leon of this build connects.
+- Accepted risk, named by the `shortcut:` in `ipc/windows.rs`: after a
+  holder crashes, its file still names the pipe, and a pipe another account
+  creates under that name counts as the holder, so Leon would send it that
+  conversation's lines. Ruling it out means checking the pipe server's
+  owner, which needs the `windows-sys` crate and unsafe code: not done
+  until that is decided.
+
+**I57 — One Leon per data folder, on every system.** At start Leon takes an
+OS lock on `instance.lock` in its data folder, and a second instance stops
+with "another Leon instance is already running". The file stays after Leon
+quits; its lock goes with the process. Left to the lead, for Windows: a
+second Leon would otherwise write a new pipe name over the first one's
+(I56) and recover the same holders. It applies on macOS and Linux too,
+where a second instance already failed, later, on the tools socket in use.
+
+**I58 — GPUI's `gpui-pre-macos` crate is vendored in the repo, a
+confirmation's keyboard focus starting on Cancel (NAV-2, NAV-8).**
+`vendor/gpui-pre-macos/` holds the published 0.3.15 crate (Apache-2.0),
+unchanged but for two lines changed and one added in `fn prompt`
+(`src/window.rs`, marked `LEON PATCH`): the system dialog's focus starts on
+Cancel when it has one, so Space, with macOS's keyboard navigation on, no
+longer presses "Delete". `[patch.crates-io]` points Cargo at it, as for
+`gpui-pre` (I37), and the workspace excludes it; `LEON.md` there says what
+changed and how to upgrade it with `gpui-pre`. Asked by the maintainer on
+2026-12-05: "Ok fix the macOS dialog and save the stop hold, then build it
+so I can try". Left to the lead: vendoring the crate as the way to fix it,
+since upstream's `prompt` focuses the last button that is not Cancel
+whatever their order.
