@@ -122,11 +122,17 @@ impl Core {
     /// workspace's page (PW-15), and with them how far each of its flows
     /// went in the members (PW-12).
     pub(crate) fn read_numbers(&mut self, project: ProjectId) {
+        // A running flow's figures end at its last activity; its "Projects
+        // touched" is read up to now, so they do not replace it.
+        let ended: Vec<FlowId> = (self.state.flows.iter())
+            .filter(|f| f.project == project && !self.flow_runs(f.id))
+            .map(|f| f.id)
+            .collect();
         let mut asked = HashMap::new();
-        for flow in self.state.flows.iter().filter(|f| f.project == project) {
-            let n = self.state.touched_asked.entry(flow.id).or_default();
+        for id in ended {
+            let n = self.state.touched_asked.entry(id).or_default();
             *n += 1;
-            asked.insert(flow.id, *n);
+            asked.insert(id, *n);
         }
         let (storage, files, git, tx) = (
             Arc::clone(&self.ports.storage),

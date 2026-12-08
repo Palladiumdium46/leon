@@ -144,12 +144,14 @@ impl Git for FakeGit {
             .collect();
         (!parts.is_empty()).then(|| parts.join("/"))
     }
-    /// Only worktrees have changes while any flow ran: 2 commits and a
-    /// file not committed.
-    fn changed_during(&self, dir: &Path, _during: (i64, Option<i64>)) -> Option<(u32, bool)> {
+    /// Only worktrees have changes while any flow ran: a file not
+    /// committed and 2 commits, one after the flow's last activity, so
+    /// counted only while it runs (no end).
+    fn changed_during(&self, dir: &Path, during: (i64, Option<i64>)) -> Option<(u32, bool)> {
         self.working_tree(dir)?;
         let worktree = !self.is_main_checkout(dir);
-        Some((if worktree { 2 } else { 0 }, worktree))
+        let commits = if during.1.is_some() { 1 } else { 2 };
+        Some((if worktree { commits } else { 0 }, worktree))
     }
     fn changes(&self, _dir: &Path) -> Result<Vec<FileDiff>, PortError> {
         Ok(vec![file("src/retry.rs")])

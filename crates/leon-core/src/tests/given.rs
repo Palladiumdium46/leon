@@ -150,7 +150,8 @@ async fn each_conversation_is_given_what_fits_where_it_was_started() {
 
 /// atlas checked by one flow, changed in its worktree by another; hermes
 /// and stats never visited; the stats count the map and the members
-/// visited (USE-2).
+/// visited (USE-2). Both still run: the page's numbers leave what they
+/// touched as read up to now (PW-12).
 #[tokio::test(flavor = "multi_thread")]
 async fn projects_touched_and_the_stats_read_them() {
     let (h, league, files) = league().await;
@@ -171,7 +172,10 @@ async fn projects_touched_and_the_stats_read_them() {
         ]
     };
     assert_eq!(s.touched[&checked], members(Touch::Checked));
-    // With the commits its worktree got.
+    // With the commits its worktree got, up to now.
+    assert_eq!(s.touched[&changed], members(Touch::Changed { commits: 2 }));
+    h.core.send(Intent::ReadNumbers(league));
+    let s = until(&h.core, "numbers", |s| s.numbers.contains_key(&league)).await;
     assert_eq!(s.touched[&changed], members(Touch::Changed { commits: 2 }));
     let stats = crate::project_stats(&*h.storage, &*files, &*h.git, league).unwrap();
     let columns: Vec<Vec<&str>> = stats

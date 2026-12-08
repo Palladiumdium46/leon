@@ -879,7 +879,8 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   job reads every flow of the project with `stats::flow_stats`, the
   function "Copy stats" and `leon stats` read through, and its result
   also gives each flow's "Projects touched" (an older reading landing late
-  is dropped). `members_view.rs` draws the members, their parts edited in
+  is dropped; a flow running a turn keeps its own, read up to now:
+  `Core::flow_runs`). `members_view.rs` draws the members, their parts edited in
   place, and the members' folders drawer; `baseline_view.rs` the
   baseline's actions and the card that says what will run before
   "Start", first on the page: asking for a baseline scrolls the page, by

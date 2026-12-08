@@ -151,11 +151,7 @@ impl Core {
             .filter(|c| c.flow == id)
             .collect();
         let first = conversations.iter().map(|c| c.id).min();
-        let running =
-            self.state.conversations.values().any(|s| {
-                s.conversation.flow == id && s.subagents.shown(s.status) == Status::Running
-            });
-        let until = (!running).then_some(flow.updated_at);
+        let until = (!self.flow_runs(id)).then_some(flow.updated_at);
         let visits = Visits::of(flow, conversations.into_iter());
         let (project, bindings) = (flow.project, Arc::clone(&self.state.bindings));
         let asked = self.state.touched_asked.entry(id).or_default();
@@ -174,6 +170,15 @@ impl Core {
             let touched = read(&*git, &w, (&bindings, project), &visits, during);
             let _ = tx.send(Internal::Touched(id, asked, touched));
         });
+    }
+
+    /// Whether a conversation of flow `id` runs a turn: its "Projects
+    /// touched" is then read up to now.
+    pub(crate) fn flow_runs(&self, id: FlowId) -> bool {
+        self.state
+            .conversations
+            .values()
+            .any(|s| s.conversation.flow == id && s.subagents.shown(s.status) == Status::Running)
     }
 
     /// Flow `id`'s "Projects touched", read; dropped when a later reading
