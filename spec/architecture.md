@@ -588,7 +588,10 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   `keyring`, `environment` or `config_file` (glab 1.131.0's source, read
   2026-12-05). `Host::offers_login` says where "Log in" is offered (GitLab
   while glab answers, GitHub while github.com has no working login), for
-  the UI and Doctor's fix lines alike. `Intent::LogIn { host, server }`
+  the UI and Doctor's fix lines alike. `Host::login_checks` counts only
+  the servers Leon reads (any GitLab, github.com alone on GitHub): a
+  refused login on a GitHub Enterprise server is only said, never a
+  warning. `Intent::LogIn { host, server }`
   runs `GitHub::log_in` on a blocking thread of its own (as long as the
   user takes, not a slot of the short jobs); one at a time, a second
   refused (the UI offers none meanwhile). `programs::run_login` runs the

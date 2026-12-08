@@ -73,7 +73,7 @@ impl Account {
                 var.as_deref().unwrap_or("The environment variable"),
                 host.program()
             ),
-            _ if offered && host.logs_in_from_leon(&self.server) => {
+            _ if offered && host.reads(&self.server) => {
                 format!("Log in again below, or run `{command}` in a terminal")
             }
             _ => format!("Run `{command}` in a terminal"),
@@ -275,17 +275,19 @@ impl Host {
         }
     }
 
-    /// Whether "Log in" in Leon logs in to `server`: on GitLab any server
-    /// (it is typed), on GitHub only github.com.
-    fn logs_in_from_leon(self, server: &str) -> bool {
+    /// Whether Leon reads `server` on this host, and "Log in" in Leon logs
+    /// in to it: on GitLab any server (it is typed), on GitHub only
+    /// github.com (`known_repo`).
+    fn reads(self, server: &str) -> bool {
         self == Self::GitLab || server.eq_ignore_ascii_case(self.default_server())
     }
 
     /// Doctor's checks of its CLI's logins (DOCTOR-1): each account and
-    /// server, and where its login comes from. None working is a problem
-    /// while a project is on this host (`needed`), else only said; one
-    /// refused beside one working is a warning. Nothing when the CLI is
-    /// missing: its version's check says it.
+    /// server, and where its login comes from. None working on a server
+    /// Leon reads is a problem while a project is on this host (`needed`),
+    /// else only said; one refused beside one working is a warning; one
+    /// refused on a server Leon never reads (GitHub Enterprise) is only
+    /// said. Nothing when the CLI is missing: its version's check says it.
     pub fn login_checks(self, logins: &Logins, needed: bool) -> Vec<DoctorCheck> {
         let accounts = match logins {
             Logins::Missing => return Vec::new(),
@@ -303,28 +305,31 @@ impl Host {
         } else {
             Health::Info
         };
-        if accounts.is_empty() {
-            return vec![DoctorCheck::new(lacking, LOGGED_IN, "no").fix(format!(
+        let read = |a: &Account| self.reads(&a.server);
+        let none = (!accounts.iter().any(read)).then(|| {
+            DoctorCheck::new(lacking, LOGGED_IN, "no").fix(format!(
                 "Log in below, or run `{}` in a terminal",
                 self.login_command(self.default_server())
-            ))];
-        }
-        let works = accounts.iter().any(|a| a.refused.is_none());
+            ))
+        });
+        let works = accounts.iter().any(|a| read(a) && a.refused.is_none());
         let offered = self.offers_login(logins);
-        accounts
-            .iter()
-            .map(|a| {
-                let detail = a.describe(self);
-                match (&a.refused, a.active) {
-                    (None, true) => DoctorCheck::new(Health::Ok, LOGGED_IN, detail),
-                    (None, false) => DoctorCheck::new(Health::Info, LOGGED_IN, detail),
-                    (Some(_), _) => {
-                        let health = if works { Health::Warning } else { lacking };
-                        DoctorCheck::new(health, "Login refused", detail).fix(a.fix(self, offered))
-                    }
+        let checks = accounts.iter().map(|a| {
+            let detail = a.describe(self);
+            match (&a.refused, a.active) {
+                (None, true) => DoctorCheck::new(Health::Ok, LOGGED_IN, detail),
+                (None, false) => DoctorCheck::new(Health::Info, LOGGED_IN, detail),
+                (Some(_), _) => {
+                    let health = match (read(a), works) {
+                        (false, _) => Health::Info,
+                        (true, true) => Health::Warning,
+                        (true, false) => lacking,
+                    };
+                    DoctorCheck::new(health, "Login refused", detail).fix(a.fix(self, offered))
                 }
-            })
-            .collect()
+            }
+        });
+        none.into_iter().chain(checks).collect()
     }
 }
 
@@ -475,6 +480,40 @@ mod tests {
         for (got, expected) in cases {
             assert_eq!(got, expected);
         }
+    }
+
+    /// A refused login on a GitHub server other than github.com, which
+    /// Leon never reads, lights nothing; github.com without one is still
+    /// a problem while a project is on GitHub.
+    #[test]
+    fn a_github_server_leon_never_reads_only_says_its_login() {
+        let enterprise = Account {
+            refused: Some("401".into()),
+            ..account("github.example.com", "c", TokenSource::Keyring)
+        };
+        let working = account("github.com", "a", TokenSource::Keyring);
+        let health = |accounts: Vec<Account>| -> Vec<(String, Health)> {
+            Host::GitHub
+                .login_checks(&Logins::Read(accounts), true)
+                .into_iter()
+                .map(|c| (c.name, c.health))
+                .collect()
+        };
+        let line = |name: &str, health| (name.to_owned(), health);
+        assert_eq!(
+            health(vec![working, enterprise.clone()]),
+            [
+                line("Logged in", Health::Ok),
+                line("Login refused", Health::Info)
+            ]
+        );
+        assert_eq!(
+            health(vec![enterprise]),
+            [
+                line("Logged in", Health::Problem),
+                line("Login refused", Health::Info)
+            ]
+        );
     }
 
     /// "Log in" is offered for a host whose CLI said it is not logged in,
