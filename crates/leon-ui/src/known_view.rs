@@ -74,10 +74,7 @@ impl Workspace {
         let tidy = text_action(
             "workspace-tidy",
             "Tidy what is known",
-            cx.listener(move |this, _, _, cx| {
-                this.members.baseline = Some((id, Baseline::Tidy));
-                cx.notify();
-            }),
+            cx.listener(move |this, _, _, cx| this.ask_baseline(id, Baseline::Tidy, cx)),
         );
         let learned = workspace_learned(&self.snapshot, id);
         let kept = Self::opens(

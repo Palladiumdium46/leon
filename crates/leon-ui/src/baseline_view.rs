@@ -16,13 +16,9 @@ impl Workspace {
     /// "Import what exists" and "Discover the projects", each asking for
     /// its baseline in Project workspace `id`.
     pub(crate) fn baseline_actions(id: ProjectId, cx: &mut Context<Self>) -> AnyElement {
-        let import = cx.listener(move |this, _, _, cx| {
-            this.members.baseline = Some((id, Baseline::Import));
-            cx.notify();
-        });
+        let import = cx.listener(move |this, _, _, cx| this.ask_baseline(id, Baseline::Import, cx));
         let discover = cx.listener(move |this, _, _, cx| {
-            this.members.baseline = Some((id, Baseline::Discover(None)));
-            cx.notify();
+            this.ask_baseline(id, Baseline::Discover(None), cx);
         });
         div()
             .flex()
@@ -35,6 +31,21 @@ impl Workspace {
                 discover,
             ))
             .into_any_element()
+    }
+
+    /// Asks for `baseline` in Project workspace `id`: its card, first on
+    /// the page, is scrolled into sight, wherever the action was (PW-8).
+    pub(crate) fn ask_baseline(
+        &mut self,
+        id: ProjectId,
+        baseline: Baseline,
+        cx: &mut Context<Self>,
+    ) {
+        self.members.baseline = Some((id, baseline));
+        if let Some(scroll) = self.members.scrolls.get(&id) {
+            scroll.set_offset(gpui::Point::default());
+        }
+        cx.notify();
     }
 
     /// The baseline asked for in Project workspace `id`: what will run, how

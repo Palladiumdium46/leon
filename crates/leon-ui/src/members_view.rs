@@ -61,9 +61,7 @@ impl Workspace {
                     SharedString::from(format!("member-discover-{name}")),
                     "Discover",
                     cx.listener(move |this, _, _, cx| {
-                        this.members.baseline =
-                            Some((id, Baseline::Discover(Some(member.clone()))));
-                        cx.notify();
+                        this.ask_baseline(id, Baseline::Discover(Some(member.clone())), cx);
                     }),
                 )
             }))

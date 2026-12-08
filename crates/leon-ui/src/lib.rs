@@ -120,6 +120,8 @@ mod work_view;
 mod workspace;
 mod workspace_page;
 #[cfg(all(test, feature = "preview"))]
+mod workspace_page_tests;
+#[cfg(all(test, feature = "preview"))]
 mod workspace_tests;
 
 use std::time::Instant;

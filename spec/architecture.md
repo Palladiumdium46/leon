@@ -871,7 +871,8 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   is dropped). `members_view.rs` draws the members, their parts edited in
   place, and the members' folders drawer; `baseline_view.rs` the
   baseline's actions and the card that says what will run before
-  "Start". "+ Add project" opens a menu:
+  "Start", first on the page: asking for a baseline scrolls the page, by
+  its own `ScrollHandle`, back to it. "+ Add project" opens a menu:
   adding a folder, or creating a Project workspace in a folder the system's
   picker gives (it can create one), whose page opens once the core has
   read it.

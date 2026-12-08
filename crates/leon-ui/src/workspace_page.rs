@@ -8,6 +8,7 @@
 //! its flows learned, `learned_info`, PW-14); its work in progress
 //! (`work_view`); and the numbers month by month (`numbers_view`, USE-2).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use gpui::{AnyElement, Context, FontWeight, IntoElement, SharedString, div, prelude::*};
@@ -98,6 +99,9 @@ pub(crate) struct PageState {
     pub opening: Option<(u64, ProjectId, String)>,
     /// The baseline the user asked for, said before it starts (PW-8).
     pub baseline: Option<(ProjectId, Baseline)>,
+    /// Each Project workspace page's scroll: a baseline asked for scrolls
+    /// its card, first on the page, into sight (PW-8).
+    pub scrolls: HashMap<ProjectId, gpui::ScrollHandle>,
 }
 
 impl Workspace {
@@ -110,6 +114,7 @@ impl Workspace {
         let Some(page) = page(&self.snapshot, id) else {
             return empty("This project is no Project workspace.");
         };
+        let scroll = self.members.scrolls.entry(id).or_default().clone();
         let s = if page.members.len() == 1 { "" } else { "s" };
         let subtitle = format!("Project workspace · {} member{s}", page.members.len());
         div()
@@ -123,6 +128,7 @@ impl Workspace {
                     .id(SharedString::from(format!("workspace-page-{}", id.0)))
                     .flex_1()
                     .overflow_y_scroll()
+                    .track_scroll(&scroll)
                     .child(centered(
                         880.,
                         div()
