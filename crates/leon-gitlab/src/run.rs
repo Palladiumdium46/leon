@@ -53,24 +53,12 @@ pub(crate) fn glab_on(
 }
 
 /// What `cmd` printed: on stdout when it succeeded, or failed having
-/// printed some and `any_exit`; else what it said on stderr. Run as git and
-/// gh are (`leon_core::programs`): stopped with what it started past its
+/// printed some and `any_exit`; else what it said on stderr. Run as gh is
+/// (`leon_core::programs::run_cli`): stopped with what it started past its
 /// deadline or 8 MiB on either stream.
 fn output(mut cmd: Command, any_exit: bool) -> Result<String, GlabError> {
-    let out = match deadline(&cmd) {
-        Some(timeout) => leon_core::programs::output_within(&mut cmd, timeout),
-        None => leon_core::programs::output(&mut cmd),
-    }
-    .map_err(|e| match e.kind() {
-        io::ErrorKind::InvalidData => {
-            let name: Vec<_> = cmd.get_args().take(2).map(OsStr::to_string_lossy).collect();
-            GlabError::Failed(format!(
-                "the output of glab {} is too large to show",
-                name.join(" ")
-            ))
-        }
-        _ => spawn_error(&e),
-    })?;
+    let transfer = transfers(&cmd);
+    let out = leon_core::programs::run_cli(&mut cmd, transfer).map_err(|e| spawn_error(&e))?;
     if out.status.success() || (any_exit && !out.stdout.is_empty()) {
         return String::from_utf8(out.stdout).map_err(|e| GlabError::Failed(e.to_string()));
     }
@@ -83,11 +71,10 @@ fn output(mut cmd: Command, any_exit: bool) -> Result<String, GlabError> {
 }
 
 /// A clone transfers a repository from the network: the long deadline.
-/// Other commands read or change little: the one-off default (`None`).
-fn deadline(cmd: &Command) -> Option<std::time::Duration> {
+/// Other commands read or change little: the short one.
+fn transfers(cmd: &Command) -> bool {
     let mut args = cmd.get_args();
-    (args.next() == Some(OsStr::new("repo")) && args.next() == Some(OsStr::new("clone")))
-        .then_some(leon_core::programs::TRANSFER_TIMEOUT)
+    args.next() == Some(OsStr::new("repo")) && args.next() == Some(OsStr::new("clone"))
 }
 
 /// The `glab` command: no prompt, no colour, no update check, and never a
@@ -138,17 +125,15 @@ mod tests {
     use std::io;
     use std::path::Path;
 
-    use leon_core::programs::TRANSFER_TIMEOUT;
-
-    use super::{GlabError, command, deadline, spawn_error};
+    use super::{GlabError, command, spawn_error, transfers};
 
     /// A clone may take minutes; reads keep the short deadline.
     #[test]
     fn only_a_clone_gets_the_long_deadline() {
         let clone = command(None, &crate::query::clone("acme/api", Path::new("/x")));
-        assert_eq!(deadline(&clone), Some(TRANSFER_TIMEOUT));
+        assert!(transfers(&clone));
         let diff = crate::query::merge_request_diff("gitlab.com", "acme/api", 12);
-        assert_eq!(deadline(&command(None, &diff)), None);
+        assert!(!transfers(&command(None, &diff)));
     }
 
     #[test]

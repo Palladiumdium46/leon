@@ -472,7 +472,9 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   past either is stopped with what it started (its process tree on
   Windows, its process group on Unix) and fails the request without
   parsing partial output; a diff past the limit says it is too large to
-  show. The Doctor's one-off CLI checks and flow titles run the same way
+  show. `gh` and `glab` run through one `programs::run_cli`, whose error
+  then names the command; each adapter sorts its other failures. The
+  Doctor's one-off CLI checks and flow titles run the same way
   with their own deadline. Triggers: opening the flow, clicking the
   Changes or Branch tab, an agent's edit or command finishing, the turn ending.
   No file watcher yet.

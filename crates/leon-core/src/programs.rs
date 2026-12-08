@@ -70,6 +70,44 @@ pub fn output_within(command: &mut Command, timeout: Duration) -> io::Result<Out
     output_with_limits(command, timeout, ONE_OFF_OUTPUT_BYTES)
 }
 
+/// Runs a host CLI's one-off command (`gh`, `glab`) as [`output`]: within
+/// [`TRANSFER_TIMEOUT`] when it transfers from the network (`transfer`: a
+/// clone, a download), else the short deadline. Stopped past its deadline
+/// or its output limit, its error names the command. Each adapter sorts
+/// the rest of its failures.
+pub fn run_cli(command: &mut Command, transfer: bool) -> io::Result<Output> {
+    let timeout = if transfer {
+        TRANSFER_TIMEOUT
+    } else {
+        ONE_OFF_TIMEOUT
+    };
+    output_within(command, timeout).map_err(|e| named(command, e, timeout))
+}
+
+/// `error` of `command`, which ran within `timeout`, saying which command
+/// when it was stopped at a limit: its program and first two arguments.
+fn named(command: &Command, error: io::Error, timeout: Duration) -> io::Error {
+    let what = || {
+        let program = Path::new(command.get_program()).file_stem();
+        let words: Vec<_> = program
+            .into_iter()
+            .chain(command.get_args().take(2))
+            .map(OsStr::to_string_lossy)
+            .collect();
+        words.join(" ")
+    };
+    let message = match error.kind() {
+        io::ErrorKind::InvalidData => format!("the output of {} is too large to show", what()),
+        io::ErrorKind::TimedOut => format!(
+            "{} took more than {} seconds and was stopped",
+            what(),
+            timeout.as_secs()
+        ),
+        _ => return error,
+    };
+    io::Error::new(error.kind(), message)
+}
+
 fn output_with_limits(
     command: &mut Command,
     timeout: Duration,
@@ -675,6 +713,33 @@ mod tests {
         let mut command = child_command("child_writes_too_much");
         let error = output_with_limits(&mut command, Duration::from_secs(2), 128).unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    /// A host CLI stopped at a limit says which command; other failures
+    /// are left to its adapter.
+    #[test]
+    fn a_host_cli_stopped_at_a_limit_says_which_command() {
+        let mut clone = Command::new(Path::new("/bin").join("glab.exe"));
+        clone.args(["repo", "clone", "acme/api", "/src/api"]);
+        let said = |kind: std::io::ErrorKind, timeout| {
+            let error = super::named(&clone, std::io::Error::from(kind), timeout);
+            (error.kind(), error.to_string())
+        };
+        assert_eq!(
+            said(std::io::ErrorKind::TimedOut, super::TRANSFER_TIMEOUT),
+            (
+                std::io::ErrorKind::TimedOut,
+                "glab repo clone took more than 600 seconds and was stopped".to_owned()
+            )
+        );
+        assert_eq!(
+            said(std::io::ErrorKind::InvalidData, Duration::from_secs(30)).1,
+            "the output of glab repo clone is too large to show"
+        );
+        assert_eq!(
+            said(std::io::ErrorKind::NotFound, Duration::from_secs(30)).0,
+            std::io::ErrorKind::NotFound
+        );
     }
 
     #[test]
