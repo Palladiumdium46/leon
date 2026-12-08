@@ -17,6 +17,7 @@
 //! answer or resolution; depend on another adapter or on the UI.
 
 mod hosts;
+mod lists;
 mod parse;
 mod query;
 mod run;
@@ -34,6 +35,7 @@ use leon_domain::{
 };
 
 use crate::hosts::HostCache;
+use crate::lists::{Kept, on_each};
 use crate::query::host_and_path;
 use crate::run::{GlabError, glab, glab_json, glab_on, spawn_error};
 
@@ -45,6 +47,9 @@ pub struct GlabCli {
     /// The logins `glab` has, kept a few minutes, read again each time
     /// Doctor runs or the Repositories page shows.
     hosts: Mutex<HostCache>,
+    /// Each server's last good issues, merge requests and repositories,
+    /// given again while it fails (`lists::on_each`).
+    kept: (Kept<Issue>, Kept<PullRequest>, Kept<Repository>),
 }
 
 impl GlabCli {
@@ -53,6 +58,7 @@ impl GlabCli {
         Self {
             path,
             hosts: Mutex::new(HostCache::default()),
+            kept: Default::default(),
         }
     }
 
@@ -252,31 +258,23 @@ impl GitHub for GlabCli {
     }
 
     fn my_issues(&self) -> Result<Vec<Issue>, PortError> {
-        let mut issues = Vec::new();
-        for host in self.logged_in()? {
+        let hosts = self.logged_in()?;
+        on_each("listing my GitLab issues", &hosts, &self.kept.0, |host| {
             let out = self
-                .run(&query::my_issues(&host))
-                .map_err(|e| PortError::new("listing my GitLab issues", format!("{host}: {e}")))?;
-            issues.extend(
-                parse::my_issues(&out)
-                    .map_err(|e| PortError::new("listing my GitLab issues", e))?,
-            );
-        }
-        Ok(issues)
+                .run(&query::my_issues(host))
+                .map_err(|e| e.to_string())?;
+            parse::my_issues(&out).map_err(|e| e.to_string())
+        })
     }
 
     fn my_pull_requests(&self) -> Result<Vec<PullRequest>, PortError> {
-        let mut mrs = Vec::new();
-        for host in self.logged_in()? {
-            let error = |e: &dyn Display| {
-                PortError::new("listing my merge requests", format!("{host}: {e}"))
-            };
+        let hosts = self.logged_in()?;
+        on_each("listing my merge requests", &hosts, &self.kept.1, |host| {
             let out = self
-                .run(&query::my_merge_requests(&host))
-                .map_err(|e| error(&e))?;
-            mrs.extend(parse::my_merge_requests(&out).map_err(|e| error(&e))?);
-        }
-        Ok(mrs)
+                .run(&query::my_merge_requests(host))
+                .map_err(|e| e.to_string())?;
+            parse::my_merge_requests(&out).map_err(|e| e.to_string())
+        })
     }
 
     fn pull_request_by_number(&self, repo: &str, number: u64) -> Result<PullRequest, PortError> {
@@ -321,23 +319,25 @@ impl GitHub for GlabCli {
     }
 
     fn my_repositories(&self) -> Result<Vec<Repository>, PortError> {
-        let mut repos = Vec::new();
-        for host in self.logged_in()? {
-            let error = |e: &dyn Display| {
-                PortError::new("listing my GitLab repositories", format!("{host}: {e}"))
-            };
-            for page in 1.. {
-                let out = glab_on((self.path)(), &host, &query::my_repositories(page))
-                    .map_err(|e| error(&e))?;
-                let found = parse::repositories(&out).map_err(|e| error(&e))?;
-                let last = found.len() < query::PER_PAGE;
-                repos.extend(found);
-                if last {
-                    break;
+        on_each(
+            "listing my GitLab repositories",
+            &self.logged_in()?,
+            &self.kept.2,
+            |host| {
+                let mut repos = Vec::new();
+                for page in 1.. {
+                    let out = glab_on((self.path)(), host, &query::my_repositories(page))
+                        .map_err(|e| e.to_string())?;
+                    let found = parse::repositories(&out).map_err(|e| e.to_string())?;
+                    let last = found.len() < query::PER_PAGE;
+                    repos.extend(found);
+                    if last {
+                        break;
+                    }
                 }
-            }
-        }
-        Ok(repos)
+                Ok(repos)
+            },
+        )
     }
 
     fn clone_repository(&self, repo: &str, into: &Path) -> Result<std::path::PathBuf, PortError> {

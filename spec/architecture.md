@@ -544,7 +544,11 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   one thread each) and shown together (`hosts::merge`): a host that fails
   keeps the items it gave before, and its error shows while a project is on
   it (`hosts::used`, from `Snapshot::project_repos`); a host no project is
-  on that fails — its CLI missing or logged out — says nothing. Each
+  on that fails — its CLI missing or logged out — says nothing. On GitLab
+  each server logged in is read in turn (`leon-gitlab`'s `lists::on_each`):
+  one that answers gives its fresh items, kept per server; one that fails
+  gives its last good ones, its failure not said, since the port gives a
+  list or an error; GitLab fails only when all do, naming each. Each
   project's `origin` is read once, in a job (`Core::read_origins`), at
   startup for all and when a project is added for it alone: its address
   (`repo_address`, HOST-4) and its repository on its host
