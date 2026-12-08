@@ -17,11 +17,24 @@ const SKILLS: &str = ".agents/skills/";
 /// The items of the Project workspace in `folder`, each kind's in its
 /// folder's file order, and the files that cannot be read, with their
 /// bytes. A missing folder holds nothing; a file other than Markdown is
-/// not an item.
+/// not an item; a kind's folder resolving outside `folder` is reported,
+/// nothing read through it.
 pub(crate) fn read_items(folder: &Path) -> (Vec<Item>, Vec<Unreadable>) {
     let (mut items, mut unreadable) = (Vec::new(), Vec::new());
     for kind in ItemKind::ALL {
-        let Ok(entries) = std::fs::read_dir(folder.join(kind.folder())) else {
+        let dir = match real_kind_folder(folder, kind.folder()) {
+            Ok(Some(dir)) => dir,
+            Ok(None) => continue,
+            Err(why) => {
+                unreadable.push(Unreadable {
+                    file: kind.folder().to_owned(),
+                    why,
+                    bytes: None,
+                });
+                continue;
+            }
+        };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
         };
         let mut names: Vec<String> = entries
@@ -32,7 +45,7 @@ pub(crate) fn read_items(folder: &Path) -> (Vec<Item>, Vec<Unreadable>) {
         names.sort();
         for name in names {
             let file = format!("{}/{name}", kind.folder());
-            let bytes = std::fs::read(folder.join(kind.folder()).join(&name));
+            let bytes = std::fs::read(dir.join(&name));
             let read = bytes.as_ref().map_err(ToString::to_string).and_then(|b| {
                 let text = std::str::from_utf8(b).map_err(|e| e.to_string())?;
                 Item::parse(&file, text)
@@ -50,7 +63,9 @@ pub(crate) fn read_items(folder: &Path) -> (Vec<Item>, Vec<Unreadable>) {
     (items, unreadable)
 }
 
-/// Writes `item` whole at its file in `folder`, in place of what was there.
+/// Writes new item `item` at its file in `folder`. Refused when a file is
+/// there already, readable or not, whatever its case, so the user's is
+/// never replaced, and when its kind's folder resolves outside `folder`.
 pub(crate) fn write_item(folder: &Path, item: &Item) -> Result<(), PortError> {
     let fail = |e: &dyn std::fmt::Display| {
         PortError::new(
@@ -58,10 +73,21 @@ pub(crate) fn write_item(folder: &Path, item: &Item) -> Result<(), PortError> {
             format!("{}: {e}", item.file),
         )
     };
-    if !in_folder(&item.file, item.kind.folder()) {
-        return Err(fail(&format!("not a file of {}/", item.kind.folder())));
+    let kind_folder = item.kind.folder();
+    let name = (item.file.strip_prefix(kind_folder))
+        .and_then(|rest| rest.strip_prefix('/'))
+        .filter(|_| in_folder(&item.file, kind_folder));
+    let Some(name) = name else {
+        return Err(fail(&format!("not a file of {kind_folder}/")));
+    };
+    let dir = real_kind_folder(folder, kind_folder)
+        .map_err(|e| fail(&e))?
+        .unwrap_or_else(|| folder.join(kind_folder));
+    let at = dir.join(name);
+    if std::fs::symlink_metadata(&at).is_ok() {
+        return Err(fail(&"a file is there already"));
     }
-    write_atomic(&path(folder, &item.file), item.render().as_bytes()).map_err(|e| fail(&e))
+    write_atomic(&at, item.render().as_bytes()).map_err(|e| fail(&e))
 }
 
 /// Removes item `file` from `folder`; nothing when it is gone already.
@@ -75,28 +101,34 @@ pub(crate) fn remove_item(folder: &Path, file: &str) -> Result<(), PortError> {
             format!("{file}: {e}"),
         )
     };
-    let at = path(folder, file);
-    let (Some(kind_folder), Some(name)) = (at.parent(), at.file_name()) else {
+    let parts = (file.split_once('/'))
+        .filter(|_| ItemKind::ALL.iter().any(|k| in_folder(file, k.folder())));
+    let Some((kind_folder, name)) = parts else {
         return Err(fail(&"not a file of what it knows"));
     };
-    if !ItemKind::ALL.iter().any(|k| in_folder(file, k.folder())) {
-        return Err(fail(&"not a file of what it knows"));
-    }
-    let gone = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
-    let kind_folder = match kind_folder.canonicalize() {
-        Ok(real) => real,
-        Err(e) if gone(&e) => return Ok(()),
-        Err(e) => return Err(fail(&e)),
+    let Some(dir) = real_kind_folder(folder, kind_folder).map_err(|e| fail(&e))? else {
+        return Ok(());
     };
-    let root = folder.canonicalize().map_err(|e| fail(&e))?;
-    if !kind_folder.starts_with(&root) {
-        return Err(fail(
-            &"it resolves outside the Project workspace's folder; Leon removes only in it",
-        ));
-    }
-    match std::fs::remove_file(kind_folder.join(name)) {
-        Err(e) if !gone(&e) => Err(fail(&e)),
+    match std::fs::remove_file(dir.join(name)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(fail(&e)),
         _ => Ok(()),
+    }
+}
+
+/// Kind folder `kind_folder` (`lessons`…) of `folder`, resolved through
+/// its links: `None` when it is not there; refused when it resolves
+/// outside `folder`, so nothing is read, written or removed through it.
+fn real_kind_folder(folder: &Path, kind_folder: &str) -> Result<Option<PathBuf>, String> {
+    let real = match folder.join(kind_folder).canonicalize() {
+        Ok(real) => real,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.to_string()),
+    };
+    let root = folder.canonicalize().map_err(|e| e.to_string())?;
+    if real.starts_with(&root) {
+        Ok(Some(real))
+    } else {
+        Err("it resolves outside the Project workspace's folder".to_owned())
     }
 }
 

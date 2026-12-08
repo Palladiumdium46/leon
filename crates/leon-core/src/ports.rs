@@ -313,8 +313,9 @@ pub trait WorkspaceFiles: Send + Sync + 'static {
     /// empty folders of what is known (PW-5) in `folder`; what is there
     /// already stays.
     fn create(&self, folder: &Path, name: &str) -> Result<(), PortError>;
-    /// Writes `item` whole at its file in `folder`, which must be in its
-    /// kind's folder (PW-5).
+    /// Writes new item `item` at its file in `folder`, which must be in its
+    /// kind's folder (PW-5); refused when a file is there already, readable
+    /// or not, or when that folder resolves outside `folder`.
     fn write_item(&self, folder: &Path, item: &leon_domain::Item) -> Result<(), PortError>;
     /// Removes item `file` (`lessons/….md`) from `folder`, nothing when it
     /// is gone already (PW-14).

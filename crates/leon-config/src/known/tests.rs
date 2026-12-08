@@ -11,27 +11,6 @@ use crate::WorkspaceToml;
 /// a header field Leon does not know, and one it cannot read.
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/known-v1");
 
-/// A copy of the fixture's folder, written to.
-fn copy() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    for kind in ItemKind::ALL {
-        let to = dir.path().join(kind.folder());
-        std::fs::create_dir_all(&to).unwrap();
-        let from = Path::new(FIXTURE).join(kind.folder());
-        for entry in std::fs::read_dir(from).unwrap() {
-            let entry = entry.unwrap();
-            std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
-        }
-    }
-    std::fs::create_dir_all(dir.path().join(".leon")).unwrap();
-    std::fs::copy(
-        Path::new(FIXTURE).join(".leon/workspace.toml"),
-        dir.path().join(".leon/workspace.toml"),
-    )
-    .unwrap();
-    dir
-}
-
 #[test]
 fn each_kind_is_read_and_a_bad_file_reported() {
     let read = WorkspaceToml.read(Path::new(FIXTURE)).unwrap().unwrap();
@@ -105,11 +84,11 @@ fn each_kind_is_read_and_a_bad_file_reported() {
 }
 
 /// Each file comes back as it was, an unknown header field included,
-/// written through the port; a profile through its sections too.
+/// written anew through the port; a profile through its sections too.
 #[test]
 fn each_kind_round_trips() {
-    let dir = copy();
-    let read = WorkspaceToml.read(dir.path()).unwrap().unwrap();
+    let read = WorkspaceToml.read(Path::new(FIXTURE)).unwrap().unwrap();
+    let dir = tempfile::tempdir().unwrap();
     for item in &read.items {
         let text = std::fs::read_to_string(Path::new(FIXTURE).join(&item.file)).unwrap();
         assert_eq!(item.render(), text, "{}", item.file);
@@ -119,8 +98,7 @@ fn each_kind_round_trips() {
         }
         WorkspaceToml.write_item(dir.path(), &again).unwrap();
     }
-    let again = WorkspaceToml.read(dir.path()).unwrap().unwrap();
-    assert_eq!(again.items, read.items);
+    assert_eq!(super::read_items(dir.path()).0, read.items);
 }
 
 #[test]
@@ -147,6 +125,19 @@ fn an_item_is_written_only_in_its_kinds_folder() {
     assert_eq!(
         std::fs::read_to_string(dir.path().join("lessons/a.md")).unwrap(),
         "---\nkind: lesson\n---\nA line.\n"
+    );
+
+    // A file there already, readable or not, is never replaced (PW-14).
+    std::fs::write(dir.path().join("lessons/b.md"), "The user's.\n").unwrap();
+    for there in ["lessons/a.md", "lessons/b.md"] {
+        let refused = WorkspaceToml
+            .write_item(dir.path(), &item(there))
+            .unwrap_err();
+        assert!(refused.to_string().contains("there already"), "{refused}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("lessons/b.md")).unwrap(),
+        "The user's.\n"
     );
 }
 
@@ -300,10 +291,11 @@ fn link_folder(target: &Path, at: &Path) -> bool {
     made
 }
 
-/// Through a kind's folder linked from outside, nothing is removed; an
-/// item that is a link is removed itself, what it points to kept (PW-20).
+/// Through a kind's folder linked from outside, nothing is read, written
+/// or removed; an item that is a link is removed itself, what it points
+/// to kept (PW-20).
 #[test]
-fn an_item_is_removed_only_inside_never_through_a_link() {
+fn an_item_is_read_written_and_removed_only_inside_never_through_a_link() {
     let dir = tempfile::tempdir().unwrap();
     let (folder, elsewhere) = (dir.path().join("league"), dir.path().join("elsewhere"));
     std::fs::create_dir_all(elsewhere.join("lessons")).unwrap();
@@ -320,6 +312,19 @@ fn an_item_is_removed_only_inside_never_through_a_link() {
     assert_eq!(
         std::fs::read_to_string(elsewhere.join("lessons/a.md")).unwrap(),
         "Theirs.\n"
+    );
+    let new = Item::parse("lessons/b.md", "---\nkind: lesson\n---\nA line.\n").unwrap();
+    let refused = WorkspaceToml.write_item(&folder, &new).unwrap_err();
+    assert!(refused.to_string().contains("outside"), "{refused}");
+    assert!(!elsewhere.join("lessons/b.md").exists());
+    let (items, unreadable) = super::read_items(&folder);
+    assert_eq!(items, []);
+    assert_eq!(
+        unreadable
+            .iter()
+            .map(|u| u.file.as_str())
+            .collect::<Vec<_>>(),
+        ["lessons"]
     );
 
     let target = elsewhere.join("b.md");

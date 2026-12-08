@@ -785,8 +785,11 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   header, an unknown kind, a kind in another kind's folder, no line) is
   left out and named in `ProjectWorkspace::unreadable` (a
   `leon_domain::Unreadable`: its file, why, and its bytes), the core flashing
-  each one once; `WorkspaceFiles::write_item` writes one whole
-  (`files::write_atomic`), only as a file of its kind's folder. The core
+  each one once; `WorkspaceFiles::write_item` writes a new one whole
+  (`files::write_atomic`), only as a file of its kind's folder, never over
+  a file there, readable or not; a kind's folder resolving outside the
+  Project workspace's folder is named unreadable, and nothing is read,
+  written or removed through it (`real_kind_folder`). The core
   reads the shared files and items in a job (`workspaces/read.rs`, an
   older reading landing late dropped), at start, when a project is added
   and whenever a turn of one of its conversations ends
