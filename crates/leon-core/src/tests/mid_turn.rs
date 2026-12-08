@@ -356,3 +356,37 @@ async fn a_stopped_agent_answers_that_the_user_stopped_it() {
         )
     );
 }
+
+/// A queued message edited in a stopped conversation goes back to its
+/// place, and all go as one message (CONV-6, CONV-19).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edited_message_of_a_stopped_conversation_goes_with_the_others() {
+    let h = harness();
+    let id = new_flow(&h, BackendKind::Codex).await;
+    next_command(&h, 0).await;
+    send(&h, id, "first");
+    send(&h, id, "second");
+    until(&h.core, "queued", |s| {
+        s.conversations[&id].queued.len() == 2
+    })
+    .await;
+    h.core.send(Intent::Stop(id));
+    assert_eq!(next_command(&h, 0).await, BackendCommand::Interrupt);
+    end_turn(&h, 0, true);
+    until(&h.core, "stopped", |s| s.flows[0].status == Status::Idle).await;
+    h.core.send(Intent::Unqueue(id, 1));
+    until(&h.core, "out to edit", |s| {
+        s.conversations[&id].queued.len() == 1
+    })
+    .await;
+    h.core.send(Intent::Requeue {
+        conversation: id,
+        at: 1,
+        text: "second, edited".into(),
+        images: Vec::new(),
+    });
+    assert_eq!(
+        next_command(&h, 0).await,
+        BackendCommand::Send("first\n\nsecond, edited".into())
+    );
+}

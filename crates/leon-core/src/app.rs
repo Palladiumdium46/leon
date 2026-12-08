@@ -886,11 +886,17 @@ impl Core {
             let Some(s) = core.state.conversations.get_mut(&id) else {
                 return Ok(());
             };
-            if crate::agents::ready(s.status) {
+            let ready = crate::agents::ready(s.status);
+            if ready && at.is_none() {
                 core.send_saved(id, text, files);
             } else {
                 core.mark_read(id);
                 core.queue(id, at, text, files)?;
+                // Edited after the answer ended (or a stop held the
+                // others): it goes now with the others, in order (CONV-19).
+                if ready {
+                    core.send_next(id);
+                }
             }
             Ok(())
         });
