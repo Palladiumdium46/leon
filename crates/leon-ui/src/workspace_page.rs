@@ -102,6 +102,8 @@ pub(crate) struct PageState {
     /// Each Project workspace page's scroll: a baseline asked for scrolls
     /// its card, first on the page, into sight (PW-8).
     pub scrolls: HashMap<ProjectId, gpui::ScrollHandle>,
+    /// Retires and undos sent, until the core answers (PW-14, PW-20).
+    pub sent: Option<crate::known_doing::Sent>,
 }
 
 impl Workspace {

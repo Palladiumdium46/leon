@@ -7,8 +7,9 @@ use gpui::{AnyElement, Context, IntoElement, SharedString, div, prelude::*};
 use leon_core::{Intent, Snapshot};
 use leon_domain::{FlowId, Noted, NotedId, ProjectId};
 
+use crate::known_doing::Doing;
 use crate::theme::{self, rem};
-use crate::widgets::{label, text_action};
+use crate::widgets::label;
 use crate::workspace::Workspace;
 
 /// One thing noted, as "Learned" shows it.
@@ -62,13 +63,16 @@ pub(crate) fn workspace_learned(snapshot: &Snapshot, id: ProjectId) -> Vec<Learn
 impl Workspace {
     /// "Undo" on what was noted: its file or line goes. Its click is its
     /// own, not its row's.
-    pub(crate) fn undo(id: NotedId, cx: &mut Context<Self>) -> AnyElement {
-        text_action(
+    pub(crate) fn undo(&self, id: NotedId, cx: &mut Context<Self>) -> AnyElement {
+        let doing = Doing::Undo(id);
+        self.doing_action(
             SharedString::from(format!("undo-noted-{}", id.0)),
-            "Undo",
+            ("Undo", "Undoing…"),
+            &doing.clone(),
             cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
-                this.core.send(Intent::UndoNoted(id));
+                this.send_doing(doing.clone(), Intent::UndoNoted(id));
+                cx.notify();
             }),
         )
         .into_any_element()
@@ -111,7 +115,7 @@ impl Workspace {
                                 .text_color(theme::fg_muted())
                                 .child(row.kind),
                         )
-                        .child(Self::undo(row.id, cx));
+                        .child(self.undo(row.id, cx));
                     Self::opens_learned(line, &row, cx)
                 }))
                 .into_any_element(),

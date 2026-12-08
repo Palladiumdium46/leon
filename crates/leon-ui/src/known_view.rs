@@ -96,7 +96,7 @@ impl Workspace {
             let line = item_row(
                 r.line.clone(),
                 (meta, theme::fg_muted()),
-                Self::undo(r.id, cx),
+                self.undo(r.id, cx),
             );
             Self::opens_learned(line, &r, cx).into_any_element()
         }));

@@ -10,6 +10,7 @@ use gpui::{AnyElement, Context, IntoElement, SharedString, div, prelude::*};
 use leon_core::{Intent, Snapshot};
 use leon_domain::{Item, ItemKind, ProjectId, Unreadable};
 
+use crate::known_doing::Doing;
 use crate::theme;
 use crate::widgets::{centered, empty, pane_header, text_action};
 use crate::workspace::Workspace;
@@ -120,7 +121,7 @@ impl Workspace {
             } else {
                 s.rows
                     .into_iter()
-                    .map(|r| Self::known_row(id, r, cx))
+                    .map(|r| self.known_row(id, r, cx))
                     .collect()
             };
             card(s.title, None, rows)
@@ -155,19 +156,22 @@ impl Workspace {
 
     /// A file's row: a click opens it whole; "Retire" and "Delete", their
     /// clicks their own.
-    fn known_row(id: ProjectId, r: KnownRow, cx: &mut Context<Self>) -> AnyElement {
+    fn known_row(&self, id: ProjectId, r: KnownRow, cx: &mut Context<Self>) -> AnyElement {
         let retire = r
             .listed
             .clone()
             .ok()
             .filter(|_| r.can_retire())
             .map(|item| {
-                text_action(
+                let doing = Doing::Retire(id, r.file.clone());
+                self.doing_action(
                     SharedString::from(format!("known-retire-{}", r.file)),
-                    "Retire",
+                    ("Retire", "Retiring…"),
+                    &doing.clone(),
                     cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.core.send(Intent::RetireKnown(id, item.clone()));
+                        this.send_doing(doing.clone(), Intent::RetireKnown(id, item.clone()));
+                        cx.notify();
                     }),
                 )
             });
