@@ -661,11 +661,12 @@ pub trait Backends: Send + Sync + 'static {
         None
     }
     /// The version of `backend`'s CLI installed ("0.174.0"), from its
-    /// `--version`; `None` when it is not installed or did not say
-    /// (DOCTOR-4). Blocks.
-    fn version(&self, backend: BackendKind) -> Option<String> {
+    /// `--version`; `None` when it is not found; an error when it is but
+    /// its `--version` failed, timed out or told no version (DOCTOR-4).
+    /// Blocks.
+    fn version(&self, backend: BackendKind) -> Result<Option<String>, PortError> {
         let _ = backend;
-        None
+        Ok(None)
     }
     /// Runs `backend`'s vendor installer: what it printed, or, when it
     /// failed, that as the error (DOCTOR-4, I54). Blocks: up to minutes.

@@ -136,14 +136,17 @@ fn a_cli_not_installed_is_a_problem_only_when_none_is() {
 #[test]
 fn the_installed_version_is_read_from_version() {
     let cases = [
-        (Ok(said(true, "codex-cli 0.174.0\n", "")), Some("0.174.0")),
+        (
+            Ok(said(true, "codex-cli 0.174.0\n", "")),
+            Ok(Some("0.174.0")),
+        ),
         (
             Ok(said(true, "codex-cli 0.175.0-alpha.1\n", "")),
-            Some("0.175.0-alpha.1"),
+            Ok(Some("0.175.0-alpha.1")),
         ),
         (
             Ok(said(true, "2.1.337 (Claude Code)\n", "")),
-            Some("2.1.337"),
+            Ok(Some("2.1.337")),
         ),
         (
             Ok(said(
@@ -151,16 +154,28 @@ fn the_installed_version_is_read_from_version() {
                 "GitHub Copilot CLI 1.0.114.\nRun 'copilot update' to check for updates.\n",
                 "",
             )),
-            Some("1.0.114"),
+            Ok(Some("1.0.114")),
         ),
-        (Ok(said(true, "weird\n", "")), None),
-        (Err(RunError::NotFound), None),
+        (Err(RunError::NotFound), Ok(None)),
+        // Found, but not working: not "not installed" (DOCTOR-4).
+        (
+            Ok(said(true, "weird\n", "")),
+            Err("`codex --version` told no version"),
+        ),
+        (Err(RunError::TimedOut), Err("`codex --version`: TimedOut")),
     ];
     for (ix, (answer, expected)) in cases.into_iter().enumerate() {
-        let version = version_with(|args| {
+        let version = version_with("codex", |args| {
             assert_eq!(args, ["--version"]);
             answer.clone()
         });
-        assert_eq!(version.as_deref(), expected, "case {ix}");
+        assert_eq!(
+            version
+                .as_ref()
+                .map(Option::as_deref)
+                .map_err(String::as_str),
+            expected,
+            "case {ix}"
+        );
     }
 }

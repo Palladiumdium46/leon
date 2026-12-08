@@ -1286,9 +1286,14 @@ The coding CLIs (DOCTOR-4, I54) ride the same check: at each
 `check_update`, the core asks `Backends::version` (the `--version` Doctor
 reads, `crates/leon-backends/src/doctor.rs`, its pre-release kept) and, for
 an installed CLI, `GitHub::latest_release` of `BackendKind::releases`, and
-keeps a `CliUpdate` per CLI (`crates/leon-core/src/cli_update.rs`); an
-answer from an older round of checks than the last one asked
-(`Core::cli_round`) is dropped. The report it publishes is the one the
+keeps a `CliUpdate` per CLI (`crates/leon-core/src/cli_update.rs`). Only a
+CLI not found is not installed: one found whose `--version` fails, times
+out or tells no version gets no row, so no install of a second copy is
+offered; Doctor's "Installed" check says what went wrong. A row showing
+what Leon's install or update said stays though, with the version last
+read, so that message is not lost. An answer from an
+older round of checks than the last one asked (`Core::cli_round`) is
+dropped. The report it publishes is the one the
 checks found with each CLI's "Install" or "Updates" row after its first
 check (`Core::show_doctor`, `CliUpdate::check`), whose button sends
 `Intent::CliAction`. The CLIs Leon manages are `Settings::managed_clis`

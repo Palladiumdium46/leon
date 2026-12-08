@@ -60,15 +60,27 @@ pub(crate) fn section(path: Option<&OsString>, backend: BackendKind) -> DoctorSe
 }
 
 /// The version of `backend` installed ("0.174.0", "0.175.0-alpha.1");
-/// `None` when it is not installed or did not say (DOCTOR-4).
-pub(crate) fn version(path: Option<&OsString>, backend: BackendKind) -> Option<String> {
+/// `None` when it is not found; an error when it is but its `--version`
+/// failed, timed out or told no version (DOCTOR-4).
+pub(crate) fn version(
+    path: Option<&OsString>,
+    backend: BackendKind,
+) -> Result<Option<String>, String> {
     let program = program(backend);
-    version_with(|args| run(path, program, &strings(args), TIMEOUT))
+    version_with(program, |args| run(path, program, &strings(args), TIMEOUT))
 }
 
-fn version_with(run: impl Fn(&[&str]) -> Result<Output, RunError>) -> Option<String> {
-    let out = run(&["--version"]).ok()?;
-    version_word(first_line(&out)).map(str::to_owned)
+fn version_with(
+    program: &str,
+    run: impl Fn(&[&str]) -> Result<Output, RunError>,
+) -> Result<Option<String>, String> {
+    match run(&["--version"]) {
+        Err(RunError::NotFound) => Ok(None),
+        Err(error) => Err(format!("`{program} --version`: {error:?}")),
+        Ok(out) => version_word(first_line(&out))
+            .map(|version| Some(version.to_owned()))
+            .ok_or_else(|| format!("`{program} --version` told no version")),
+    }
 }
 
 /// The first line a command printed, trimmed.

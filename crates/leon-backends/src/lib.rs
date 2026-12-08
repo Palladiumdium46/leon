@@ -248,8 +248,9 @@ impl Backends for Clis {
         models::read((self.path)().as_deref(), backend)
     }
 
-    fn version(&self, backend: BackendKind) -> Option<String> {
+    fn version(&self, backend: BackendKind) -> Result<Option<String>, PortError> {
         doctor::version((self.path)().as_deref(), backend)
+            .map_err(|e| PortError::new("reading a CLI's version", e))
     }
 
     fn install(&self, backend: BackendKind) -> Result<String, PortError> {

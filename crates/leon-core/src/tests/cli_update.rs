@@ -194,6 +194,50 @@ async fn an_install_whose_cli_is_not_found_failed() {
     assert!(config.saved.lock().unwrap().is_none());
 }
 
+/// A CLI that is found but whose `--version` fails or times out is not
+/// "not installed": no row offers to install a second copy beside it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cli_whose_version_fails_offers_no_install() {
+    let (core, backends, _config) = core_with(Some("0.160.0"));
+    until(&core, "the notice", |s| offers(s, CliAction::Manage)).await;
+    backends.version_fails.store(true, Ordering::SeqCst);
+
+    core.send(Intent::RunDoctor);
+    until(&core, "Codex's row gone", |s| {
+        s.doctor.is_some() && codex_row(s).is_none()
+    })
+    .await;
+    core.send(Intent::CliAction(BackendKind::Codex, CliAction::Install));
+    // Intents apply in order: this one shows the click was handled.
+    core.send(Intent::GameBest(1));
+    let s = until(&core, "the click handled", |s| s.game_best == 1).await;
+    assert!(codex_row(&s).is_none());
+    assert_eq!(backends.installs.load(Ordering::SeqCst), 0);
+}
+
+/// An install after which the CLI is found but its `--version` fails still
+/// shows what it said, after the checks that follow too.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_install_whose_version_then_fails_still_says_so() {
+    let (core, backends, config) = core_with(None);
+    until(&core, "Install offered", |s| offers(s, CliAction::Install)).await;
+    backends.version_fails.store(true, Ordering::SeqCst);
+
+    core.send(Intent::CliAction(BackendKind::Codex, CliAction::Install));
+    let said = |s: &Snapshot| {
+        codex_row(s).is_some_and(|c| {
+            !c.running
+                && c.failed
+                && c.output.as_deref() == Some("installed, but reading a CLI's version: timed out")
+        })
+    };
+    until(&core, "the install's message", said).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let s = until(&core, "the message kept after the next check", said).await;
+    assert_eq!(s.settings.managed_clis, []);
+    assert!(config.saved.lock().unwrap().is_none());
+}
+
 /// An update that leaves the version as it was says so: another install
 /// may come first on `PATH`, or the updater may not offer it yet.
 #[tokio::test(flavor = "multi_thread")]

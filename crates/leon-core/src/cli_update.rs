@@ -13,14 +13,19 @@
 
 use std::sync::Arc;
 
-use leon_domain::{BackendKind, CliAction};
+use leon_domain::{BackendKind, CliAction, CliUpdate};
 
 use crate::app::Core;
+use crate::ports::PortError;
 use crate::repo::Internal;
 
-/// A CLI's installed version (`None`: not installed) and its latest
-/// release's (`None`: not installed, or GitHub could not tell).
-pub(crate) type CliRead = (Option<String>, Option<String>);
+/// A CLI's installed version (`None`: not found), or why its `--version`
+/// told none.
+pub(crate) type Version = Result<Option<String>, PortError>;
+
+/// A CLI's installed version and its latest release's (`None`: not
+/// installed, or GitHub could not tell).
+pub(crate) type CliRead = (Version, Option<String>);
 
 /// What a CLI's installer or update said, or, when it failed, why; whether
 /// an update left the version as it was; and the version read after it.
@@ -29,7 +34,7 @@ pub(crate) struct CliDone {
     pub(crate) action: CliAction,
     pub(crate) said: Result<String, String>,
     pub(crate) unchanged: bool,
-    pub(crate) version: Option<String>,
+    pub(crate) version: Version,
 }
 
 impl Core {
@@ -43,16 +48,19 @@ impl Core {
         let tx = self.internal_tx.clone();
         crate::jobs::spawn(move || {
             let installed = backends.version(backend);
-            let latest = installed.as_ref().and_then(|_| {
-                let repo = backend.releases();
-                match github.latest_release(repo) {
-                    Ok(release) => Some(release.version),
-                    Err(error) => {
-                        tracing::warn!(cli = backend.id(), repo, %error, "could not read a CLI's latest release");
-                        None
+            let latest = match &installed {
+                Ok(Some(_)) => {
+                    let repo = backend.releases();
+                    match github.latest_release(repo) {
+                        Ok(release) => Some(release.version),
+                        Err(error) => {
+                            tracing::warn!(cli = backend.id(), repo, %error, "could not read a CLI's latest release");
+                            None
+                        }
                     }
                 }
-            });
+                _ => None,
+            };
             let _ = tx.send(Internal::CliRead(backend, round, (installed, latest)));
         });
     }
@@ -69,10 +77,32 @@ impl Core {
         if round < self.cli_round {
             return;
         }
-        let cli = self.cli_updates.entry(backend).or_default();
-        cli.installed = installed;
-        cli.latest = latest;
+        if let Some(cli) = self.found(backend, installed) {
+            cli.latest = latest;
+        }
         self.show_doctor();
+    }
+
+    /// `backend`'s row with the version read. When its `--version` failed,
+    /// only a row showing what an install or update said stays, with the
+    /// version last read; any other goes, since only a CLI not found
+    /// offers its install.
+    fn found(&mut self, backend: BackendKind, version: Version) -> Option<&mut CliUpdate> {
+        match version {
+            Ok(installed) => {
+                let cli = self.cli_updates.entry(backend).or_default();
+                cli.installed = installed;
+                Some(cli)
+            }
+            Err(error) => {
+                tracing::warn!(cli = backend.id(), %error, "could not read a CLI's version");
+                let said = (self.cli_updates.get(&backend)).is_some_and(|cli| cli.said.is_some());
+                if !said {
+                    self.cli_updates.remove(&backend);
+                }
+                self.cli_updates.get_mut(&backend)
+            }
+        }
     }
 
     /// What the user asked Leon to do for `backend`.
@@ -136,13 +166,16 @@ impl Core {
             let unchanged = action == CliAction::Update
                 && said.is_ok()
                 && before.is_some()
-                && version == before;
-            let said = match said {
-                Ok(_) if action == CliAction::Install && version.is_none() => Err(format!(
+                && version.as_ref().is_ok_and(|now| *now == before);
+            let said = match (said, &version) {
+                (Ok(_), Ok(None)) if action == CliAction::Install => Err(format!(
                     "installed, but {} is not found on PATH",
                     backend.display_name()
                 )),
-                said => said.map_err(|e| e.message),
+                (Ok(_), Err(error)) if action == CliAction::Install => {
+                    Err(format!("installed, but {error}"))
+                }
+                (said, _) => said.map_err(|e| e.message),
             };
             let _ = tx.send(Internal::CliDone(
                 backend,
@@ -163,10 +196,10 @@ impl Core {
         let installed = done.action == CliAction::Install && done.said.is_ok();
         if let Some(cli) = self.cli_updates.get_mut(&backend) {
             cli.running = None;
-            cli.installed = done.version;
             cli.said = Some((done.action, done.said));
             cli.unchanged = done.unchanged;
         }
+        self.found(backend, done.version);
         if installed {
             self.manage_cli(backend);
         }

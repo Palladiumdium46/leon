@@ -470,6 +470,8 @@ struct FakeBackends {
     /// Codex's update succeeds but changes nothing: another install comes
     /// first on `PATH`.
     update_stuck: std::sync::atomic::AtomicBool,
+    /// Codex is found, but its `--version` fails.
+    version_fails: std::sync::atomic::AtomicBool,
     /// How many times the doctor's checks ran.
     doctor_runs: std::sync::atomic::AtomicUsize,
     /// When set, the doctor's checks run until it receives.
@@ -495,7 +497,7 @@ impl Backends for FakeBackends {
     fn models(&self, backend: BackendKind) -> Option<Vec<crate::ports::ModelOption>> {
         match backend {
             BackendKind::ClaudeCode => self.claude_models.lock().unwrap().clone(),
-            BackendKind::Codex => (self.version(backend)? == "0.174.0").then(|| {
+            BackendKind::Codex => (self.version(backend).ok()?? == "0.174.0").then(|| {
                 vec![crate::ports::ModelOption {
                     id: "gpt-6.2-sol".into(),
                     label: "GPT-6.2-Sol".into(),
@@ -506,10 +508,14 @@ impl Backends for FakeBackends {
             BackendKind::CopilotCli => None,
         }
     }
-    fn version(&self, backend: BackendKind) -> Option<String> {
-        (backend == BackendKind::Codex)
-            .then(|| self.codex_version.lock().unwrap().clone())
-            .flatten()
+    fn version(&self, backend: BackendKind) -> Result<Option<String>, PortError> {
+        if backend != BackendKind::Codex {
+            return Ok(None);
+        }
+        if self.version_fails.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(PortError::new("reading a CLI's version", "timed out"));
+        }
+        Ok(self.codex_version.lock().unwrap().clone())
     }
     fn install(&self, backend: BackendKind) -> Result<String, PortError> {
         assert_eq!(backend, BackendKind::Codex);
