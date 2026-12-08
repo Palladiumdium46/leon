@@ -283,3 +283,45 @@ async fn a_login_the_cli_cannot_run_says_why() {
             .contains("not installed")
     );
 }
+
+/// A login made from Leon reads the projects' `origin` again: a host its
+/// CLI now reads places projects it did not, and an `origin` changed
+/// meanwhile is seen (HOST-1, HOST-4, finding 1).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_reads_the_projects_origins_again() {
+    let github = Arc::new(repo::FakeGitHub::default());
+    let (storage, git) = (
+        Arc::new(FakeStorage::default()),
+        Arc::new(repo::FakeGit::default()),
+    );
+    storage
+        .add_project("api", Path::new("/code/api"), 0)
+        .unwrap();
+    let core = start(
+        &tokio::runtime::Handle::current(),
+        Ports {
+            github: Arc::clone(&github) as Arc<dyn GitHub>,
+            git: Arc::clone(&git) as Arc<dyn crate::ports::Git>,
+            ..ports(
+                Arc::clone(&storage) as Arc<dyn Storage>,
+                Arc::new(FakeBackends::default()) as Arc<dyn Backends>,
+            )
+        },
+        Settings::default(),
+    );
+    let repo_of = |s: &Snapshot| s.project_repos.get(&ProjectId(1)).cloned();
+    until(&core, "its repository", |s| {
+        repo_of(s).as_deref() == Some("acme/api")
+    })
+    .await;
+    git.origins.lock().unwrap().insert(
+        PathBuf::from("/code/api"),
+        Some("git@github.com:acme/web.git".into()),
+    );
+    log_in(&core, Host::GitHub, "github.com");
+    github.login_ends.lock().unwrap().push_back(Ok(()));
+    until(&core, "read again", |s| {
+        repo_of(s).as_deref() == Some("acme/web")
+    })
+    .await;
+}

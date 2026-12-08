@@ -186,11 +186,13 @@ impl Core {
         }
     }
 
-    /// A host was logged in: Doctor, the logins and every host list are
-    /// read again at once.
+    /// A host was logged in: Doctor, the logins, the projects' `origin`
+    /// (a host its CLI now reads may place some it did not), then every
+    /// host list, are read again at once.
     fn logged_in(&mut self) {
         self.run_doctor();
-        self.refresh_lists();
+        // Reads my lists again once the origins are read (`origins_read`).
+        self.read_origins(self.state.projects.to_vec());
         self.refresh_repositories();
     }
 

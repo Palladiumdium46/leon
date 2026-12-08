@@ -551,8 +551,10 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   one that answers gives its fresh items, kept per server; one that fails
   gives its last good ones, its failure not said, since the port gives a
   list or an error; GitLab fails only when all do, naming each. Each
-  project's `origin` is read once, in a job (`Core::read_origins`), at
-  startup for all and when a project is added for it alone: its address
+  project's `origin` is read in a job (`Core::read_origins`), at
+  startup for all, when a project is added for it alone, and for all
+  again once a host is logged in (a host its CLI now reads may place
+  some): its address
   (`repo_address`, HOST-4) and its repository on its host
   (`leon_domain::known_repo`) come from that one reading, then the lists
   are read again. Doctor says why: its section is a problem only while a
