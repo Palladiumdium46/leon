@@ -647,7 +647,7 @@ flow**: one item in the left pane (D5).
 
 ### Platform and quality
 
-- **PLAT-1** Builds and runs on macOS and Linux.
+- **PLAT-1** Builds and runs on macOS, Linux and Windows.
 - **QUAL-1** Fast and very responsive — Zed is the reference.
 - **QUAL-2** Small footprint.
 - **QUAL-3** Clean, modern UI: one coherent colour theme, no emoji in the UI;
@@ -784,7 +784,7 @@ flow**: one item in the left pane (D5).
 
 | # | Milestone | Features |
 |---|---|---|
-| M0 | UI spike (P1), workspace, CI macOS + Linux, empty three-pane window, config, storage | PLAT-1, QUAL-* |
+| M0 | UI spike (P1), workspace, CI macOS, Linux and Windows, empty three-pane window, config, storage | PLAT-1, QUAL-* |
 | M1 | Claude Code end to end: conversation with an agent, stream, stop, cards, resume | CONV-* |
 | M2 | Codex, to prove the CLI abstraction early | CONV-3 |
 | M3 | Left pane: groups, pins, unread, status, rename/archive/delete/search, notifications | NAV-*, NOTIF-1 |
