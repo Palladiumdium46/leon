@@ -43,9 +43,12 @@ Download the latest release from
 macOS (Apple Silicon), the Linux binary or the Windows one (`leon.exe` in a
 zip, not signed).
 
-Leon also needs `git`, the GitHub CLI `gh` (logged in), and at least one of
-the coding CLIs, installed and logged in: `claude`, `codex` or `copilot`.
-The Doctor (bottom left in the app) checks all of this and says what to fix.
+Leon also needs `git` and at least one of the coding CLIs, installed and
+logged in: `claude`, `codex` or `copilot`. For repositories on GitHub it uses
+the GitHub CLI `gh`, and for those on GitLab (gitlab.com or a company's own)
+the GitLab CLI `glab`, each logged in; neither is needed unless one of your
+projects is on its host. The Doctor (bottom left in the app) checks all of
+this and says what to fix.
 
 ## Build from source
 
@@ -177,6 +180,12 @@ Runs formatting, clippy (warnings are errors), tests, the crate layer check and
 - Agents, skills and commands are also read from the usual folders:
   `~/.agents/`, `~/.claude/`, and the project's `.agents/`, `.claude/`,
   `.github/`.
+- A Project workspace's folder: `.leon/workspace.toml`, its name and its
+  members (each a name, a role, a group, its repository's address and its
+  folder inside it), and what is known about them, one Markdown file per
+  item in `projects/`, `lessons/`, `decisions/`, `features/` and
+  `records/`. Meant to be versioned and shared; it never holds a path of
+  your machine.
 - App data: `~/Library/Application Support/leon/` on macOS,
   `~/.local/share/leon/` on Linux, `%APPDATA%\leon\` on Windows: the flows
   (`state.db`) and the socket agents use to reach Leon's tools (`tools.sock`;
