@@ -236,8 +236,8 @@ async fn undo_removes_exactly_what_was_written() {
 }
 
 /// "Undo" leaves what changed since it was noted: a lesson whose detail
-/// was edited, one retired, one merged away by Tidy, a fact's line folded
-/// into its profile; none is marked undone, and the user is told (PW-14).
+/// was edited, one retired, a fact's line folded into its profile; none
+/// is marked undone, and the user is told (PW-14).
 #[tokio::test(flavor = "multi_thread")]
 async fn undo_leaves_what_changed_since() {
     let (h, league, files) = league().await;
@@ -246,14 +246,13 @@ async fn undo_leaves_what_changed_since() {
     for n in [
         note(NoteKind::Lesson, "Run make sync first.", Some("atlas")),
         note(NoteKind::Decision, "Results are final.", Some("atlas")),
-        note(NoteKind::Record, "Released 2.1.", Some("atlas")),
         note(NoteKind::Fact, "It listens on 8080.", Some("atlas")),
     ] {
         call(&h, caller(&h, 0), AppToolCall::Remember(n))
             .await
             .unwrap();
     }
-    let s = until(&h.core, "four noted", |s| s.noted.len() == 4).await;
+    let s = until(&h.core, "three noted", |s| s.noted.len() == 3).await;
     let item = |file: &str| {
         league_files(&files)
             .items
@@ -261,14 +260,13 @@ async fn undo_leaves_what_changed_since() {
             .find(|i| i.file == file)
             .unwrap()
     };
-    let (lesson, decision, record, fact) = (&s.noted[0], &s.noted[1], &s.noted[2], &s.noted[3]);
+    let (lesson, decision, fact) = (&s.noted[0], &s.noted[1], &s.noted[2]);
     let mut edited = item(&lesson.file);
     edited.detail = "Why: the schema.".into();
     files.write_item(folder, &edited).unwrap();
     let mut retired = item(&decision.file);
     retired.status = Some("retired".into());
     files.write_item(folder, &retired).unwrap();
-    files.remove_item(folder, &record.file).unwrap();
     let profile = files.read_text(folder, &fact.file).unwrap();
     let without = leon_domain::remove_learned(&profile, fact.written.as_deref().unwrap()).unwrap();
     files.write_text(folder, &fact.file, &without).unwrap();
@@ -288,6 +286,35 @@ async fn undo_leaves_what_changed_since() {
     assert_eq!(league_files(&files), before);
     assert!(h.core.snapshot().noted.iter().all(|n| !n.undone));
     assert!(h.storage.noted.lock().unwrap().iter().all(|n| !n.undone));
+}
+
+/// "Undo" of what is gone already, a record merged away by Tidy or a
+/// profile deleted by hand, marks it undone without a word, so its row
+/// goes (PW-14).
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_of_a_file_gone_marks_it_undone() {
+    let (h, league, files) = league().await;
+    flow_in(&h, league, BackendKind::ClaudeCode, 1).await;
+    let folder = Path::new("/docs/league");
+    for n in [
+        note(NoteKind::Record, "Released 2.1.", Some("atlas")),
+        note(NoteKind::Fact, "It retries twice.", Some("hermes")),
+    ] {
+        call(&h, caller(&h, 0), AppToolCall::Remember(n))
+            .await
+            .unwrap();
+    }
+    let s = until(&h.core, "two noted", |s| s.noted.len() == 2).await;
+    for n in s.noted.iter() {
+        files.remove_item(folder, &n.file).unwrap();
+    }
+    let flashed = s.flash.clone();
+    for n in s.noted.iter() {
+        h.core.send(Intent::UndoNoted(n.id));
+    }
+    until(&h.core, "both undone", |s| s.noted.iter().all(|n| n.undone)).await;
+    assert!(h.storage.noted.lock().unwrap().iter().all(|n| n.undone));
+    assert_eq!(h.core.snapshot().flash, flashed);
 }
 
 /// A member renamed: its profile and the items about it follow, so the

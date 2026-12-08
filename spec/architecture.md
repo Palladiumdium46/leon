@@ -952,8 +952,10 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   removes the file only while it is as Leon wrote it (`Noted::unchanged`,
   read again then), or that line while the file still has it, with its
   "Learned" section when that leaves it empty (`remove_learned`), and
-  marks it undone; changed since (edited, retired, merged away, the line
-  folded into the profile), it removes nothing, stays not undone, and says
+  marks it undone; a file of what it knows gone already (merged away by
+  Tidy, deleted by hand) is marked undone with nothing to remove; changed
+  since (edited, retired, the line folded into the profile), it removes
+  nothing, stays not undone, and says
   to edit it by hand. Both stay in the store, which the stats count.
   `Intent::EditNoted` saves the user's text in its place
   (`Core::edit_noted`, `leon_domain::Noted::edited`, in

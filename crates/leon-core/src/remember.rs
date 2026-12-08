@@ -235,15 +235,21 @@ impl Core {
 
     /// Removes what `noted` wrote in Project workspace `project`, read
     /// again now: its file while it is as Leon wrote it, or its line while
-    /// the file has it. `false`: changed since, nothing removed.
+    /// the file has it; nothing when its file of what it knows is gone
+    /// (merged away by Tidy, deleted by hand). `false`: changed since,
+    /// nothing removed.
     fn remove_noted(&self, project: &Project, noted: &Noted) -> Result<bool, PortError> {
         let folder = project.path.as_path();
         let files = Arc::clone(&self.ports.workspace_files);
         blocking(|| {
+            let w = files.read(folder).and_then(Result::ok);
+            // Its own file or a profile; a skill's file is not one of them.
+            let known = noted.written.is_none() || noted.kind == NoteKind::Fact;
+            if known && w.as_ref().is_some_and(|w| w.file(&noted.file).is_none()) {
+                return Ok(true);
+            }
             let Some(line) = &noted.written else {
-                let unchanged = files
-                    .read(folder)
-                    .and_then(Result::ok)
+                let unchanged = w
                     .and_then(|w| w.items.into_iter().find(|i| i.file == noted.file))
                     .is_some_and(|item| noted.unchanged(&item));
                 if unchanged {
