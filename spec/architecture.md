@@ -702,7 +702,12 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   on its own blocking thread, not a slot of the short jobs,
   shown in `Snapshot::cloning` (running, or why it failed) until its
   folder is added as a project. `clone_repository(repo, folder)` returns
-  the folder. A member of a Project workspace not on this machine whose
+  the folder. A clone that fails, stopped at its deadline included,
+  leaves no folder: the one it was cloning into is removed unless it was
+  there before, so a retry never takes a partial clone for the
+  repository; two picks whose folders differ only in case are one folder
+  (`Core::cloning_into`), so the second never removes the first's
+  clone. A member of a Project workspace not on this machine whose
   repository is known gets the same clone (PW-3): its address becomes
   Leon's repository (`leon_domain::repo_of_address`, the inverse of
   `address_of`), the clone becomes a project, and binding by origin binds

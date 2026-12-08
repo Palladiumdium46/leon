@@ -58,8 +58,13 @@ impl Core {
                 continue;
             };
             // Two repositories of one name: the second would clone over
-            // the first. Said before anything runs.
-            if let Some(other) = self.cloning_into.get(&into) {
+            // the first, whatever the case of their names on macOS and
+            // Windows. Said before anything runs.
+            let taken = self
+                .cloning_into
+                .iter()
+                .find(|(folder, _)| folder.as_os_str().eq_ignore_ascii_case(&into));
+            if let Some((_, other)) = taken {
                 let why = format!(
                     "{other} is cloned into {} too: clone this one into another folder",
                     into.display()
@@ -80,10 +85,19 @@ impl Core {
                 let cloned = if here {
                     Ok(into)
                 } else {
-                    hosts
-                        .of(&repo)
-                        .clone_repository(&repo, &into)
-                        .map_err(|e| e.to_string())
+                    let existed = into.exists();
+                    let cloned = hosts.of(&repo).clone_repository(&repo, &into);
+                    // A clone stopped at its deadline leaves what it
+                    // fetched, whose `origin` would pass as the repository
+                    // at the next try: gone, unless it was there before.
+                    if cloned.is_err()
+                        && !existed
+                        && let Err(e) = std::fs::remove_dir_all(&into)
+                        && e.kind() != std::io::ErrorKind::NotFound
+                    {
+                        tracing::debug!(error = %e, "removing a failed clone's folder");
+                    }
+                    cloned.map_err(|e| e.to_string())
                 };
                 let _ = tx.send(Internal::Cloned(repo, cloned));
             });

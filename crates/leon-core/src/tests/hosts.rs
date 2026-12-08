@@ -113,6 +113,9 @@ struct FakeGitLab {
     git: Option<Arc<repo::FakeGit>>,
     /// A branch's pipeline cannot be read.
     checks_fail: std::sync::atomic::AtomicBool,
+    /// A clone that fails leaves the folder it started, as one stopped at
+    /// its deadline does.
+    leaves_a_folder: bool,
 }
 
 const LAB: &str = "gitlab.com/acme/lab";
@@ -255,6 +258,9 @@ impl GitHub for FakeGitLab {
     /// `gitlab.com/acme/broken` fails, as a clone into a folder taken would.
     fn clone_repository(&self, repo: &str, into: &Path) -> Result<PathBuf, PortError> {
         if repo == BROKEN {
+            if self.leaves_a_folder {
+                std::fs::create_dir_all(into.join(".git")).unwrap();
+            }
             return Err(PortError::new("cloning", "destination path already exists"));
         }
         self.cloned
@@ -603,6 +609,49 @@ async fn picked_repositories_are_cloned_when_not_here_then_added() {
     assert!(!s.cloning.contains_key(NEW));
 }
 
+/// `BROKEN` picked into `parent`, its clone leaving a folder as it fails.
+async fn clone_broken_into(parent: &Path) {
+    let core = start(
+        &tokio::runtime::Handle::current(),
+        Ports {
+            github: Arc::new(MissingHost(Host::GitHub)),
+            gitlab: Arc::new(FakeGitLab {
+                leaves_a_folder: true,
+                ..FakeGitLab::default()
+            }),
+            ..ports(
+                Arc::new(FakeStorage::default()) as Arc<dyn Storage>,
+                Arc::new(FakeBackends::default()),
+            )
+        },
+        Settings::default(),
+    );
+    until(&core, "loaded", |s| s.loaded).await;
+    core.send(Intent::AddRepositories {
+        repos: vec![BROKEN.into()],
+        parent: parent.to_owned(),
+    });
+    until(&core, "failed", |s| {
+        matches!(s.cloning.get(BROKEN), Some(Cloning::Failed(_)))
+    })
+    .await;
+}
+
+/// HOST-3: a clone that fails removes the folder it made, never one that
+/// was there before (finding 3).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_clone_removes_only_the_folder_it_made() {
+    let made = tempfile::tempdir().unwrap();
+    clone_broken_into(made.path()).await;
+    assert!(!made.path().join("broken").exists());
+    let there = tempfile::tempdir().unwrap();
+    let mine = there.path().join("broken").join("notes.txt");
+    std::fs::create_dir(there.path().join("broken")).unwrap();
+    std::fs::write(&mine, "mine").unwrap();
+    clone_broken_into(there.path()).await;
+    assert!(mine.exists());
+}
+
 /// A core with GitLab cloning into `git`'s folders, the GitHub CLI missing,
 /// over `storage` and Project workspace League at `/docs/league` whose
 /// members `new` (the root of `gitlab.com/acme/new`), `worker` (its folder
@@ -732,36 +781,38 @@ async fn a_repository_cloned_from_repositories_binds_its_members() {
 }
 
 /// HOST-3: two picked repositories of one name would clone into one
-/// folder: the second fails before anything runs, saying why.
+/// folder, whatever its case (macOS and Windows ignore it): the second
+/// fails before anything runs, saying why, and never touches the first's.
 #[tokio::test(flavor = "multi_thread")]
 async fn two_repositories_into_one_folder_are_refused_before_cloning() {
-    let (h, gitlab) = lab();
-    until(&h.core, "loaded", |s| s.loaded).await;
-    let other = "gitlab.com/team/new";
-    h.core.send(Intent::AddRepositories {
-        repos: vec![NEW.into(), other.into()],
-        parent: PathBuf::from("/code"),
-    });
-    let s = until(&h.core, "refused", |s| {
-        matches!(s.cloning.get(other), Some(Cloning::Failed(_)))
-    })
-    .await;
-    let Some(Cloning::Failed(why)) = s.cloning.get(other) else {
-        unreachable!()
-    };
-    assert!(
-        why.starts_with("gitlab.com/acme/new is cloned into"),
-        "{why}"
-    );
-    until(&h.core, "cloned", |s| !s.cloning.contains_key(NEW)).await;
-    let cloned: Vec<String> = gitlab
-        .cloned
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|(r, _)| r.clone())
-        .collect();
-    assert_eq!(cloned, [NEW]);
+    for other in ["gitlab.com/team/new", "gitlab.com/team/New"] {
+        let (h, gitlab) = lab();
+        until(&h.core, "loaded", |s| s.loaded).await;
+        h.core.send(Intent::AddRepositories {
+            repos: vec![NEW.into(), other.into()],
+            parent: PathBuf::from("/code"),
+        });
+        let s = until(&h.core, "refused", |s| {
+            matches!(s.cloning.get(other), Some(Cloning::Failed(_)))
+        })
+        .await;
+        let Some(Cloning::Failed(why)) = s.cloning.get(other) else {
+            unreachable!()
+        };
+        assert!(
+            why.starts_with("gitlab.com/acme/new is cloned into"),
+            "{why}"
+        );
+        until(&h.core, "cloned", |s| !s.cloning.contains_key(NEW)).await;
+        let cloned: Vec<String> = gitlab
+            .cloned
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(r, _)| r.clone())
+            .collect();
+        assert_eq!(cloned, [NEW], "{other}");
+    }
 }
 
 /// A branch's checks that cannot be read again are forgotten, never shown
