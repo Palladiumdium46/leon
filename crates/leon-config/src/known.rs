@@ -175,8 +175,9 @@ fn real_text_path(folder: &Path, file: &str) -> Result<PathBuf, String> {
 }
 
 /// Renames profile `from` of `folder` to `to`, both `projects/<name>.md`;
-/// refused when `to` exists. A link is renamed itself, still pointing
-/// where it did (PW-3).
+/// refused when `to` exists, unless it is `from` itself, named in another
+/// case on a file system that ignores case. A link is renamed itself,
+/// still pointing where it did (PW-3).
 pub(crate) fn rename_profile(folder: &Path, from: &str, to: &str) -> Result<(), PortError> {
     let fail = |why: &dyn std::fmt::Display| {
         PortError::new("renaming a profile", format!("{from} to {to}: {why}"))
@@ -185,9 +186,9 @@ pub(crate) fn rename_profile(folder: &Path, from: &str, to: &str) -> Result<(), 
     if !in_folder(to, profiles) || !in_folder(from, profiles) {
         return Err(fail(&format!("not a file of {profiles}/")));
     }
-    text_path(folder, from)?;
+    let real = text_path(folder, from)?;
     let target = path(folder, to);
-    if std::fs::symlink_metadata(&target).is_ok() {
+    if std::fs::symlink_metadata(&target).is_ok() && target.canonicalize().ok() != Some(real) {
         return Err(fail(&format!("{to} exists already")));
     }
     std::fs::rename(path(folder, from), target).map_err(|e| fail(&e))

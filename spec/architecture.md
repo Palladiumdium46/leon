@@ -839,7 +839,8 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   member renamed takes its profile and what is known about it
   (`workspaces/rename.rs`, I50): `projects/<old>.md` becomes
   `projects/<new>.md` (`WorkspaceFiles::rename_profile`, never over a file
-  there: then nothing is renamed and the member keeps its name), each
+  there other than itself named in another case, on a file system that
+  ignores case: then nothing is renamed and the member keeps its name), each
   item whose header is about it names it anew
   (`leon_domain::rename_about`, only that header line changes, through
   `read_text`/`write_text`), and its flows' `noted` rows follow

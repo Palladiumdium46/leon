@@ -226,6 +226,18 @@ fn a_profile_is_renamed_only_to_a_free_name() {
         std::fs::read_to_string(dir.path().join("projects/stats.md")).unwrap(),
         "stats"
     );
+
+    // A new case only: the profile follows, whether the file system
+    // ignores case or not.
+    WorkspaceToml
+        .rename_profile(dir.path(), "projects/results.md", "projects/Results.md")
+        .unwrap();
+    let mut names: Vec<String> = std::fs::read_dir(dir.path().join("projects"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["Results.md", "stats.md"]);
 }
 
 /// A link to a file, made where the system lets this run make one:
