@@ -196,9 +196,10 @@ impl Workspace {
         cx.notify();
     }
 
-    /// "Skip the rest": the sheet closes and its questions no longer wait.
+    /// "Skip the rest": its questions no longer wait. The sheet drops what
+    /// was typed once the core drops them (the next snapshot), so a failed
+    /// save loses nothing typed.
     fn skip_questions(&mut self, conversation: ConversationId, cx: &mut Context<Self>) {
-        self.sheets.answers.remove(&conversation);
         self.core.send(Intent::SkipQuestions(conversation));
         cx.notify();
     }

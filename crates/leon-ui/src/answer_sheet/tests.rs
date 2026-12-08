@@ -340,6 +340,27 @@ fn a_question_asked_again_after_its_answer_was_sent_starts_empty(cx: &mut TestAp
     assert_eq!(answers, []);
 }
 
+/// "Skip the rest" keeps what was typed until the core has dropped the
+/// questions: a skip it could not save loses nothing.
+#[gpui::test]
+fn skip_keeps_what_was_typed_until_the_questions_go(cx: &mut TestAppContext) {
+    let (view, mut core, cx) = open(cx);
+    cx.update(|window, cx| {
+        let words = view.read(cx).sheets.answers[&SHOWN][&2].words.clone();
+        write_in(&words, "Postgres".into(), window, cx);
+    });
+    view.update(cx, |w, cx| w.skip_questions(SHOWN, cx));
+    draw(cx);
+    let sent: Vec<Intent> =
+        std::iter::from_fn(|| core.intents.try_recv().ok().map(|(_, intent)| intent)).collect();
+    assert!(sent.contains(&Intent::SkipQuestions(SHOWN)));
+    let kept = cx.update(|_, cx| view.read(cx).sheet_answers(SHOWN, cx));
+    assert_eq!(kept.len(), 1, "the typed answer stays");
+    change(&view, cx, |s| s.asked.clear());
+    let kept = cx.update(|_, cx| view.read(cx).sheet_answers(SHOWN, cx));
+    assert_eq!(kept, []);
+}
+
 #[gpui::test]
 fn an_answered_list_item_is_quoted_at_the_end_of_the_box(cx: &mut TestAppContext) {
     let (view, _core, cx) = open(cx);
