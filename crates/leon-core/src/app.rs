@@ -1155,8 +1155,16 @@ impl Core {
         Ok(())
     }
 
+    /// Stops the running turn. With no turn running (it ended as the user
+    /// pressed Stop) there is nothing to stop: a CLI would report a stop
+    /// and hold what waits (CONV-6).
     fn interrupt(&self, id: ConversationId) {
-        if let Some((commands, _)) = self.live.get(&id) {
+        let running = self
+            .state
+            .conversations
+            .get(&id)
+            .is_some_and(|s| !crate::agents::ready(s.status));
+        if let Some((commands, _)) = self.live.get(&id).filter(|_| running) {
             let _ = commands.send(BackendCommand::Interrupt);
         }
     }

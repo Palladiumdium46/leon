@@ -281,6 +281,19 @@ async fn a_stop_too_late_holds_nothing() {
     );
 }
 
+/// A Stop arriving when no turn runs (the UI showed one a moment longer)
+/// reaches no CLI: nothing is marked stopped (CONV-6).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_with_no_turn_running_does_nothing() {
+    let h = harness();
+    let id = new_flow(&h, BackendKind::ClaudeCode).await;
+    next_command(&h, 0).await;
+    end_turn(&h, 0, false);
+    until(&h.core, "idle", |s| s.flows[0].status == Status::Idle).await;
+    h.core.send(Intent::Stop(id));
+    nothing_sent(&h, 0).await;
+}
+
 /// An agent messaging a conversation the user stopped is told its message
 /// waits for the user, and does not wait for its answer (FLOW-1).
 #[tokio::test(flavor = "multi_thread")]
