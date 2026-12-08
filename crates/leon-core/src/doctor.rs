@@ -101,9 +101,7 @@ impl Core {
                 .find(|b| b.display_name() == section.title)
                 .and_then(|b| Some((b, self.cli_updates.get(&b)?)));
             if let Some((backend, update)) = update {
-                let ix = 1.min(section.checks.len());
-                let check = update.check(backend, self.manages(backend));
-                section.checks.insert(ix, check);
+                section.insert_cli_row(update.check(backend, self.manages(backend)));
             }
         }
         self.state.doctor = Some((*at, Arc::new(sections)));

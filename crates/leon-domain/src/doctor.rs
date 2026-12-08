@@ -91,6 +91,12 @@ impl DoctorSection {
             Health::Info
         }
     }
+
+    /// Adds a coding CLI's install or update row (DOCTOR-4) after its
+    /// first check.
+    pub fn insert_cli_row(&mut self, check: DoctorCheck) {
+        self.checks.insert(1.min(self.checks.len()), check);
+    }
 }
 
 /// The first `x.y.z` (or `x.y`) in a CLI's `--version` output, e.g.

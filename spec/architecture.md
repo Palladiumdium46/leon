@@ -1295,8 +1295,9 @@ read, so that message is not lost. An answer from an
 older round of checks than the last one asked (`Core::cli_round`) is
 dropped. The report it publishes is the one the
 checks found with each CLI's "Install" or "Updates" row after its first
-check (`Core::show_doctor`, `CliUpdate::check`), whose button sends
-`Intent::CliAction`. The CLIs Leon manages are `Settings::managed_clis`
+check (`Core::show_doctor`, `CliUpdate::check`, placed by
+`DoctorSection::insert_cli_row`, which the screenshots use too), whose
+button sends `Intent::CliAction`. The CLIs Leon manages are `Settings::managed_clis`
 (`clis.managed` in `config.toml`, saved as Settings saves).
 `Backends::install` and `Backends::update` run what one table gives
 (`crates/leon-backends/src/install.rs`) on Leon's `PATH`, off the core's

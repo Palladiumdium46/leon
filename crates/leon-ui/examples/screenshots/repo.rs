@@ -576,8 +576,7 @@ pub fn doctor_with(clis: [Cli; 3]) -> Arc<Vec<leon_domain::DoctorSection>> {
                 )),
             ];
         }
-        let ix = 1.min(section.checks.len());
-        section.checks.insert(ix, update.check(backend, managed));
+        section.insert_cli_row(update.check(backend, managed));
     }
     Arc::new(sections)
 }
