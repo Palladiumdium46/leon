@@ -1,6 +1,7 @@
 //! The logins `glab` has, read from `glab auth status` and kept a few
-//! minutes: never a failed or empty read, so a login made meanwhile is seen
-//! at the next call (HOST-1); forgotten once Leon logs `glab` in (I51).
+//! minutes; a failed or empty read only half a minute, so a login made
+//! meanwhile is seen soon (HOST-1) and a folder's refresh does not start
+//! `glab` each time; forgotten once Leon logs `glab` in (I51).
 
 use std::time::{Duration, Instant};
 
@@ -8,10 +9,13 @@ use leon_domain::Account;
 
 use crate::run::GlabError;
 
-/// How long a read is kept.
+/// How long a read with logins is kept.
 const KEPT: Duration = Duration::from_mins(5);
 
-/// The last good read and when it was made.
+/// How long a failed or empty read is kept.
+const KEPT_NONE: Duration = Duration::from_secs(30);
+
+/// The last read, none when it failed, and when it was made.
 #[derive(Debug, Default)]
 pub(crate) struct HostCache {
     read: Option<(Instant, Vec<Account>)>,
@@ -24,10 +28,11 @@ impl HostCache {
         now: Instant,
         read: impl FnOnce() -> Result<Vec<Account>, GlabError>,
     ) -> Vec<Account> {
-        if let Some((at, accounts)) = &self.read
-            && now.duration_since(*at) < KEPT
-        {
-            return accounts.clone();
+        if let Some((at, accounts)) = &self.read {
+            let kept = if accounts.is_empty() { KEPT_NONE } else { KEPT };
+            if now.duration_since(*at) < kept {
+                return accounts.clone();
+            }
         }
         self.refresh(now, read).unwrap_or_default()
     }
@@ -40,11 +45,7 @@ impl HostCache {
         read: impl FnOnce() -> Result<Vec<Account>, GlabError>,
     ) -> Result<Vec<Account>, GlabError> {
         let accounts = read();
-        self.read = accounts
-            .as_ref()
-            .ok()
-            .filter(|a| !a.is_empty())
-            .map(|a| (now, a.clone()));
+        self.read = Some((now, accounts.clone().unwrap_or_default()));
         accounts
     }
 
@@ -83,33 +84,39 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_or_empty_read_is_never_kept_and_a_good_one_a_few_minutes() {
+    fn a_failed_or_empty_read_is_kept_half_a_minute_and_a_good_one_a_few() {
         let start = Instant::now();
+        let secs = Duration::from_secs;
         let reads = Cell::new(0);
         let read = |result: Result<Vec<Account>, GlabError>| {
             reads.set(reads.get() + 1);
             move || result
         };
+        let again = || -> Result<Vec<Account>, GlabError> { panic!("read again") };
         let mut cache = HostCache::default();
+        // Failed, then empty: each kept a short time, not read at each call.
         assert_eq!(cache.get(start, read(Err(GlabError::Missing))), []);
-        assert_eq!(cache.get(start, read(Ok(vec![]))), []);
-        assert_eq!(cache.get(start, read(Ok(host()))), host());
+        assert_eq!(cache.get(start + secs(10), again), []);
+        let soon = start + secs(31);
+        assert_eq!(cache.get(soon, read(Ok(vec![]))), []);
+        assert_eq!(cache.get(soon + secs(10), again), []);
+        let later = soon + secs(31);
+        assert_eq!(cache.get(later, read(Ok(host()))), host());
         // Kept: not read again.
-        let later = start + Duration::from_secs(60);
-        assert_eq!(cache.get(later, || panic!("read again")), host());
+        assert_eq!(cache.get(later + secs(60), again), host());
         assert_eq!(reads.get(), 3);
         // Stale: read again; Doctor reads again at once.
-        let stale = start + Duration::from_mins(6);
+        let stale = later + Duration::from_mins(6);
         assert_eq!(cache.get(stale, read(Ok(vec![]))), []);
         assert_eq!(cache.refresh(stale, read(Ok(host()))), Ok(host()));
         assert_eq!(
             cache.refresh(stale, read(Err(GlabError::Missing))),
             Err(GlabError::Missing)
         );
-        assert_eq!(cache.get(stale, read(Ok(host()))), host());
+        assert_eq!(cache.get(stale, again), []);
         // Logged in from Leon: read again at the next call.
         cache.clear();
-        assert_eq!(cache.get(stale, read(Ok(vec![]))), []);
-        assert_eq!(reads.get(), 8);
+        assert_eq!(cache.get(stale, read(Ok(host()))), host());
+        assert_eq!(reads.get(), 7);
     }
 }

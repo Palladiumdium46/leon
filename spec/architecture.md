@@ -561,7 +561,8 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   `glab`'s own words and Doctor saying the login is refused, while my
   lists read only the servers whose login works. Those hosts come from `glab auth
   status --all --output json`, kept five minutes (`leon-gitlab`'s
-  `HostCache`), a failed or empty read never kept, read again each time
+  `HostCache`), a failed or empty read 30 seconds (a folder's refresh
+  asks for each origin on another host), read again each time
   Doctor runs or the Repositories page shows, forgotten once Leon logs
   `glab` in; `glab` exits 1 when one server refuses its login, its JSON
   printed all the same, so its stdout is read whatever the exit
