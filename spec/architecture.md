@@ -910,8 +910,12 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   line each does not fit gives them one line per group (the maintainer's
   order, 2026-12-05; past one line per group, the last groups are only
   counted); a member's
-  view cuts its "Where things are" lines, then its oldest lessons. What
-  was left out (`Given::left_out`) is said once for the page by
+  view cuts its "Where things are" lines, then its oldest lessons. Each
+  line built from the files is cut at 200 characters (`given/cut.rs`; in
+  the group form each member's entry and group name, never the group's
+  line), Leon's own sentences whole, so the text stays one argument a CLI
+  accepts. What was left out (`Given::left_out`, with "the end of N long
+  lines") is said once for the page by
   `leon_core::budget`, with the map's lines, kept in `Snapshot::budgets`.
   Ordinary projects get Leon's
   rules alone, the

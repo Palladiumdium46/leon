@@ -10,8 +10,10 @@ use leon_domain::{
     Binding, Item, ItemKind, Member, Profile, ProjectId, ProjectWorkspace, Section, folder_of,
 };
 
+mod cut;
 mod place;
 
+use cut::{clip, clip_all, given_text};
 pub(crate) use place::places;
 
 /// The most lines the map gives, in the Project workspace's folder.
@@ -81,13 +83,13 @@ pub fn map(title: &str, w: &ProjectWorkspace, here: (&[Binding], ProjectId)) -> 
     // The members go to one line each first, then the oldest lessons go;
     // only when the members alone still do not fit are they given by group.
     let mut form = Form::Full;
-    let mut lines = members(w, here, form);
+    let (mut lines, mut cut) = members(w, here, form);
     if lines.len() + listed(lessons.len()) > room {
         form = Form::Line;
-        lines = members(w, here, form);
+        (lines, cut) = members(w, here, form);
         if lines.len() > room {
             form = Form::Groups;
-            lines = members(w, here, form);
+            (lines, cut) = members(w, here, form);
         }
     }
     let mut left_out = match form {
@@ -108,18 +110,16 @@ pub fn map(title: &str, w: &ProjectWorkspace, here: (&[Binding], ProjectId)) -> 
     if given < lessons.len() {
         left_out.push(oldest(lessons.len() - given, ""));
     }
-    let mut text = vec![head];
-    text.extend(lines);
-    text.extend([NOT_SOURCES.to_owned(), FOR_A_TASK.to_owned()]);
+    let mut text = vec![head, NOT_SOURCES.to_owned(), FOR_A_TASK.to_owned()];
     text.extend(list(
         "Lessons (each a file in lessons/):",
         &lessons[..given],
     ));
     text.extend(end);
-    Given {
-        text: text.join("\n"),
-        left_out,
-    }
+    cut += clip_all(&mut text);
+    // The members' lines, each member's cut already.
+    text.splice(1..1, lines);
+    given_text(&text, left_out, cut)
 }
 
 /// The view of member `member` of Project workspace `w`, called `title`,
@@ -189,10 +189,8 @@ pub fn member_view(title: &str, w: &ProjectWorkspace, member: &Member, home: &Pa
     let lessons: Vec<String> = lessons[..given].to_vec();
     text.extend(list(&format!("Lessons for {name}:"), &lessons));
     text.extend([all, NOTE.to_owned()]);
-    Given {
-        text: text.join("\n"),
-        left_out,
-    }
+    let cut = clip_all(&mut text);
+    given_text(&text, left_out, cut)
 }
 
 /// The members of `w` that use member `member`, each with the file where
@@ -261,8 +259,13 @@ pub fn budget(title: &str, w: &ProjectWorkspace, here: (&[Binding], ProjectId)) 
     }
 }
 
-/// The lines giving the members in form `form`.
-fn members(w: &ProjectWorkspace, here: (&[Binding], ProjectId), form: Form) -> Vec<String> {
+/// The lines giving the members in form `form`, each member's line, or
+/// its entry in its group's, cut; how many were.
+fn members(
+    w: &ProjectWorkspace,
+    here: (&[Binding], ProjectId),
+    form: Form,
+) -> (Vec<String>, usize) {
     let folder = |m: &Member| {
         folder_of(here, &m.name).map_or_else(
             || "not on this machine".to_owned(),
@@ -270,10 +273,12 @@ fn members(w: &ProjectWorkspace, here: (&[Binding], ProjectId), form: Form) -> V
         )
     };
     let mut lines = Vec::new();
+    let mut cut = 0;
     if form == Form::Groups {
         let mut groups: Vec<(Option<&str>, Vec<String>)> = Vec::new();
         for m in &w.members {
-            let entry = format!("{} ({})", m.name, folder(m));
+            let mut entry = format!("{} ({})", m.name, folder(m));
+            cut += usize::from(clip(&mut entry));
             match groups.iter_mut().find(|(g, _)| *g == m.group.as_deref()) {
                 Some((_, names)) => names.push(entry),
                 None => groups.push((m.group.as_deref(), vec![entry])),
@@ -281,10 +286,13 @@ fn members(w: &ProjectWorkspace, here: (&[Binding], ProjectId), form: Form) -> V
         }
         let grouped = groups.iter().any(|(g, _)| g.is_some());
         for (group, names) in groups {
-            let label = group.unwrap_or(if grouped { "Others" } else { "Members" });
+            let mut label = group
+                .unwrap_or(if grouped { "Others" } else { "Members" })
+                .to_owned();
+            cut += usize::from(clip(&mut label));
             lines.push(format!("{label}: {}", names.join(", ")));
         }
-        return lines;
+        return (lines, cut);
     }
     for m in &w.members {
         let profile = w.profile(&m.name).map(Profile::of);
@@ -305,7 +313,8 @@ fn members(w: &ProjectWorkspace, here: (&[Binding], ProjectId), form: Form) -> V
             }
         }
     }
-    lines
+    cut += clip_all(&mut lines);
+    (lines, cut)
 }
 
 /// What member `m` is: its profile's line, else its role.

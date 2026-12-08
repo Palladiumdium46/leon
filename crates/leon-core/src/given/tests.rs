@@ -312,3 +312,46 @@ fn what_was_left_out_is_said_once() {
         Some("Left out to stay within the budget: the map: what each member owns and uses.")
     );
 }
+
+/// A line from the files past 200 characters is cut, in the map and in a
+/// member's view, and counted in what was left out; Leon's own are whole,
+/// and so is a group's line, each member's entry in it cut instead.
+#[test]
+fn a_long_line_is_cut_and_said() {
+    use super::{FOR_A_TASK, NOT_SOURCES, NOTE};
+    let mut w = league();
+    w.members[2].role = Some("é".repeat(300));
+    w.items.push(item(
+        "lessons/2026-12-06-long.md",
+        "kind: lesson\nabout: stats\ndate: 2026-12-06",
+        &"word ".repeat(100),
+    ));
+    let map = map("League", &w, (&bound(), LEAGUE));
+    let view = member_view("League", &w, &w.members[2], Path::new("/docs/league"));
+    for given in [&map, &view] {
+        assert!(
+            given
+                .text
+                .lines()
+                .filter(|l| ![NOTE, NOT_SOURCES, FOR_A_TASK].contains(l))
+                .all(|l| l.chars().count() <= 200),
+            "{}",
+            given.text
+        );
+        assert!(given.text.contains('…'), "{}", given.text);
+        assert_eq!(given.left_out, ["the end of 2 long lines"]);
+    }
+    assert!(map.text.contains(NOTE) && map.text.contains(FOR_A_TASK));
+
+    let mut w = crowd(80, 10, 0);
+    w.members[0].name = "m".repeat(300);
+    let given = super::map("Crowd", &w, (&[], LEAGUE));
+    assert_eq!(
+        given.left_out,
+        [
+            "each member's own line: they are given by group",
+            "the end of 1 long line"
+        ]
+    );
+    assert!(given.text.contains("m1 (not on this machine)"));
+}
