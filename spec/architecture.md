@@ -1298,10 +1298,12 @@ a program (`claude update`, `copilot update`, winget) directly. One runs at
 a time per CLI (`CliUpdate::running`), a second click is ignored. What it
 printed reaches the core as a terminal leaves it, its last 12 lines
 (`process::screen_tail`); a timeout or a program that cannot start names
-the CLI and its line. Then `PATH` is read again; after an update, the
-version too, and one left as it was says another install may come first
-on `PATH` (`CliUpdate::unchanged`). A CLI installed is managed, and the
-core runs Doctor and asks that CLI's models again.
+the CLI and its line. Then `PATH` is read again, and the version, which the
+row then shows: an install whose CLI is not found failed ("installed, but
+Codex is not found on PATH"), since a piped script can exit 0 when what it
+runs fails; an update that left the version as it was says another install
+may come first on `PATH` (`CliUpdate::unchanged`). A CLI installed is
+managed, and the core runs Doctor and asks that CLI's models again.
 
 ## Speed targets (QUAL-1, QUAL-2)
 

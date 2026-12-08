@@ -169,6 +169,31 @@ async fn a_failed_install_is_not_managed() {
     assert!(config.saved.lock().unwrap().is_none());
 }
 
+/// An installer that succeeded but left the CLI where `PATH` does not
+/// reach (a PowerShell script whose download failed exits 0) failed: the
+/// CLI is not managed, and Install is offered again.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_install_whose_cli_is_not_found_failed() {
+    let (core, backends, config) = core_with(None);
+    until(&core, "Install offered", |s| offers(s, CliAction::Install)).await;
+    backends.install_lost.store(true, Ordering::SeqCst);
+
+    core.send(Intent::CliAction(BackendKind::Codex, CliAction::Install));
+    let s = until(&core, "the install failed", |s| {
+        codex_row(s).is_some_and(|c| c.failed && !c.running)
+    })
+    .await;
+    let row = codex_row(&s).unwrap();
+    assert_eq!(row.fix.as_deref(), Some("The install failed"));
+    assert_eq!(
+        row.output.as_deref(),
+        Some("installed, but Codex is not found on PATH")
+    );
+    assert_eq!(row.action, Some((BackendKind::Codex, CliAction::Install)));
+    assert_eq!(s.settings.managed_clis, []);
+    assert!(config.saved.lock().unwrap().is_none());
+}
+
 /// An update that leaves the version as it was says so: another install
 /// may come first on `PATH`.
 #[tokio::test(flavor = "multi_thread")]

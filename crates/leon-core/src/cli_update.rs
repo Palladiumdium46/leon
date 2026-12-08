@@ -4,8 +4,9 @@
 //! missing CLI with its vendor's installer, updates one it manages, or
 //! starts managing one the user installed (`clis.managed`). One runs at a
 //! time per CLI: a second click while it runs is ignored. After an install
-//! or an update, `PATH` is read again (I11, I54), then Doctor and the CLI's
-//! models, so its new models show without a restart; an update that left
+//! or an update, `PATH` is read again (I11, I54), then the CLI's version,
+//! Doctor and the CLI's models, so its new models show without a restart;
+//! an install whose CLI is not found then failed, and an update that left
 //! the version as it was says so. Conversations keep running.
 
 use std::sync::Arc;
@@ -19,13 +20,14 @@ use crate::repo::Internal;
 /// release's (`None`: not installed, or GitHub could not tell).
 pub(crate) type CliRead = (Option<String>, Option<String>);
 
-/// What a CLI's installer or update said, or, when it failed, why; and
-/// whether an update left the version as it was.
+/// What a CLI's installer or update said, or, when it failed, why; whether
+/// an update left the version as it was; and the version read after it.
 #[derive(Debug)]
 pub(crate) struct CliDone {
     pub(crate) action: CliAction,
     pub(crate) said: Result<String, String>,
     pub(crate) unchanged: bool,
+    pub(crate) version: Option<String>,
 }
 
 impl Core {
@@ -108,7 +110,8 @@ impl Core {
     }
 
     /// Installs or updates `backend` in the background, then reads `PATH`
-    /// and, after an update, its version again.
+    /// and its version again: an install whose CLI is not found then
+    /// failed.
     fn run_cli(&mut self, backend: BackendKind, action: CliAction) {
         let mut before = None;
         if let Some(cli) = self.cli_updates.get_mut(&backend) {
@@ -127,28 +130,38 @@ impl Core {
                 CliAction::Update | CliAction::Manage => backends.update(backend),
             };
             reread_path();
+            let version = backends.version(backend);
             let unchanged = action == CliAction::Update
                 && said.is_ok()
                 && before.is_some()
-                && backends.version(backend) == before;
-            let said = said.map_err(|e| e.message);
+                && version == before;
+            let said = match said {
+                Ok(_) if action == CliAction::Install && version.is_none() => Err(format!(
+                    "installed, but {} is not found on PATH",
+                    backend.display_name()
+                )),
+                said => said.map_err(|e| e.message),
+            };
             let _ = tx.send(Internal::CliDone(
                 backend,
                 CliDone {
                     action,
                     said,
                     unchanged,
+                    version,
                 },
             ));
         });
     }
 
-    /// `backend`'s installer or update is done: what it said shows; a CLI
-    /// installed is managed; Doctor and the CLI's models are read again.
+    /// `backend`'s installer or update is done: what it said and the version
+    /// read after it show; a CLI installed is managed; Doctor and the CLI's
+    /// models are read again.
     pub(crate) fn cli_done(&mut self, backend: BackendKind, done: CliDone) {
         let installed = done.action == CliAction::Install && done.said.is_ok();
         if let Some(cli) = self.cli_updates.get_mut(&backend) {
             cli.running = None;
+            cli.installed = done.version;
             cli.said = Some((done.action, done.said));
             cli.unchanged = done.unchanged;
         }

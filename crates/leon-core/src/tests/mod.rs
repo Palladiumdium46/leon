@@ -465,6 +465,8 @@ struct FakeBackends {
     install_gate: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
     /// Codex's installer fails, as a failed download does.
     install_fails: std::sync::atomic::AtomicBool,
+    /// Codex's installer succeeds into a folder not on `PATH`.
+    install_lost: std::sync::atomic::AtomicBool,
     /// Codex's update succeeds but changes nothing: another install comes
     /// first on `PATH`.
     update_stuck: std::sync::atomic::AtomicBool,
@@ -523,7 +525,9 @@ impl Backends for FakeBackends {
                 "curl: (6) Could not resolve host: chatgpt.com",
             ));
         }
-        *self.codex_version.lock().unwrap() = Some("0.174.0".into());
+        if !self.install_lost.load(std::sync::atomic::Ordering::SeqCst) {
+            *self.codex_version.lock().unwrap() = Some("0.174.0".into());
+        }
         Ok("Installed 0.174.0".into())
     }
     fn update(&self, backend: BackendKind) -> Result<String, PortError> {
