@@ -38,6 +38,9 @@ pub(crate) enum Internal {
         main: bool,
         came: crate::folders::Came,
     },
+    /// The folder an agent's tool call names was checked: the call runs, or
+    /// gets why not (FLOW-1).
+    FolderChecked(crate::ports::AppToolRequest, Result<(), String>),
     /// My issues and pull requests (GH-2, GH-3), or why they failed.
     Lists(Result<(Vec<Issue>, Vec<PullRequest>), String>),
     /// A GitHub action on an item finished: say so, and read the item again
@@ -379,18 +382,7 @@ impl Core {
 
     pub(crate) fn on_internal(&mut self, message: Internal) {
         match message {
-            Internal::Git(dir, view) => {
-                self.git_in_flight.remove(&dir);
-                let branch_changed =
-                    self.state.git.get(&dir).map(|g| &g.branch) != Some(&view.branch);
-                Arc::make_mut(&mut self.state.git).insert(dir.clone(), view);
-                if self.git_dirty.remove(&dir) {
-                    self.refresh_folder(dir.clone());
-                }
-                if branch_changed {
-                    self.refresh_folder_pr(dir);
-                }
-            }
+            Internal::Git(dir, view) => self.git_read(dir, view),
             Internal::Fetched(dir) => self.refresh_folder(dir),
             Internal::Pr(dir, pr) => self.folder_pr_read(dir, pr.map(|pr| *pr)),
             Internal::WorkingTree {
@@ -402,6 +394,7 @@ impl Core {
                 main,
                 came,
             } => self.working_tree_found((conversation, seq), flow, dir, (root, main), came),
+            Internal::FolderChecked(request, checked) => self.run_tool(request, checked),
             Internal::Lists(Ok((issues, prs))) => {
                 self.state.github_loading = false;
                 self.lists_read(issues, prs);
@@ -480,6 +473,20 @@ impl Core {
                 }
                 self.refresh_links();
             }
+        }
+    }
+
+    /// Fresh git state of folder `dir`: read again if it changed meanwhile,
+    /// and its pull request with a new branch.
+    fn git_read(&mut self, dir: PathBuf, view: GitView) {
+        self.git_in_flight.remove(&dir);
+        let branch_changed = self.state.git.get(&dir).map(|g| &g.branch) != Some(&view.branch);
+        Arc::make_mut(&mut self.state.git).insert(dir.clone(), view);
+        if self.git_dirty.remove(&dir) {
+            self.refresh_folder(dir.clone());
+        }
+        if branch_changed {
+            self.refresh_folder_pr(dir);
         }
     }
 
