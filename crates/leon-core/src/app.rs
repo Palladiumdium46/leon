@@ -146,6 +146,7 @@ pub fn start(runtime: &Handle, ports: Ports, settings: Settings) -> CoreHandle {
         cloning_into: HashMap::new(),
         logins: 0,
         login_run: None,
+        lists_owed: false,
         working_trees: HashMap::new(),
         lookups: 0,
         latest_lookup: HashMap::new(),
@@ -231,6 +232,9 @@ pub(crate) struct Core {
     /// Logins started, and the one running with what ends it (I51).
     pub(crate) logins: u64,
     pub(crate) login_run: Option<(u64, crate::login::CancelOnDrop)>,
+    /// My lists are read again once the reading running lands: a login
+    /// ended while it ran, so its answer may be the logged-out one (HOST-1).
+    pub(crate) lists_owed: bool,
     /// The working tree holding each folder agents changed files in (CTX-2).
     pub(crate) working_trees: HashMap<std::path::PathBuf, std::path::PathBuf>,
     /// Folder lookups started, and each conversation's latest: a lookup

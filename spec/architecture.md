@@ -464,7 +464,9 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   (git, `gh`, the doctor) run a few at a time (6), so a burst of them at
   launch or on a tick never runs out of open files (a macOS app gets 256);
   overlapping reads of a folder or linked item coalesce; both hosts' lists
-  are read one reading at a time, a Refresh meanwhile adding none.
+  are read one reading at a time, a Refresh meanwhile adding none; a
+  login that ends meanwhile reads them once more when that reading lands
+  (`Core::lists_owed`), its answer being the logged-out one.
   Git, GitHub and GitLab commands have a 30 second deadline (10 minutes
   for the network transfers: `git fetch` of a base, `gh release download`,
   and each host's clone, `gh repo clone` and `glab repo clone`) and an

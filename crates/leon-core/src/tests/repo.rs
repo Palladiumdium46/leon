@@ -479,6 +479,56 @@ async fn a_list_refresh_while_one_runs_adds_none() {
     assert_eq!(gate.calls.load(Ordering::SeqCst), 1);
 }
 
+/// A login that ends while my lists are read, logged out, reads them once
+/// more when that reading lands: its answer is the old one (HOST-1).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_ended_while_my_lists_are_read_reads_them_again() {
+    let gate = Arc::new(Gate::default());
+    let github = Arc::new(FakeGitHub {
+        list_gate: Some(Arc::clone(&gate)),
+        ..FakeGitHub::default()
+    });
+    let mut configured = ports(
+        Arc::new(FakeStorage::default()) as Arc<dyn Storage>,
+        Arc::new(FakeBackends::default()) as Arc<dyn Backends>,
+    );
+    configured.github = Arc::clone(&github) as Arc<dyn GitHub>;
+    let core = start(
+        &tokio::runtime::Handle::current(),
+        configured,
+        Settings::default(),
+    );
+    let calls = || gate.calls.load(Ordering::SeqCst);
+    for _ in 0..200 {
+        if calls() == 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    assert_eq!(calls(), 1);
+    core.send(Intent::LogIn {
+        host: leon_domain::Host::GitHub,
+        server: "github.com".into(),
+    });
+    github.login_ends.lock().unwrap().push_back(Ok(()));
+    until(&core, "logged in", |s| {
+        s.login.is_none() && s.doctor.is_some()
+    })
+    .await;
+    // The origins read again meanwhile asked for a reading: none added.
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert_eq!(calls(), 1);
+
+    gate.released.store(true, Ordering::SeqCst);
+    for _ in 0..200 {
+        if calls() >= 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    assert!(calls() >= 2, "read again once the old reading landed");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn overlapping_link_refreshes_coalesce_and_run_again_after_viewing_the_flow() {
     let storage = Arc::new(FakeStorage::default());

@@ -272,6 +272,8 @@ impl Core {
             return;
         }
         self.state.github_loading = true;
+        // Started now, it sees any login made before.
+        self.lists_owed = false;
         let hosts = self.hosts();
         let tx = self.internal_tx.clone();
         crate::jobs::spawn(move || {
@@ -511,6 +513,10 @@ impl Core {
             Internal::Lists(read) => {
                 self.state.github_loading = false;
                 self.lists_read(read);
+                // A login ended while it ran: read again (`logged_in`).
+                if self.lists_owed {
+                    self.refresh_lists();
+                }
             }
             Internal::LinkReadDone(item) => self.link_read_done(item),
             Internal::Done(item, acting, done) => self.action_done(item, &acting, done),

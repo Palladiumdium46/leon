@@ -191,7 +191,10 @@ impl Core {
     /// host list, are read again at once.
     fn logged_in(&mut self) {
         self.run_doctor();
-        // Reads my lists again once the origins are read (`origins_read`).
+        // A reading of my lists started before the login may still run,
+        // its answer the logged-out one: one more is owed once it lands.
+        // Else they are read again once the origins are (`origins_read`).
+        self.lists_owed = self.state.github_loading;
         self.read_origins(self.state.projects.to_vec());
         self.refresh_repositories();
     }
