@@ -355,7 +355,8 @@ pub(crate) fn ready(status: Status) -> bool {
 
 /// The answer of the turn that just ended: its agent messages since the
 /// last message it received or its previous turn's end (a turn its CLI
-/// started by itself), plus its error when it failed.
+/// started by itself), plus its error when it failed. Stopped by the
+/// user, it says so first: the asker must not take it as finished (CONV-6).
 fn last_answer(s: &ConversationState, failed: bool) -> String {
     let entries = s
         .transcript
@@ -380,14 +381,21 @@ fn last_answer(s: &ConversationState, failed: bool) -> String {
         })
         .map_or(0, |i| i + 1);
     let mut parts: Vec<&str> = Vec::new();
+    let mut stopped = false;
     for e in &entries[start..] {
         match &e.entry {
             Entry::Agent { text } => parts.push(text),
             Entry::Error { text } if failed => parts.push(text),
+            Entry::Stopped { .. } => stopped = true,
             _ => {}
         }
     }
     match (parts.is_empty(), failed) {
+        (true, _) if stopped => "The user stopped it before it wrote an answer.".to_owned(),
+        (false, _) if stopped => format!(
+            "The user stopped it before it finished.\n\n{}",
+            parts.join("\n\n")
+        ),
         (true, true) => "It stopped with an error before answering.".to_owned(),
         (true, false) => "It finished without a written answer.".to_owned(),
         (false, true) => format!("It stopped with an error.\n\n{}", parts.join("\n\n")),

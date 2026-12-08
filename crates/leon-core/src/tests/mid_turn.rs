@@ -323,3 +323,36 @@ async fn a_message_to_a_stopped_conversation_is_not_waited_for() {
     assert_eq!(s.conversations[&planner].waiting_for, []);
     nothing_sent(&h, 1).await;
 }
+
+/// An agent the user stopped answers its asker with what it wrote so far,
+/// saying first that the user stopped it (CONV-6, FLOW-1).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_agent_answers_that_the_user_stopped_it() {
+    let h = harness();
+    let planner = new_flow(&h, BackendKind::ClaudeCode).await;
+    next_command(&h, 0).await;
+    let start = AppToolCall::StartAgent {
+        agent: Some("coder".into()),
+        prompt: "Implement step 1".into(),
+        working_directory: None,
+        for_user: false,
+        continues: None,
+    };
+    call(&h, planner, start).await.unwrap();
+    started(&h, 2).await;
+    next_command(&h, 1).await;
+    end_turn(&h, 0, false);
+    let coder = ConversationId(2);
+    emit(&h, 1, BackendEvent::Text("Half of step 1.".into()));
+    h.core.send(Intent::Stop(coder));
+    assert_eq!(next_command(&h, 1).await, BackendCommand::Interrupt);
+    end_turn(&h, 1, true);
+    assert_eq!(
+        next_command(&h, 0).await,
+        BackendCommand::Send(
+            "[From coder · conversation 2]\n\nThe user stopped it before it finished.\n\n\
+             Half of step 1."
+                .into()
+        )
+    );
+}
