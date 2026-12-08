@@ -288,6 +288,44 @@ async fn undo_leaves_what_changed_since() {
     assert!(h.storage.noted.lock().unwrap().iter().all(|n| !n.undone));
 }
 
+/// "Undo" whose undoing the store cannot keep: the user is told, so the
+/// row's "Undoing…" ends; what was noted stays not undone (PW-14).
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_the_store_cannot_keep_is_told() {
+    let (h, league, files) = league().await;
+    flow_in(&h, league, BackendKind::ClaudeCode, 1).await;
+    let n = note(NoteKind::Lesson, "Run make sync first.", Some("atlas"));
+    call(&h, caller(&h, 0), AppToolCall::Remember(n))
+        .await
+        .unwrap();
+    let s = until(&h.core, "noted", |s| s.noted.len() == 1).await;
+    let kept = |files: &FakeFiles| {
+        league_files(files)
+            .items
+            .iter()
+            .any(|i| i.line == "Run make sync first.")
+    };
+    assert!(kept(&files));
+    h.storage
+        .fail_set_undone
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    h.core.send(Intent::UndoNoted(s.noted[0].id));
+    let s = until(&h.core, "told", |s| {
+        s.flash
+            .as_ref()
+            .is_some_and(|(_, f)| f.starts_with("Could not undo"))
+    })
+    .await;
+    let (_, said) = s.flash.clone().unwrap();
+    assert!(
+        said.contains("Could not undo \"Run make sync first.\""),
+        "{said}"
+    );
+    assert!(said.contains("write failed"), "{said}");
+    assert!(s.noted.iter().all(|n| !n.undone));
+    assert!(!kept(&files));
+}
+
 /// "Undo" of what is gone already, a record merged away by Tidy or a
 /// profile deleted by hand, marks it undone without a word, so its row
 /// goes (PW-14).

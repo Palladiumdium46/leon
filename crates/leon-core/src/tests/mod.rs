@@ -65,6 +65,7 @@ struct FakeStorage {
     fail_waiting: std::sync::atomic::AtomicBool,
     fail_asked: std::sync::atomic::AtomicBool,
     fail_update_noted: std::sync::atomic::AtomicBool,
+    fail_set_undone: std::sync::atomic::AtomicBool,
     asked: Mutex<std::collections::BTreeMap<ConversationId, Vec<leon_domain::AskedQuestion>>>,
     bindings: Mutex<Vec<leon_domain::Binding>>,
 }
@@ -227,6 +228,12 @@ impl Storage for FakeStorage {
         Ok(noted)
     }
     fn set_undone(&self, id: leon_domain::NotedId) -> Result<(), PortError> {
+        if self
+            .fail_set_undone
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return Err(PortError::new("marking a note undone", "write failed"));
+        }
         for n in self.noted.lock().unwrap().iter_mut().filter(|n| n.id == id) {
             n.undone = true;
         }

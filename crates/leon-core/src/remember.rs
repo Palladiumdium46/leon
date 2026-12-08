@@ -170,7 +170,15 @@ impl Core {
             }
         };
         let storage = Arc::clone(&self.ports.storage);
-        if Self::report(blocking(|| storage.set_undone(id))).is_none() {
+        if let Err(error) = blocking(|| storage.set_undone(id)) {
+            // Its file or line is gone: What is known says so; the row stays,
+            // and the user is told why.
+            self.flash(format!(
+                "Could not undo \"{}\": its {} was removed, but Leon could not keep that it \
+                 was undone: {error}",
+                noted.line, noted.file
+            ));
+            self.known_changed(project.id, &noted.file, now.as_deref());
             return;
         }
         for n in Arc::make_mut(&mut self.state.noted)
