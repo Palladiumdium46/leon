@@ -726,10 +726,19 @@ page). The installers, read on 2026-12-06:
 
 After an install or an update, Leon reads `PATH` again, so a CLI installed
 in a new folder is found: from the login shell (I11) on macOS and Linux; on
-Windows, the machine's and the user's `Path` through PowerShell
+Windows, the `PATH` Leon started with, then each folder it lacks of the
+machine's and the user's `Path`, read through PowerShell
 (`[Environment]::GetEnvironmentVariable('Path', 'Machine')`, then `'User'`;
-a real run, 2026-12-06). Asked by the maintainer
-on 2026-12-06: "Leon should alert and help update the clis", then "I want
+a real run, 2026-12-06) (I66).
+Then it reads the CLI's version (I65). Conversations keep running during
+an update; on Windows, where a running program cannot be replaced, whether
+`claude update`, Codex's `install.ps1` or `winget upgrade` cope with a CLI
+an open conversation holds is ⚠️ not verified. What `winget upgrade` exits
+with when there is nothing to upgrade is ⚠️ not verified; an update that
+leaves the version as it was says another install may come first on
+`PATH`, or the updater may not offer the latest release yet. Asked by the
+maintainer on 2026-12-06: "Leon should alert and help update the clis",
+then "I want
 leon to install it's own CLIs so that he can manage easly. If this option is
 not chosen by the user then let his auto update juste detect it and tell
 him"; chosen the same day: "Leon runs the vendor's official installer",
@@ -847,3 +856,34 @@ stays GitLab's when that login is refused: its folders' reads fail with
 than the merge request vanishing; my lists read only the servers whose
 login works. A GitHub login on a server other than github.com, which Leon
 never reads, is only said in Doctor, never a warning.
+
+**I65 — An install of a coding CLI counts as done only when the CLI is
+then found (DOCTOR-4).** After an install, as after an update, Leon reads
+the CLI's version once `PATH` is read again; a CLI not found then makes the
+install fail with "installed, but <CLI> is not found on PATH", and Leon
+does not manage it. A review on 2026-12-08 found that an install was judged
+by its exit code alone, while a piped PowerShell script exits 0 when the
+command it runs fails. Decided on 2026-12-08 under the maintainer's "fix
+every findings with commits": the option taken was the review's
+recommendation.
+
+**I66 — On Windows, `PATH` read again keeps what Leon started with
+(DOCTOR-4, I54).** After an install or update, the `PATH` Leon inherited
+at launch comes first, then each folder of the registry's machine and user
+`Path` it lacks (compared ignoring case): a folder only a developer shell
+or a virtual environment added stays found, ahead of the system's, and a
+newly installed CLI's folder is found too. A review on 2026-12-08 found
+such folders were lost until Leon restarted; a second review the same day
+found them pushed behind the system's, so agents ran the system's `python`
+or `node`. Decided on 2026-12-08 under the maintainer's "fix every
+findings with commits": the option taken was the reviews' recommendation.
+
+**I67 — Only a coding CLI not found is not installed (DOCTOR-4).** A CLI
+found whose `--version` fails, times out or tells no version gets no
+install or update row in Doctor, only its "Installed" problem, so Leon
+never offers to install a second copy beside a broken one; a row showing
+what Leon's own install or update just said stays, so that message is
+not lost. A review on
+2026-12-08 found such a CLI offered "Install with Leon". Decided on
+2026-12-08 under the maintainer's "fix every findings with commits": the
+option taken was the review's recommendation.

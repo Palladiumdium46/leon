@@ -696,7 +696,8 @@ GL-1 to GL-4. A project stays a local folder that needs neither.
   version is out, offers "Update", which updates it the way that installer
   supports. Doctor shows what the installer or updater says; Leon then reads
   the CLI's version and its models again, so the new models show without
-  restarting Leon. A CLI Leon does not manage only gets the notice.
+  restarting Leon, and an install after which the CLI is not found failed.
+  A CLI Leon does not manage only gets the notice.
 
 ### Usage
 
