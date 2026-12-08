@@ -97,11 +97,18 @@ pub fn folder_of<'a>((bindings, id): (&'a [Binding], ProjectId), name: &str) -> 
 }
 
 impl Member {
-    /// Its folder in a checkout of its repository at `root`.
-    pub fn in_checkout(&self, root: &Path) -> PathBuf {
+    /// Its folder in a checkout of its repository at `root`; `None` when a
+    /// part of its folder is not one folder's name (`..`, or `C:`, which
+    /// on Windows names a drive): it would lead out of the checkout.
+    pub fn in_checkout(&self, root: &Path) -> Option<PathBuf> {
         let mut dir = root.to_owned();
-        dir.extend(self.folder.iter().flat_map(|f| f.split('/')));
-        dir
+        for part in self.folder.iter().flat_map(|f| f.split('/')) {
+            if !crate::is_one_path_part(part) {
+                return None;
+            }
+            dir.push(part);
+        }
+        Some(dir)
     }
 }
 
@@ -123,7 +130,7 @@ pub fn bind_by_origin(
             let (root, _) = checkouts
                 .iter()
                 .find(|(_, r)| r.eq_ignore_ascii_case(repository))?;
-            Some((m.name.clone(), m.in_checkout(root)))
+            Some((m.name.clone(), m.in_checkout(root)?))
         })
         .collect()
 }
@@ -263,18 +270,28 @@ mod tests {
         }
     }
 
+    /// A folder that would lead out of the checkout gives none: up, or a
+    /// Windows drive (`C:` replaces the whole path when joined).
     #[test]
     fn a_member_s_folder_is_found_in_a_checkout() {
         let root = Path::new("/src/hermes");
         for (folder, dir) in [
-            (None, "/src/hermes"),
-            (Some("apps/worker"), "/src/hermes/apps/worker"),
+            (None, Some("/src/hermes")),
+            (Some("apps/worker"), Some("/src/hermes/apps/worker")),
+            (Some("apps/C:x"), None),
+            (Some("C:"), None),
+            (Some("apps/../.."), None),
+            (Some("apps//worker"), None),
         ] {
             let m = Member {
                 folder: folder.map(Into::into),
                 ..member("m", None, None)
             };
-            assert_eq!(m.in_checkout(root), Path::new(dir), "{dir}");
+            assert_eq!(
+                m.in_checkout(root).as_deref(),
+                dir.map(Path::new),
+                "{folder:?}"
+            );
         }
     }
 

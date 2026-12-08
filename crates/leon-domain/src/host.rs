@@ -109,9 +109,12 @@ pub fn repo_of_address(address: &str) -> String {
         .map_or_else(|| address.to_owned(), str::to_owned)
 }
 
-/// The folder a repository is cloned into, in `parent`: its name (HOST-3).
-pub fn clone_folder(parent: &std::path::Path, repo: &str) -> std::path::PathBuf {
-    parent.join(crate::repo_name(repo))
+/// The folder a repository is cloned into, in `parent`: its name (HOST-3);
+/// `None` when its name is not one folder's name (`..`, or `C:`, which on
+/// Windows names a drive): it would lead out of `parent`.
+pub fn clone_folder(parent: &std::path::Path, repo: &str) -> Option<std::path::PathBuf> {
+    let name = crate::repo_name(repo);
+    crate::is_one_path_part(name).then(|| parent.join(name))
 }
 
 /// A host name that is a GitLab's by its name alone: gitlab.com, or a
@@ -282,10 +285,14 @@ mod tests {
             repo_path("gitlab.com/acme/platform/api"),
             "acme/platform/api"
         );
+        let src = std::path::Path::new("/src");
         assert_eq!(
-            super::clone_folder(std::path::Path::new("/src"), "gitlab.com/acme/platform/api"),
-            std::path::Path::new("/src/api")
+            super::clone_folder(src, "gitlab.com/acme/platform/api").as_deref(),
+            Some(std::path::Path::new("/src/api"))
         );
+        for name in ["acme/..", "gitlab.com/acme/C:", "acme/C:x"] {
+            assert_eq!(super::clone_folder(src, name), None, "{name}");
+        }
     }
 
     #[test]

@@ -669,7 +669,8 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   before anything runs (`Core::cloning_into`). Adding them
   (`Intent::AddRepositories`, `crates/leon-core/src/repositories.rs`):
   one already a project is left; one whose folder in the parent picked
-  (`leon_domain::clone_folder`: its name) already has it as `origin` is
+  (`leon_domain::clone_folder`: its name, refused when it is not one
+  folder's name, `leon_domain::is_one_path_part`) already has it as `origin` is
   added; any other is cloned there with its host's own clone, with the
   protocol and login set in that CLI: `glab repo clone <group/name>
   <folder>` with `GITLAB_HOST=<host>` — run on 2026-12-05 (`glab` 1.131.0
@@ -686,7 +687,8 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   Leon's repository (`leon_domain::repo_of_address`, the inverse of
   `address_of`), the clone becomes a project, and binding by origin binds
   every member of that repository to it, at its root or its folder inside
-  (`bind_by_origin`), as for any project added. The folder last cloned
+  (`bind_by_origin`; `Member::in_checkout` gives none for a folder with a
+  part that is not one folder's name, `..` or `C:`), as for any project added. The folder last cloned
   into is kept in the store (`clone_parent`, migration 30, one row like
   the game's best) and offered again, `Snapshot::clone_parent`: GPUI's
   folder picker takes no starting folder (`PathPromptOptions`, gpui-pre

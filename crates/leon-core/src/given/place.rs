@@ -23,11 +23,12 @@ pub(crate) fn places(
 ) -> Vec<PathBuf> {
     let mut places: Vec<PathBuf> = bound.map(Path::to_path_buf).into_iter().collect();
     for (root, address) in trees {
-        if m.repository.is_some() && *address == m.repository {
-            let place = m.in_checkout(root);
-            if !places.contains(&place) {
-                places.push(place);
-            }
+        if m.repository.is_some()
+            && *address == m.repository
+            && let Some(place) = m.in_checkout(root)
+            && !places.contains(&place)
+        {
+            places.push(place);
         }
     }
     places

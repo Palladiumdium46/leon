@@ -52,7 +52,11 @@ impl Core {
             if project || self.state.cloning.get(&repo) == Some(&Cloning::Running) {
                 continue;
             }
-            let into = clone_folder(parent, &repo);
+            let Some(into) = clone_folder(parent, &repo) else {
+                let why = "its name is not a folder's name: clone it in a terminal".to_owned();
+                Arc::make_mut(&mut self.state.cloning).insert(repo, Cloning::Failed(why));
+                continue;
+            };
             // Two repositories of one name: the second would clone over
             // the first. Said before anything runs.
             if let Some(other) = self.cloning_into.get(&into) {
