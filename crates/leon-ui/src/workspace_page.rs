@@ -16,6 +16,7 @@ use leon_core::{Baseline, Intent, MemberChange, Snapshot};
 use leon_domain::{Member, ProjectId};
 
 use crate::first_steps::{Step, steps, steps_card};
+use crate::page_model::{Kept, KnownModel, PageModel, page_model, same_page};
 use crate::picker::Look;
 use crate::theme::{self, rem};
 use crate::widgets::{centered, empty, pane_header, text_action};
@@ -104,6 +105,10 @@ pub(crate) struct PageState {
     pub scrolls: HashMap<ProjectId, gpui::ScrollHandle>,
     /// Retires and undos sent, until the core answers (PW-14, PW-20).
     pub sent: Option<crate::known_doing::Sent>,
+    /// The page's view-model, kept between renders (`page_model`).
+    pub page: Kept<Option<PageModel>>,
+    /// What is known's, kept the same way.
+    pub known: Kept<Option<KnownModel>>,
 }
 
 impl Workspace {
@@ -113,9 +118,14 @@ impl Workspace {
         id: ProjectId,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(page) = page(&self.snapshot, id) else {
+        let model = self
+            .members
+            .page
+            .get(&self.snapshot, id, same_page, page_model);
+        let Some(m) = model.as_ref() else {
             return empty("This project is no Project workspace.");
         };
+        let page = &m.page;
         let scroll = self.members.scrolls.entry(id).or_default().clone();
         let s = if page.members.len() == 1 { "" } else { "s" };
         let subtitle = format!("Project workspace · {} member{s}", page.members.len());
@@ -145,10 +155,14 @@ impl Workspace {
                                     .as_ref()
                                     .map(|steps| steps_card(steps, Self::baseline_actions(id, cx))),
                             )
-                            .child(self.members_card(id, &page, cx))
-                            .children(self.known_card(id, cx))
-                            .child(self.work_card(id, cx))
-                            .child(crate::numbers_view::numbers_card(&self.snapshot, id)),
+                            .child(self.members_card(id, page, cx))
+                            .children(
+                                m.known
+                                    .as_ref()
+                                    .map(|known| self.known_card(id, known, &m.learned, cx)),
+                            )
+                            .child(self.work_card(&m.work, cx))
+                            .child(crate::numbers_view::numbers_card(&m.numbers)),
                     )),
             )
             .into_any_element()

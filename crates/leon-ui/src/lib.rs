@@ -69,6 +69,7 @@ mod name_pill;
 mod nav;
 mod notify;
 mod numbers_view;
+mod page_model;
 mod panes;
 mod picker;
 mod pr_page;

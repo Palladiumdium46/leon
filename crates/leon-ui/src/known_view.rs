@@ -9,7 +9,7 @@ use gpui::{AnyElement, Context, IntoElement, prelude::*};
 use leon_core::{Baseline, MAP_LINES, Snapshot};
 use leon_domain::{ItemKind, ProjectId};
 
-use crate::learned_info::workspace_learned;
+use crate::learned_info::LearnedRow;
 use crate::theme;
 use crate::widgets::{empty, text_action};
 use crate::workspace::{Screen, Workspace};
@@ -67,23 +67,27 @@ pub(crate) fn known(snapshot: &Snapshot, id: ProjectId) -> Option<Known> {
 
 impl Workspace {
     /// The page's "What is known": what is kept and read, what its flows
-    /// learned, newest first, then what the budgets left out; "Tidy what
-    /// is known" on its head. `None` outside a Project workspace.
-    pub(crate) fn known_card(&self, id: ProjectId, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let known = known(&self.snapshot, id)?;
+    /// `learned`, newest first, then what the budgets left out; "Tidy what
+    /// is known" on its head.
+    pub(crate) fn known_card(
+        &self,
+        id: ProjectId,
+        known: &Known,
+        learned: &[LearnedRow],
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let tidy = text_action(
             "workspace-tidy",
             "Tidy what is known",
             cx.listener(move |this, _, _, cx| this.ask_baseline(id, Baseline::Tidy, cx)),
         );
-        let learned = workspace_learned(&self.snapshot, id);
         let kept = Self::opens(
-            note(known.kept),
+            note(known.kept.clone()),
             "workspace-known",
             move |this, window, cx| this.open_screen(Screen::Known(id), window, cx),
             cx,
         );
-        let mut rows = vec![kept.into_any_element(), note_row(known.reading)];
+        let mut rows = vec![kept.into_any_element(), note_row(known.reading.clone())];
         if learned.is_empty() {
             rows.push(
                 row()
@@ -91,17 +95,17 @@ impl Workspace {
                     .into_any_element(),
             );
         }
-        rows.extend(learned.into_iter().map(|r| {
+        rows.extend(learned.iter().map(|r| {
             let meta = format!("{} · {} · {}", r.kind, r.file, r.flow);
             let line = item_row(
                 r.line.clone(),
                 (meta, theme::fg_muted()),
                 self.undo(r.id, cx),
             );
-            Self::opens_learned(line, &r, cx).into_any_element()
+            Self::opens_learned(line, r, cx).into_any_element()
         }));
-        rows.extend(known.left_out.map(note_row));
-        Some(card("What is known", Some(tidy.into_any_element()), rows))
+        rows.extend(known.left_out.clone().map(note_row));
+        card("What is known", Some(tidy.into_any_element()), rows)
     }
 }
 

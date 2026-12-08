@@ -142,13 +142,12 @@ impl Workspace {
     /// The page's "Work in progress", how many flows in each state on its
     /// head; each flow a row: its state's icon, its title and "Open flow",
     /// what its members got, its open to-dos, its requests and branches.
-    pub(crate) fn work_card(&self, id: ProjectId, cx: &mut Context<Self>) -> AnyElement {
-        let work = work(&self.snapshot, id);
+    pub(crate) fn work_card(&self, work: &Work, cx: &mut Context<Self>) -> AnyElement {
         let states = (!work.states.is_empty()).then(|| {
             div()
                 .text_size(rem(12.))
                 .text_color(theme::fg_muted())
-                .child(work.states)
+                .child(work.states.clone())
                 .into_any_element()
         });
         let rows = if work.flows.is_empty() {

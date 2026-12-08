@@ -59,8 +59,8 @@ pub(crate) fn numbers(snapshot: &Snapshot, id: ProjectId) -> Numbers {
 }
 
 /// The page's "The numbers": a row a month, its figures under it.
-pub(crate) fn numbers_card(snapshot: &Snapshot, id: ProjectId) -> AnyElement {
-    let rows = match numbers(snapshot, id) {
+pub(crate) fn numbers_card(numbers: &Numbers) -> AnyElement {
+    let rows = match numbers {
         Numbers::Reading => vec![row().child(empty("Reading the numbers…"))],
         Numbers::Failed(why) => {
             vec![row().child(problem(format!("Could not read the numbers: {why}")))]
@@ -69,7 +69,7 @@ pub(crate) fn numbers_card(snapshot: &Snapshot, id: ProjectId) -> AnyElement {
             vec![row().child(empty("No flow started yet."))]
         }
         Numbers::Months(months) => months
-            .into_iter()
+            .iter()
             .map(|(month, figures)| {
                 row()
                     .flex()
@@ -79,13 +79,13 @@ pub(crate) fn numbers_card(snapshot: &Snapshot, id: ProjectId) -> AnyElement {
                         div()
                             .text_size(rem(13.5))
                             .font_weight(FontWeight::MEDIUM)
-                            .child(month),
+                            .child(month.clone()),
                     )
                     .child(
                         div()
                             .text_size(rem(12.5))
                             .text_color(theme::fg_muted())
-                            .child(figures),
+                            .child(figures.clone()),
                     )
             })
             .collect(),

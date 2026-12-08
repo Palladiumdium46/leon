@@ -13,10 +13,11 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use leon_core::{Baseline, Intent, MemberChange};
 use leon_domain::{Member, Profile, ProjectId, ProjectWorkspace};
 
+use crate::page_model::{page_model, same_page};
 use crate::theme::{self, rem};
 use crate::widgets::{empty, text_action};
 use crate::workspace::{Workspace, value_of};
-use crate::workspace_page::{MemberRow, page, row};
+use crate::workspace_page::{MemberRow, row};
 
 impl Workspace {
     /// A member: its name, role and group, each edited in place on a
@@ -179,9 +180,13 @@ impl Workspace {
 
     /// The members' folders drawer (PW-3): each member with its folder
     /// here or "not on this machine", and the folder picker to set it.
-    pub(crate) fn render_member_folders(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_member_folders(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let id = self.members.folders_of?;
-        let page = page(&self.snapshot, id)?;
+        let model = self
+            .members
+            .page
+            .get(&self.snapshot, id, same_page, page_model);
+        let page = &model.as_ref().as_ref()?.page;
         let header = div()
             .flex()
             .flex_col()

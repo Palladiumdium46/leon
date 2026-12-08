@@ -11,6 +11,7 @@ use leon_core::{Intent, Snapshot};
 use leon_domain::{Item, ItemKind, ProjectId, Unreadable};
 
 use crate::known_doing::Doing;
+use crate::page_model::same_known;
 use crate::theme;
 use crate::widgets::{centered, empty, pane_header, text_action};
 use crate::workspace::Workspace;
@@ -110,22 +111,26 @@ fn title(kind: ItemKind) -> &'static str {
 
 impl Workspace {
     /// Project workspace `id`'s What is known.
-    pub(crate) fn render_known(&self, id: ProjectId, cx: &mut Context<Self>) -> AnyElement {
-        let Some((name, sections)) = known_page(&self.snapshot, id) else {
+    pub(crate) fn render_known(&mut self, id: ProjectId, cx: &mut Context<Self>) -> AnyElement {
+        let model = self
+            .members
+            .known
+            .get(&self.snapshot, id, same_known, known_page);
+        let Some((name, sections)) = model.as_ref() else {
             return empty("This project is no Project workspace.");
         };
-        let cards = sections.into_iter().map(|s| {
-            let rows = if s.rows.is_empty() {
-                let none = format!("No {} yet.", s.title.to_lowercase());
-                vec![row().child(empty(none)).into_any_element()]
-            } else {
-                s.rows
-                    .into_iter()
-                    .map(|r| self.known_row(id, r, cx))
-                    .collect()
-            };
-            card(s.title, None, rows)
-        });
+        let cards: Vec<AnyElement> = sections
+            .iter()
+            .map(|s| {
+                let rows = if s.rows.is_empty() {
+                    let none = format!("No {} yet.", s.title.to_lowercase());
+                    vec![row().child(empty(none)).into_any_element()]
+                } else {
+                    s.rows.iter().map(|r| self.known_row(id, r, cx)).collect()
+                };
+                card(s.title, None, rows)
+            })
+            .collect();
         div()
             .size_full()
             .flex()
@@ -156,31 +161,28 @@ impl Workspace {
 
     /// A file's row: a click opens it whole; "Retire" and "Delete", their
     /// clicks their own.
-    fn known_row(&self, id: ProjectId, r: KnownRow, cx: &mut Context<Self>) -> AnyElement {
-        let retire = r
-            .listed
-            .clone()
-            .ok()
-            .filter(|_| r.can_retire())
-            .map(|item| {
-                let doing = Doing::Retire(id, r.file.clone());
-                self.doing_action(
-                    SharedString::from(format!("known-retire-{}", r.file)),
-                    ("Retire", "Retiring…"),
-                    &doing.clone(),
-                    cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.send_doing(doing.clone(), Intent::RetireKnown(id, item.clone()));
-                        cx.notify();
-                    }),
-                )
-            });
+    fn known_row(&self, id: ProjectId, r: &KnownRow, cx: &mut Context<Self>) -> AnyElement {
+        let retire = r.can_retire().then(|| {
+            let (doing, file) = (Doing::Retire(id, r.file.clone()), r.file.clone());
+            self.doing_action(
+                SharedString::from(format!("known-retire-{file}")),
+                ("Retire", "Retiring…"),
+                &doing.clone(),
+                cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    if let Some(Ok(item)) = this.listed_known(id, &file) {
+                        this.send_doing(doing.clone(), Intent::RetireKnown(id, item));
+                    }
+                    cx.notify();
+                }),
+            )
+        });
         let actions = div()
             .flex()
             .items_center()
             .gap_1()
             .children(retire)
-            .child(Self::delete_known(id, &r, cx));
+            .child(Self::delete_known(id, &r.file, cx));
         let color = if r.listed.is_ok() {
             theme::fg_muted()
         } else {
@@ -188,7 +190,7 @@ impl Workspace {
         };
         let file = r.file.clone();
         Self::opens(
-            item_row(r.line, (r.meta, color), actions),
+            item_row(r.line.clone(), (r.meta.clone(), color), actions),
             SharedString::from(format!("known-{}", r.file)),
             move |this, _, cx| this.ask_known(id, file.clone(), cx),
             cx,
@@ -196,20 +198,34 @@ impl Workspace {
         .into_any_element()
     }
 
-    /// "Delete" on `r`'s row: asked first, as deleting a flow.
-    fn delete_known(id: ProjectId, r: &KnownRow, cx: &mut Context<Self>) -> impl IntoElement {
-        let (file, listed) = (r.file.clone(), r.listed.clone());
+    /// File `file` as What is known listed it when last drawn: its item,
+    /// or what Leon cannot read; the core changes it only while still so.
+    fn listed_known(&self, id: ProjectId, file: &str) -> Option<Result<Item, Unreadable>> {
+        let (_, sections) = self.members.known.last(id)?.as_ref()?;
+        sections
+            .iter()
+            .flat_map(|s| &s.rows)
+            .find(|r| r.file == file)
+            .map(|r| r.listed.clone())
+    }
+
+    /// "Delete" on file `file`'s row: asked first, as deleting a flow.
+    fn delete_known(id: ProjectId, file: &str, cx: &mut Context<Self>) -> impl IntoElement {
+        let file = file.to_owned();
         text_action(
             SharedString::from(format!("known-delete-{file}")),
             "Delete",
             cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
+                let Some(listed) = this.listed_known(id, &file) else {
+                    return;
+                };
                 this.confirm(
                     &format!("Delete \u{201c}{file}\u{201d}?"),
                     "Its file is removed from the Project workspace's folder, and agents are no \
                      longer given it.",
                     "Delete",
-                    Intent::DeleteKnown(id, listed.clone()),
+                    Intent::DeleteKnown(id, listed),
                     window,
                     cx,
                 );
