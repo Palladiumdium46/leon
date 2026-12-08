@@ -108,7 +108,8 @@ impl Member {
 /// The members bound without asking (PW-3, HOST-4): each with a repository
 /// and no folder yet (`bound` names those with one), in the first of
 /// `checkouts`, `(folder, repository address)` of Leon's projects, whose
-/// `origin` is that repository. Names, never compared.
+/// `origin` is that repository, in any case, as hosts read paths. Names,
+/// never compared.
 pub fn bind_by_origin(
     members: &[Member],
     bound: &[&str],
@@ -119,7 +120,9 @@ pub fn bind_by_origin(
         .filter(|m| !bound.contains(&m.name.as_str()))
         .filter_map(|m| {
             let repository = m.repository.as_deref()?;
-            let (root, _) = checkouts.iter().find(|(_, r)| r == repository)?;
+            let (root, _) = checkouts
+                .iter()
+                .find(|(_, r)| r.eq_ignore_ascii_case(repository))?;
             Some((m.name.clone(), m.in_checkout(root)))
         })
         .collect()
@@ -200,10 +203,16 @@ mod tests {
         let atlas = address("https://gitlab.com/league/atlas.git");
         let hermes = address("git@gitlab.com:league/hermes.git");
         let stats = address("https://gitlab.com/league/stats");
-        let cases: [Case; 6] = [
+        let cases: [Case; 7] = [
             (
                 "the same repository under https and ssh",
                 vec![member("atlas", Some(&atlas), None)],
+                &[],
+                vec![("atlas", "/src/results")],
+            ),
+            (
+                "the same repository written in another case",
+                vec![member("atlas", Some("gitlab.com/League/Atlas"), None)],
                 &[],
                 vec![("atlas", "/src/results")],
             ),

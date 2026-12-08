@@ -794,7 +794,7 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   at start and when a project is added; once the Project workspaces and
   the projects' addresses (`Core::read_origins`) are read, it binds
   without asking each member not bound yet whose repository is a
-  project's `origin`
+  project's `origin`, in any case
   (`leon_domain::bind_by_origin`, never by name). The user adds, edits,
   removes and binds members with `Intent::Member` (`MemberChange`). A
   member renamed takes its profile and what is known about it
