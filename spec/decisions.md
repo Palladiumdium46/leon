@@ -757,6 +757,26 @@ so I can try". Left to the lead: vendoring the crate as the way to fix it,
 since upstream's `prompt` focuses the last button that is not Cancel
 whatever their order.
 
+**I60 — A line given from a Project workspace's files is cut at 200
+characters (PW-11).** The map and a member's view cut each line built from
+the files (a member's line, a lesson, a record, a profile's line; in the
+group form each member's entry) at 200 characters and say how many were
+cut with what was left out; Leon's own sentences stay whole. Asked by the
+maintainer on 2026-12-08: "fix every findings with commits". The review
+left the length to him; the option taken is the review's recommendation,
+200 characters.
+
+**I61 — A project added that is a Project workspace says so at once
+(PW-3).** When a project the user adds turns out to be a Project
+workspace, the notice names it, says how many lessons its agents are
+given and which members were bound to which folders; members are still
+bound without asking, and a project read at start says nothing. Asked by
+the maintainer on 2026-12-08: "fix every findings with commits". The
+review offered this notice or no binding by origin until the page was
+opened once; the option taken is the review's recommendation, the notice.
+It uses the existing flash, since `spec/design.md` has no notice that
+stays until dismissed.
+
 **I63 — GitLab is read by a crate of its own, `leon-gitlab`, beside
 `leon-github` behind the same port (HOST-1, D11, I47).** Asked by the
 maintainer on 2026-12-04: "Also I want Leon to support GitLab too. Like

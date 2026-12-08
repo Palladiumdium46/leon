@@ -731,7 +731,9 @@ already knowing them.
   in the Project workspace's right-click menu and from its page (PW-15):
   each member with its folder or "not on this machine", the folder picker
   to set it, and "Clone" when its repository is known (HOST-3). Removing a
-  project from Leon (NAV-2) unbinds it.
+  project from Leon (NAV-2) unbinds it. A project added that is a Project
+  workspace says so at once: its name, how many lessons its agents are
+  given, and which members were bound to which folders (I61).
 - **PW-4** Creating one opens its page (PW-15) on three steps. The folder:
   picked or created, where Leon puts the shared file, a starter `AGENTS.md`
   and the empty folders of PW-5; no git command (D4). The members: picked
@@ -787,7 +789,8 @@ already knowing them.
   workspace's folder, 20 in a member's. Past it the map shrinks by itself:
   four lines per member, then one, then one line per group with its
   members' names; the oldest lessons stay in their files and are no longer
-  given. The page says what was left out.
+  given. A line from its files past 200 characters is cut (I60). The page
+  says what was left out.
 - **PW-12** "Projects touched" in the Info of a Project workspace flow: each
   member as changed (an agent edited a file there, or a commit was made
   there during the flow, read from git whatever its host), checked (an
