@@ -726,4 +726,102 @@ mod tests {
         assert!(at[0].is_some_and(|t| t > 1_767_225_600_000), "{at:?}");
         assert_eq!(at[1], None);
     }
+    /// Each table's columns and foreign keys, in order, to compare schemas
+    /// whatever text created them.
+    fn shape(conn: &Connection) -> Vec<String> {
+        let tables: Vec<String> = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let mut shape = Vec::new();
+        for table in tables {
+            for pragma in ["table_info", "foreign_key_list", "index_list"] {
+                let mut stmt = conn
+                    .prepare(&format!("SELECT * FROM pragma_{pragma}('{table}')"))
+                    .unwrap();
+                let width = stmt.column_count();
+                let rows = stmt
+                    .query_map([], |row| {
+                        (0..width)
+                            .map(|i| row.get::<_, rusqlite::types::Value>(i))
+                            .collect::<Result<Vec<_>, _>>()
+                    })
+                    .unwrap();
+                for row in rows {
+                    shape.push(format!("{table} {pragma} {:?}", row.unwrap()));
+                }
+            }
+        }
+        shape
+    }
+
+    /// A database a `windows-support` build left at 27 gets every table
+    /// and column the Project workspace adds.
+    #[test]
+    fn a_database_at_27_reaches_the_latest_version() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..27] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 27).unwrap();
+        run(&mut conn).unwrap();
+        assert_eq!(version(&conn).unwrap(), latest());
+        let shape = shape(&conn);
+        for wanted in [
+            "member_folders table_info",
+            "clone_parent table_info",
+            "noted table_info",
+            "asked_questions table_info",
+            "conversations table_info",
+        ] {
+            assert!(shape.iter().any(|s| s.starts_with(wanted)), "{wanted}");
+        }
+        let map = |s: &&String| s.starts_with("flows table_info") && s.contains("\"map\"");
+        assert!(shape.iter().any(|s| map(&s)));
+        let mut fresh = Connection::open_in_memory().unwrap();
+        run(&mut fresh).unwrap();
+        assert_eq!(shape, self::shape(&fresh));
+    }
+
+    /// A build of the Project workspace before its migrations followed the
+    /// Windows ones numbered them in another order (26 `member_folders` to
+    /// 29 `noted`, then 30 `id_sequences`, 31 `conversations.stopped`, 32
+    /// `asked_questions`): a database it left at 32 opens unchanged, with
+    /// the schema a new one gets.
+    #[test]
+    fn a_database_numbered_in_the_old_order_has_the_same_schema() {
+        const OLD_ID_SEQUENCES: &str = "CREATE TABLE IF NOT EXISTS id_sequences (
+            entity TEXT PRIMARY KEY,
+            next_id INTEGER NOT NULL CHECK (next_id > 0)
+        ) STRICT;
+        INSERT INTO id_sequences (entity, next_id)
+          SELECT 'flow', COALESCE(MAX(id), 0) + 1 FROM flows WHERE true
+          ON CONFLICT (entity) DO UPDATE SET next_id = MAX(next_id, excluded.next_id);
+        INSERT INTO id_sequences (entity, next_id)
+          SELECT 'conversation', COALESCE(MAX(id), 0) + 1 FROM conversations WHERE true
+          ON CONFLICT (entity) DO UPDATE SET next_id = MAX(next_id, excluded.next_id);";
+        let mut old = Connection::open_in_memory().unwrap();
+        let old_order = MIGRATIONS[..25].iter().copied().chain([
+            MIGRATIONS[27],
+            MIGRATIONS[28],
+            MIGRATIONS[29],
+            MIGRATIONS[30],
+            OLD_ID_SEQUENCES,
+            MIGRATIONS[26],
+            MIGRATIONS[31],
+        ]);
+        for sql in old_order {
+            old.execute_batch(sql).unwrap();
+        }
+        old.pragma_update(None, "user_version", 32).unwrap();
+        assert_eq!(latest(), 32);
+        run(&mut old).unwrap();
+        assert_eq!(version(&old).unwrap(), 32);
+        let mut fresh = Connection::open_in_memory().unwrap();
+        run(&mut fresh).unwrap();
+        assert_eq!(shape(&old), shape(&fresh));
+    }
 }
