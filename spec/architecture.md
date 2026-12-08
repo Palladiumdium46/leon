@@ -686,7 +686,9 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   checkout is added as a project, with no clone. The page's rows are
   computed when what they are made of changes, not per frame
   (`crates/leon-ui/src/repositories_model.rs`, `Cache`), and the first 200
-  are shown, a search narrowing the rest. Two picked repositories that
+  are shown, a search narrowing the rest. Picks outlive a search: "Clone
+  and add" counts and acts on every pick, those the search hides too
+  (`Rows::all`). Two picked repositories that
   would clone into one folder: the second is marked failed, saying why,
   before anything runs (`Core::cloning_into`). Adding them
   (`Intent::AddRepositories`, `crates/leon-core/src/repositories.rs`):

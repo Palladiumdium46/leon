@@ -76,13 +76,13 @@ impl Workspace {
         let search = value_of(&self.repos.search, cx);
         let none = Vec::new();
         let repos = self.snapshot.repositories.as_deref().unwrap_or(&none);
-        let groups = self.repos.cache.rows(
+        let listed = self.repos.cache.rows(
             &self.snapshot,
             &search,
             &self.repos.picked,
             self.repos.picks,
         );
-        let (clones, adds) = (to_clone(&groups), to_add(&groups));
+        let (clones, adds) = (to_clone(&listed.all), to_add(&listed.all));
         let count = clones.len() + adds.1.len();
         let add = (count > 0).then(|| {
             let label = if clones.is_empty() {
@@ -101,7 +101,7 @@ impl Workspace {
                 }),
             )
         });
-        let (shown, hidden) = capped(&groups);
+        let (shown, hidden) = capped(&listed.found);
         let sections: Vec<AnyElement> = shown
             .iter()
             .map(|(host, rows)| {

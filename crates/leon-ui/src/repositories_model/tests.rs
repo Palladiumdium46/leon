@@ -6,7 +6,7 @@ use leon_core::{Cloning, Snapshot};
 use leon_domain::{Host, Repository, named_gitlab, repo_address, repo_of_remote};
 
 use super::{
-    Cache, Groups, Inputs, SHOWN, Stand, capped, checkout_root, member_clone, rows, to_add,
+    Cache, Groups, Inputs, SHOWN, Stand, capped, checkout_root, found, member_clone, rows, to_add,
     to_clone,
 };
 
@@ -35,14 +35,14 @@ fn read(
     picked: &BTreeSet<String>,
     cloning: &HashMap<String, Cloning>,
 ) -> Groups {
-    rows(&Inputs {
+    let all = rows(&Inputs {
         repos,
         projects,
         members,
-        search,
         picked,
         cloning,
-    })
+    });
+    found(&all, search)
 }
 
 fn stands(groups: &Groups) -> Vec<(Host, &str, Stand)> {
@@ -96,6 +96,20 @@ fn a_search_narrows_by_name() {
     let paths: Vec<&str> = stands(&groups).into_iter().map(|(_, p, _)| p).collect();
     assert_eq!(paths, ["acme/api", "team/api"]);
     assert_eq!(read(&repos, (&[], &[]), "nothing", &none.0, &none.1), []);
+}
+
+/// Picks are kept across searches: one the search hides is counted and
+/// cloned with the others (HOST-2).
+#[test]
+fn a_pick_hidden_by_the_search_is_cloned_too() {
+    let snapshot = Snapshot {
+        repositories: Some(Arc::new(listed())),
+        ..Snapshot::default()
+    };
+    let picked: BTreeSet<String> = ["acme/api", "acme/web"].map(str::to_owned).into();
+    let rows = Cache::default().rows(&snapshot, "web", &picked, 2);
+    assert_eq!(stands(&rows.found).len(), 1);
+    assert_eq!(to_clone(&rows.all), ["acme/api", "acme/web"]);
 }
 
 /// Several picked are cloned together; one here, cloning, or whose clone
@@ -242,5 +256,5 @@ fn rows_are_kept_until_their_inputs_change() {
     snapshot.repositories = Some(Arc::new(vec![repo("acme/api")]));
     let third = cache.rows(&snapshot, "api", &picked, 1);
     assert!(!Arc::ptr_eq(&second, &third));
-    assert_eq!(third.len(), 1);
+    assert_eq!(third.found.len(), 1);
 }

@@ -54,6 +54,14 @@ pub(crate) struct Row {
 /// Each host's rows.
 pub(crate) type Groups = Vec<(Host, Vec<Row>)>;
 
+/// Every repository's rows, and those the search finds: picks hidden by
+/// the search are cloned and added with the others (HOST-2).
+#[derive(Debug, Default)]
+pub(crate) struct Rows {
+    pub all: Groups,
+    pub found: Groups,
+}
+
 /// What the rows are made of.
 pub(crate) struct Inputs<'a> {
     pub repos: &'a [Repository],
@@ -61,21 +69,15 @@ pub(crate) struct Inputs<'a> {
     pub projects: &'a [&'a str],
     /// The bound members' repository addresses, with their checkout's root.
     pub members: &'a [(String, PathBuf)],
-    pub search: &'a str,
     pub picked: &'a BTreeSet<String>,
     pub cloning: &'a HashMap<String, Cloning>,
 }
 
-/// The rows of each host with some, GitHub first, each host's by path;
-/// only those whose path holds the search (any case).
+/// The rows of each host with some, GitHub first, each host's by path.
 pub(crate) fn rows(inputs: &Inputs<'_>) -> Groups {
-    let search = inputs.search.trim().to_lowercase();
     let mut groups: Groups = Vec::new();
     for repo in inputs.repos {
         let path = repo_path(&repo.repo);
-        if !path.to_lowercase().contains(&search) {
-            continue;
-        }
         let picked = inputs.picked.contains(&repo.repo);
         let project = inputs
             .projects
@@ -113,6 +115,22 @@ pub(crate) fn rows(inputs: &Inputs<'_>) -> Groups {
         rows.sort_by_cached_key(|r| r.path.to_lowercase());
     }
     groups
+}
+
+/// The rows whose path holds `search` (any case).
+pub(crate) fn found(groups: &Groups, search: &str) -> Groups {
+    let search = search.trim().to_lowercase();
+    groups
+        .iter()
+        .filter_map(|(host, rows)| {
+            let rows: Vec<Row> = rows
+                .iter()
+                .filter(|r| r.path.to_lowercase().contains(&search))
+                .cloned()
+                .collect();
+            (!rows.is_empty()).then_some((*host, rows))
+        })
+        .collect()
 }
 
 /// The picked repositories that need a clone.
@@ -198,7 +216,7 @@ pub(crate) fn bound_members(s: &Snapshot) -> Vec<(String, PathBuf)> {
 #[derive(Default)]
 pub(crate) struct Cache {
     key: Option<Key>,
-    groups: Arc<Groups>,
+    rows: Arc<Rows>,
 }
 
 /// What the rows were made of: the snapshot's parts (by identity), the
@@ -251,24 +269,25 @@ impl Cache {
         search: &str,
         picked: &BTreeSet<String>,
         picks: u64,
-    ) -> Arc<Groups> {
+    ) -> Arc<Rows> {
         let key = Key::of(s, search, picks);
         if self.key.as_ref().is_some_and(|k| k.same(&key)) {
-            return Arc::clone(&self.groups);
+            return Arc::clone(&self.rows);
         }
         let projects: Vec<&str> = s.project_repos.values().map(String::as_str).collect();
         let members = bound_members(s);
         let none = Vec::new();
-        self.groups = Arc::new(rows(&Inputs {
+        let all = rows(&Inputs {
             repos: s.repositories.as_deref().unwrap_or(&none),
             projects: &projects,
             members: &members,
-            search,
             picked,
             cloning: &s.cloning,
-        }));
+        });
+        let found = found(&all, search);
+        self.rows = Arc::new(Rows { all, found });
         self.key = Some(key);
-        Arc::clone(&self.groups)
+        Arc::clone(&self.rows)
     }
 }
 
