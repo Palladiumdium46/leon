@@ -600,8 +600,10 @@ source and target branch, labels); `glab mr update --draft` and `--ready`;
 `glab mr note`, `glab mr approve`, `glab mr issues`; `glab ci get --output
 json` (a branch's pipeline, its status and jobs); a merge request's threads
 read with `glab api projects/:id/merge_requests/:iid/discussions`.
-Resolving a thread and listing the user's merge requests across
-repositories: ⚠️ not verified. Chosen by the maintainer on 2026-12-05: "The
+The user's merge requests across repositories were listed in the same run
+(GitLab's GraphQL through `glab api graphql`, recorded in
+`crates/leon-gitlab/fixtures/glab/1.131.0/my-merge-requests.json`).
+Resolving a thread: ⚠️ not verified. Chosen by the maintainer on 2026-12-05: "The
 same for GitLab: glab owns the login; Doctor shows its state and the
 command to run; neither host's CLI is required unless you use that host";
 "Any host glab is logged in to (gitlab.com or a company's own): Leon passes
@@ -614,8 +616,10 @@ repository is recognised by its `origin`, and a Project workspace's shared
 file keeps each member's repository address and its folder inside it.
 `gh repo clone <repository> [<directory>]`, and `gh repo list`, which lists
 only the repositories a user or an organization owns (the GitHub CLI's
-manual, read 2026-12-05); listing every repository the user is a member of
-on GitHub: ⚠️ not verified. Chosen by the maintainer on 2026-12-05: "Leon
+manual, read 2026-12-05); every repository the user is a member of on
+GitHub is listed with `gh api --paginate user/repos?affiliation=owner,
+collaborator,organization_member --jq '.[] | {full_name, description}'`,
+run with gh 2.106.1 on 2026-12-08. Chosen by the maintainer on 2026-12-05: "Leon
 runs the host CLI's clone (glab repo clone, gh repo clone), in a parent
 folder you pick, the last one remembered"; for what is listed, "Listing the
 projects you are a member of on the host", "Recognising what is already
@@ -752,3 +756,26 @@ changed and how to upgrade it with `gpui-pre`. Asked by the maintainer on
 so I can try". Left to the lead: vendoring the crate as the way to fix it,
 since upstream's `prompt` focuses the last button that is not Cancel
 whatever their order.
+
+**I63 — GitLab is read by a crate of its own, `leon-gitlab`, beside
+`leon-github` behind the same port (HOST-1, D11, I47).** Asked by the
+maintainer on 2026-12-04: "Also I want Leon to support GitLab too. Like
+login auto discovering the projects and cloning on demande (project
+workspace or simple project) without impacting the github usage"; on
+2026-12-05, on the lead's list of choices: "6 all fine". Left to the lead:
+GitLab's adapter is the crate `leon-gitlab`, beside `leon-github`, and
+implements the same `GitHub` port, so GitHub's code stays as it was and
+each host keeps its CLI's flags, login and parsing in its own adapter. It
+depends only on `leon-core`, `leon-domain` and `serde_json`, already in the
+tree. Recorded on 2026-12-08, when a review found the crate built without a
+record and the maintainer said: "fix every findings with commits".
+
+**I64 — A host's logins in Doctor and in placing folders (HOST-1,
+DOCTOR-1).** Two choices a review of the hosts left to the maintainer on
+2026-12-08, who said: "fix every findings with commits"; the review's
+recommended option was taken for each. A server `glab` keeps a login for
+stays GitLab's when that login is refused: its folders' reads fail with
+`glab`'s own words and Doctor shows the refused login as a problem, rather
+than the merge request vanishing; my lists read only the servers whose
+login works. A GitHub login on a server other than github.com, which Leon
+never reads, is only said in Doctor, never a warning.
