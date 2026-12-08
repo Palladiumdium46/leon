@@ -249,19 +249,25 @@ impl Workspace {
     }
 
     /// Whether the keyboard is on the shown conversation's sheet, or on
-    /// nothing while one shows: Send answers then sends its answers.
+    /// nothing while one shows: Send answers then sends its answers. Never
+    /// while a dialog or drawer is open above it: the key is that one's.
     pub(crate) fn sheet_has_keys(
         &self,
         conversation: ConversationId,
         window: &Window,
         cx: &App,
     ) -> bool {
-        self.shown_sheet(conversation).is_some_and(|sheet| {
-            !crate::keys::text_focused(window)
-                || sheet
-                    .values()
-                    .any(|a| a.words.focus_handle(cx).is_focused(window))
-        })
+        let covered = self.learned_edit.is_some()
+            || self.right.drawer.is_some()
+            || self.snapshot.detail.is_some()
+            || self.members.folders_of.is_some();
+        !covered
+            && self.shown_sheet(conversation).is_some_and(|sheet| {
+                !crate::keys::text_focused(window)
+                    || sheet
+                        .values()
+                        .any(|a| a.words.focus_handle(cx).is_focused(window))
+            })
     }
 
     /// The screenshot's sheet: the first question's first choice picked,

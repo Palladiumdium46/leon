@@ -10,8 +10,8 @@ use gpui::{
     Entity, Focusable as _, Modifiers, MouseButton, TestAppContext, VisualTestContext, Window,
     point, prelude::*, px, size,
 };
-use leon_core::{ConversationView, Detached, Intent, detached};
-use leon_domain::{AskedQuestion, ConversationId, FlowId, QuestionAnswer, Shortcut};
+use leon_core::{ConversationView, Detached, Detail, Intent, detached};
+use leon_domain::{AskedQuestion, ConversationId, FlowId, GhKind, GhRef, QuestionAnswer, Shortcut};
 
 use super::out_of_sight;
 use crate::message_input::write_in;
@@ -359,6 +359,36 @@ fn skip_keeps_what_was_typed_until_the_questions_go(cx: &mut TestAppContext) {
     change(&view, cx, |s| s.asked.clear());
     let kept = cx.update(|_, cx| view.read(cx).sheet_answers(SHOWN, cx));
     assert_eq!(kept, []);
+}
+
+/// A dialog or drawer open above the sheet keeps Send answers for itself:
+/// the answers underneath go only once it is closed.
+#[gpui::test]
+fn an_overlay_keeps_send_answers_from_the_sheet(cx: &mut TestAppContext) {
+    let (view, mut core, cx) = open(cx);
+    view.update(cx, |w, _| w.choose(SHOWN, 1, "Yes"));
+    let overlays: [fn(&mut Workspace, bool); 2] = [
+        |w, open| w.members.folders_of = open.then_some(leon_domain::ProjectId(1)),
+        |w, open| {
+            let pull_request = GhRef {
+                kind: GhKind::PullRequest,
+                repo: "acme/api".into(),
+                number: 12,
+            };
+            Arc::make_mut(&mut w.snapshot).detail =
+                open.then(|| Detail::Failed(pull_request, "Not found".into()));
+        },
+    ];
+    for overlay in overlays {
+        view.update(cx, |w, _| overlay(w, true));
+        cx.simulate_keystrokes(Shortcut::SendAnswers.default_key());
+        draw(cx);
+        assert_eq!(answers_sent(&mut core), []);
+        view.update(cx, |w, _| overlay(w, false));
+    }
+    cx.simulate_keystrokes(Shortcut::SendAnswers.default_key());
+    draw(cx);
+    assert_eq!(answers_sent(&mut core).len(), 1);
 }
 
 #[gpui::test]
