@@ -14,6 +14,7 @@ mod github;
 mod limits;
 mod mcp;
 mod merge_rail;
+mod path_part;
 mod plan;
 mod project;
 mod review;
@@ -50,6 +51,7 @@ pub use github::{
 pub use limits::{LimitWindow, PlanUsage, window_name, with_model_windows};
 pub use mcp::{McpServer, mcp_servers_map, split_command};
 pub use merge_rail::{LinkAfter, Rail, RailState, RailStep, Refused, merge_rail, set_after};
+pub use path_part::is_one_path_part;
 pub use plan::{PlanStep, StepStatus};
 pub use project::{Project, ProjectId};
 pub use review::{ReviewComment, review_message};

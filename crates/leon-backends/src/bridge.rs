@@ -37,7 +37,7 @@ fn needed(backend: BackendKind, skill: &SkillFile) -> bool {
 pub(crate) fn prepare(root: &Path, backend: BackendKind, skills: &[SkillFile]) -> Option<PathBuf> {
     let skills: Vec<&SkillFile> = skills
         .iter()
-        .filter(|s| needed(backend, s) && safe_name(&s.name))
+        .filter(|s| needed(backend, s) && leon_domain::is_one_path_part(&s.name))
         .collect();
     if skills.is_empty() {
         return None;
@@ -73,11 +73,6 @@ pub(crate) fn prepare(root: &Path, backend: BackendKind, skills: &[SkillFile]) -
         }
     }
     Some(dir)
-}
-
-/// A name that stays one folder inside the bridge.
-fn safe_name(name: &str) -> bool {
-    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\'])
 }
 
 /// Copies `from` into `to`, file by file, following links.
@@ -193,6 +188,12 @@ mod tests {
                 folder: None,
                 from_source: false,
             },
+            SkillFile {
+                name: "C:".into(),
+                file: home.path().join("nope.md"),
+                folder: None,
+                from_source: false,
+            },
         ];
         let root = tempfile::tempdir().unwrap();
 
@@ -224,5 +225,7 @@ mod tests {
         assert_eq!(prepare(root.path(), Codex, &skills), Some(codex));
         // Only folders Codex reads itself: nothing to hand.
         assert_eq!(prepare(root.path(), Codex, &skills[1..2]), None);
+        // Only names that would lead out of the folder: nothing to hand.
+        assert_eq!(prepare(root.path(), Codex, &skills[3..]), None);
     }
 }
