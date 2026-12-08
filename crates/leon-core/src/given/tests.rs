@@ -22,7 +22,8 @@ fn member(name: &str, role: Option<&str>, group: Option<&str>) -> Member {
 }
 
 /// League: atlas and hermes bound here with profiles, stats not on this
-/// machine and without one; lessons (one retired), records, notes.
+/// machine and without one; lessons, records and notes, a lesson, a
+/// record and a decision retired, so never given nor counted (PW-20).
 pub(crate) fn league() -> ProjectWorkspace {
     ProjectWorkspace {
         name: "League".into(),
@@ -80,6 +81,16 @@ pub(crate) fn league() -> ProjectWorkspace {
             item("features/a.md", "kind: feature", "Standings."),
             item("features/b.md", "kind: feature", "Alerts."),
             item("decisions/a.md", "kind: decision", "Use glab."),
+            item(
+                "decisions/b.md",
+                "kind: decision\nstatus: retired",
+                "Use gh only.",
+            ),
+            item(
+                "records/2026-12-05-retired.md",
+                "kind: record\ndate: 2026-12-05\nstatus: retired",
+                "Retired record.",
+            ),
         ],
         ..ProjectWorkspace::default()
     }

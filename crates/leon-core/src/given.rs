@@ -62,7 +62,12 @@ pub fn map(title: &str, w: &ProjectWorkspace, here: (&[Binding], ProjectId)) -> 
          not their code.",
         if n == 1 { "" } else { "s" }
     );
-    let counted = |kind| w.items.iter().filter(|i| i.kind == kind).count();
+    let counted = |kind| {
+        w.items
+            .iter()
+            .filter(|i| i.kind == kind && i.is_kept())
+            .count()
+    };
     let features = counted(ItemKind::Feature);
     let mut end = vec![format!(
         "Features: {features} note{} in features/. Decisions: {} in decisions/.",
@@ -325,12 +330,12 @@ fn lessons(w: &ProjectWorkspace, about: impl Fn(&Item) -> bool) -> Vec<String> {
     items.into_iter().map(|i| i.line.clone()).collect()
 }
 
-/// The newest records' line, when there is one.
+/// The newest kept records' line, when there is one.
 fn records(w: &ProjectWorkspace) -> Option<String> {
     let mut items: Vec<&Item> = w
         .items
         .iter()
-        .filter(|i| i.kind == ItemKind::Record)
+        .filter(|i| i.kind == ItemKind::Record && i.is_kept())
         .collect();
     items.sort_by(|a, b| (&b.date, &b.file).cmp(&(&a.date, &a.file)));
     let named: Vec<String> = items

@@ -894,8 +894,8 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   map (`given::map`): the name and member count, each member with its
   folder here or "not on this machine", what it is, is called, owns and
   uses, what is not a source, how to go about a task, the lessons' lines
-  newest first (status `kept` or none), the counts of feature notes and
-  decisions, the three newest records, then `given::NOTE`, the reminder to
+  newest first (status `kept` or none), the counts of kept feature notes
+  and decisions, the three newest kept records, then `given::NOTE`, the reminder to
   note what is learned with `remember`.
   Started in a member's place by a flow of the Project workspace, it gets
   that member's view (`given::member_view`), "used by" worked out from the
