@@ -231,7 +231,11 @@ fn action_button(
         (CliAction::Manage, false) => button(id, action.label(), send(backend, action, cx)),
     };
     // Its border and padding stay inside the row's line.
-    Some(b.flex_none().my(crate::theme::rem(-3.)))
+    Some(
+        b.flex_none()
+            .my(crate::theme::rem(-3.))
+            .debug_selector(|| format!("cli-action-{section_ix}")),
+    )
 }
 
 /// What to do, in a box tinted `color`, a failure's heading in red, then
@@ -337,5 +341,63 @@ mod tests {
         for (report, update, expected) in cases {
             assert_eq!(dot(report, update), expected, "{update:?}");
         }
+    }
+}
+
+/// The Doctor page drawn on GPUI's test platform.
+#[cfg(all(test, feature = "preview"))]
+mod drawn {
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    use gpui::{Entity, Modifiers, TestAppContext, Window, prelude::*};
+    use leon_core::{Intent, Snapshot, detached};
+    use leon_domain::{BackendKind, CliAction, DoctorCheck, DoctorSection, Health};
+
+    use crate::workspace::Workspace;
+
+    /// The Doctor page as the window's content.
+    struct Page(Entity<Workspace>);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            self.0.update(cx, |w, cx| w.render_doctor(cx))
+        }
+    }
+
+    /// A CLI's row button asks the core for its action (DOCTOR-4).
+    #[gpui::test]
+    fn a_cli_row_s_button_sends_its_action(cx: &mut TestAppContext) {
+        let install = DoctorCheck::new(Health::Info, "Install", "runs its official installer")
+            .action(BackendKind::Codex, CliAction::Install);
+        let section = DoctorSection {
+            title: "Codex".into(),
+            checks: vec![install],
+        };
+        let snapshot = Snapshot {
+            doctor: Some((0, Arc::new(vec![section]))),
+            ..Snapshot::default()
+        };
+        let (core, mut channel) = detached(snapshot);
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::shortcuts::install(cx);
+            crate::theme::install(cx);
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let w = cx.new(|cx| Workspace::new(&core, Instant::now(), window, cx));
+            let page = cx.new(|_| Page(w));
+            gpui_component::Root::new(page, window, cx)
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let button = cx.debug_bounds("cli-action-0").expect("the row's button");
+        cx.simulate_click(button.center(), Modifiers::none());
+        let sent: Vec<Intent> = std::iter::from_fn(|| channel.intents.try_recv().ok())
+            .map(|(_, intent)| intent)
+            .collect();
+        assert!(
+            sent.contains(&Intent::CliAction(BackendKind::Codex, CliAction::Install)),
+            "{sent:?}"
+        );
     }
 }

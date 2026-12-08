@@ -290,3 +290,42 @@ async fn doctor_asked_while_running_runs_again() {
     until(&core, "the second run done", |s| !s.doctor_running).await;
     assert_eq!(backends.doctor_runs.load(Ordering::SeqCst), 2);
 }
+
+/// A version read for an older round of checks that answers after a later
+/// round's is dropped: it would put back the version from before an update.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_from_an_older_round_is_dropped() {
+    let (core, backends, _config) = core_with(Some("0.160.0"));
+    let newer = |s: &Snapshot| codex_row(s).is_some_and(|c| c.health == Health::Warning);
+    until(&core, "the notice", newer).await;
+    let (release, gate) = std::sync::mpsc::channel();
+    *backends.version_gate.lock().unwrap() = Some(gate);
+    core.send(Intent::RunDoctor);
+    for _ in 0..200 {
+        if backends.version_gate.lock().unwrap().is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(
+        backends.version_gate.lock().unwrap().is_none(),
+        "never asked"
+    );
+
+    *backends.codex_version.lock().unwrap() = Some("0.174.0".into());
+    core.send(Intent::RunDoctor);
+    until(&core, "the later round", |s| {
+        codex_row(s).is_some_and(|c| c.health == Health::Ok)
+    })
+    .await;
+    release.send(()).unwrap();
+    for _ in 0..200 {
+        if backends.version_late.load(Ordering::SeqCst) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let mut rx = core.subscribe();
+    let shown = tokio::time::timeout(Duration::from_millis(300), rx.wait_for(|s| newer(s))).await;
+    assert!(shown.is_err(), "the older round's 0.160.0 came back");
+}

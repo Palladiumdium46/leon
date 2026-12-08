@@ -472,6 +472,11 @@ struct FakeBackends {
     update_stuck: std::sync::atomic::AtomicBool,
     /// Codex is found, but its `--version` fails.
     version_fails: std::sync::atomic::AtomicBool,
+    /// When set, Codex's `--version` answers what it read once it
+    /// receives, as a slow one does.
+    version_gate: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    /// The gated `--version` answered.
+    version_late: std::sync::atomic::AtomicBool,
     /// How many times the doctor's checks ran.
     doctor_runs: std::sync::atomic::AtomicUsize,
     /// When set, the doctor's checks run until it receives.
@@ -497,14 +502,16 @@ impl Backends for FakeBackends {
     fn models(&self, backend: BackendKind) -> Option<Vec<crate::ports::ModelOption>> {
         match backend {
             BackendKind::ClaudeCode => self.claude_models.lock().unwrap().clone(),
-            BackendKind::Codex => (self.version(backend).ok()?? == "0.174.0").then(|| {
-                vec![crate::ports::ModelOption {
-                    id: "gpt-6.2-sol".into(),
-                    label: "GPT-6.2-Sol".into(),
-                    aliases: Vec::new(),
-                    efforts: Vec::new(),
-                }]
-            }),
+            BackendKind::Codex => {
+                (self.codex_version.lock().unwrap().as_deref() == Some("0.174.0")).then(|| {
+                    vec![crate::ports::ModelOption {
+                        id: "gpt-6.2-sol".into(),
+                        label: "GPT-6.2-Sol".into(),
+                        aliases: Vec::new(),
+                        efforts: Vec::new(),
+                    }]
+                })
+            }
             BackendKind::CopilotCli => None,
         }
     }
@@ -515,7 +522,14 @@ impl Backends for FakeBackends {
         if self.version_fails.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(PortError::new("reading a CLI's version", "timed out"));
         }
-        Ok(self.codex_version.lock().unwrap().clone())
+        let version = self.codex_version.lock().unwrap().clone();
+        let gate = self.version_gate.lock().unwrap().take();
+        if let Some(gate) = gate {
+            gate.recv().unwrap();
+            self.version_late
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        Ok(version)
     }
     fn install(&self, backend: BackendKind) -> Result<String, PortError> {
         assert_eq!(backend, BackendKind::Codex);
