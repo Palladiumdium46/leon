@@ -84,7 +84,12 @@ impl Core {
             // The file is kept; only its "Undo" is missing.
             Err(error) => tracing::error!(flow = flow.0, %error, "keeping what was noted"),
         }
-        self.read_workspaces_now(std::slice::from_ref(&project));
+        // Kept as written: the folder is not read again (a skill's file is
+        // no item, and not kept).
+        match &kept {
+            Keep::New(item) => self.known_changed(project.id, &item.file, Some(&item.render())),
+            Keep::Line { file, text, .. } => self.known_changed(project.id, file, Some(text)),
+        }
         let (file, line) = kept.place();
         let place = if line.is_some() {
             format!("under \"Learned\" in {file}")
@@ -150,9 +155,9 @@ impl Core {
             ));
             return;
         };
-        match self.remove_noted(&project, &noted) {
-            Ok(true) => {}
-            Ok(false) => {
+        let now = match self.remove_noted(&project, &noted) {
+            Ok(Undone::Now(now)) => now,
+            Ok(Undone::Changed) => {
                 self.flash(format!(
                     "Could not undo \"{}\": changed since it was noted: edit {} by hand",
                     noted.line, noted.file
@@ -163,7 +168,7 @@ impl Core {
                 self.flash(format!("Could not undo \"{}\": {error}", noted.line));
                 return;
             }
-        }
+        };
         let storage = Arc::clone(&self.ports.storage);
         if Self::report(blocking(|| storage.set_undone(id))).is_none() {
             return;
@@ -174,7 +179,7 @@ impl Core {
         {
             n.undone = true;
         }
-        self.read_workspaces_now(std::slice::from_ref(&project));
+        self.known_changed(project.id, &noted.file, now.as_deref());
     }
 
     /// The user edits what a flow noted (PW-14): its file's line and
@@ -229,16 +234,15 @@ impl Core {
         {
             *kept = edited;
         }
-        self.read_workspaces_now(std::slice::from_ref(&project));
+        self.known_changed(project.id, &noted.file, Some(&text));
         Ok(())
     }
 
     /// Removes what `noted` wrote in Project workspace `project`, read
     /// again now: its file while it is as Leon wrote it, or its line while
     /// the file has it; nothing when its file of what it knows is gone
-    /// (merged away by Tidy, deleted by hand). `false`: changed since,
-    /// nothing removed.
-    fn remove_noted(&self, project: &Project, noted: &Noted) -> Result<bool, PortError> {
+    /// (merged away by Tidy, deleted by hand).
+    fn remove_noted(&self, project: &Project, noted: &Noted) -> Result<Undone, PortError> {
         let folder = project.path.as_path();
         let files = Arc::clone(&self.ports.workspace_files);
         blocking(|| {
@@ -246,22 +250,33 @@ impl Core {
             // Its own file or a profile; a skill's file is not one of them.
             let known = noted.written.is_none() || noted.kind == NoteKind::Fact;
             if known && w.as_ref().is_some_and(|w| w.file(&noted.file).is_none()) {
-                return Ok(true);
+                return Ok(Undone::Now(None));
             }
             let Some(line) = &noted.written else {
                 let unchanged = w
                     .and_then(|w| w.items.into_iter().find(|i| i.file == noted.file))
                     .is_some_and(|item| noted.unchanged(&item));
-                if unchanged {
-                    files.remove_item(folder, &noted.file)?;
+                if !unchanged {
+                    return Ok(Undone::Changed);
                 }
-                return Ok(unchanged);
+                files.remove_item(folder, &noted.file)?;
+                return Ok(Undone::Now(None));
             };
             let text = files.read_text(folder, &noted.file)?;
             match remove_learned(&text, line) {
-                Some(text) => files.write_text(folder, &noted.file, &text).map(|()| true),
-                None => Ok(false),
+                Some(text) => files
+                    .write_text(folder, &noted.file, &text)
+                    .map(|()| Undone::Now(Some(text))),
+                None => Ok(Undone::Changed),
             }
         })
     }
+}
+
+/// What Undo found of what a flow noted.
+enum Undone {
+    /// It changed since: nothing was removed.
+    Changed,
+    /// Removed: its file's text now, `None` when the file is gone.
+    Now(Option<String>),
 }

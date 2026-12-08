@@ -16,6 +16,8 @@ pub(super) struct FakeFiles {
     /// The text of files not kept as items, by folder and file: a
     /// skill's, or an item Leon cannot read.
     pub texts: Mutex<HashMap<(PathBuf, String), String>>,
+    /// How many times a folder was read whole, every item file with it.
+    pub reads: std::sync::atomic::AtomicUsize,
 }
 
 impl FakeFiles {
@@ -39,6 +41,8 @@ impl FakeFiles {
 
 impl WorkspaceFiles for FakeFiles {
     fn read(&self, folder: &Path) -> Option<Result<ProjectWorkspace, String>> {
+        self.reads
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.files.lock().unwrap().get(folder).cloned()
     }
     fn write_members(&self, folder: &Path, members: &[Member]) -> Result<(), PortError> {

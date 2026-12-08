@@ -1,9 +1,10 @@
 //! What a Project workspace knows, read and edited file by file by the
 //! user (PW-20): a file read whole for the item dialog and saved whole
 //! only while it is as opened and Leon can read it; an item retired, or a
-//! file deleted, only while it is as listed. The Project workspace is read
-//! again after each, so its page, the map and its budget follow. Through
-//! the file port, never with git (D4).
+//! file deleted, only while it is as listed. What was written is kept
+//! after each without reading the folder again (`known_changed`), so its
+//! page, the map and its budget follow. Through the file port, never with
+//! git (D4).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -71,7 +72,7 @@ impl Core {
         let now = blocking(|| files.read_text(folder, file)).map_err(|e| e.to_string())?;
         may_save(file, (opened, &now), text)?;
         blocking(|| files.write_text(folder, file, text)).map_err(|e| e.to_string())?;
-        self.read_workspaces_now(std::slice::from_ref(&project));
+        self.known_changed(id, file, Some(text));
         Ok(())
     }
 
@@ -84,7 +85,8 @@ impl Core {
             let text = retired(&text).ok_or("it has no header")?;
             files
                 .write_text(folder, file, &text)
-                .map_err(|e| e.to_string())
+                .map_err(|e| e.to_string())?;
+            Ok(Some(text))
         });
     }
 
@@ -95,7 +97,8 @@ impl Core {
     pub(crate) fn delete_known(&mut self, id: ProjectId, listed: Result<&Item, &Unreadable>) {
         let file = listed.map_or_else(|u| u.file.as_str(), |i| i.file.as_str());
         let deleted = self.change_known(id, file, listed, "delete", |files, folder| {
-            files.remove_item(folder, file).map_err(|e| e.to_string())
+            files.remove_item(folder, file).map_err(|e| e.to_string())?;
+            Ok(None)
         });
         if deleted {
             self.forget_noted(id, file);
@@ -131,15 +134,16 @@ impl Core {
 
     /// Makes `change` to file `file` of Project workspace `id` while it is
     /// still as `listed`, read again now: agents may have written it
-    /// since. Why not, in a flash naming what the user asked (`verb`);
-    /// whether it was made.
+    /// since; `change` gives the file's text then, `None` when removed.
+    /// Why not, in a flash naming what the user asked (`verb`); whether it
+    /// was made.
     fn change_known(
         &mut self,
         id: ProjectId,
         file: &str,
         listed: Result<&Item, &Unreadable>,
         verb: &str,
-        change: impl FnOnce(&dyn WorkspaceFiles, &Path) -> Result<(), String>,
+        change: impl FnOnce(&dyn WorkspaceFiles, &Path) -> Result<Option<String>, String>,
     ) -> bool {
         let gone = || GONE.to_owned();
         let result = self.known_project(id).ok_or_else(gone).and_then(|project| {
@@ -150,8 +154,8 @@ impl Core {
                 None => return Err("it is no longer there".to_owned()),
             }
             let files = Arc::clone(&self.ports.workspace_files);
-            blocking(|| change(&*files, &project.path))?;
-            self.read_workspaces_now(std::slice::from_ref(&project));
+            let now = blocking(|| change(&*files, &project.path))?;
+            self.known_changed(id, file, now.as_deref());
             Ok(())
         });
         if let Err(why) = &result {

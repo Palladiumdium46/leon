@@ -950,7 +950,9 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   its links, written through them, never replacing one, and refused,
   with the reason given to the agent, when it resolves outside the
   folder. A new item is written whole (`write_item`). Leon writes at once,
-  never git, reading the folder before and after, so later conversations'
+  never git, reading the folder before, then keeping the file it wrote
+  without reading the folder again (`Core::known_changed`; Undo and Edit
+  of what was noted too), so later conversations'
   map has a new lesson. What a flow noted is a `leon_domain::Noted` (its
   kind, line, file, the line it added to a file the folder had, or the
   whole file it wrote), SQLite `noted` (store migration 31, going with its
@@ -1002,8 +1004,8 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   file that is a link is removed itself, never what it points to). Both
   act only while the file, read again then, is as listed
   (`ProjectWorkspace::file`: the same item, or for an unreadable file the
-  same bytes), else a flash says why. The Project workspace is read again
-  after each, so the page, the map and its budget follow. What a flow
+  same bytes), else a flash says why. What was written is kept after
+  each (`Core::known_changed`), so the page, the map and its budget follow. What a flow
   noted in a file deleted so (its own file, or the profile a fact is a
   line of) is marked undone in the store, as Undo marks it, so its
   "Learned" row goes for good; one in a file only edited keeps its row,

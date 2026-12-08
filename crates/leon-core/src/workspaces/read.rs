@@ -8,7 +8,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use leon_domain::{ConversationId, Day, Project, ProjectId, ProjectWorkspace};
+use leon_domain::{
+    ConversationId, Day, Item, ItemKind, Project, ProjectId, ProjectWorkspace, Unreadable,
+};
 
 use crate::app::{Core, blocking};
 use crate::repo::Internal;
@@ -125,6 +127,45 @@ impl Core {
             self.flash(notices.join(" "));
         }
         self.bind_by_origin();
+        self.workspaces_changed();
+    }
+
+    /// File `file` of Project workspace `id` is now `text`, or removed
+    /// (`None`), as Leon just wrote it: kept as a reading of it would,
+    /// without reading every file of the folder again (PW-14, PW-20). A
+    /// file other than an item's (a skill's) is not kept here.
+    pub(crate) fn known_changed(&mut self, id: ProjectId, file: &str, text: Option<&str>) {
+        let rank = |kind: ItemKind| ItemKind::ALL.iter().position(|k| *k == kind);
+        let an_item = file.split_once('/').is_some_and(|(folder, name)| {
+            !name.contains('/') && ItemKind::ALL.iter().any(|k| k.folder() == folder)
+        });
+        if !an_item {
+            return;
+        }
+        let Some(w) = Arc::make_mut(&mut self.state.workspaces).get_mut(&id) else {
+            return;
+        };
+        let was = w.items.iter().position(|i| i.file == file);
+        w.items.retain(|i| i.file != file);
+        w.unreadable.retain(|u| u.file != file);
+        match text.map(|text| (text, Item::parse(file, text))) {
+            None => {}
+            Some((_, Ok(item))) => {
+                // Where a reading puts it: by kind, then by file.
+                let at = was.unwrap_or_else(|| {
+                    let key = (rank(item.kind), item.file.as_str());
+                    (w.items.iter())
+                        .position(|i| (rank(i.kind), i.file.as_str()) > key)
+                        .unwrap_or(w.items.len())
+                });
+                w.items.insert(at, item);
+            }
+            Some((text, Err(why))) => w.unreadable.push(Unreadable {
+                file: file.to_owned(),
+                why,
+                bytes: Some(text.as_bytes().to_vec()),
+            }),
+        }
         self.workspaces_changed();
     }
 

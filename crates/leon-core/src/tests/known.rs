@@ -303,3 +303,78 @@ async fn deleting_a_file_drops_what_was_learned_in_it() {
     assert_eq!(league_files(&files), before);
     assert!(!h.core.snapshot().noted[0].undone);
 }
+
+/// `remember`, Edit and Undo of what was noted, and the page's Save,
+/// Retire and Delete read the folder whole once at most: what they wrote
+/// is kept as a reading would keep it (PW-14, PW-20).
+#[tokio::test(flavor = "multi_thread")]
+async fn each_change_reads_the_folder_once_at_most() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let (h, league, files) = league().await;
+    flow_in(&h, league, BackendKind::ClaudeCode, 1).await;
+    let reads = || files.reads.load(Relaxed);
+    let mut counted = Vec::new();
+    for n in [
+        note(NoteKind::Lesson, "Run make sync first.", Some("atlas")),
+        note(NoteKind::Fact, "It listens on 8080.", Some("atlas")),
+    ] {
+        let before = reads();
+        call(&h, caller(&h, 0), AppToolCall::Remember(n))
+            .await
+            .unwrap();
+        counted.push(("remember", reads() - before));
+    }
+    let s = until(&h.core, "two noted", |s| s.noted.len() == 2).await;
+    let (lesson, fact) = (s.noted[0].clone(), s.noted[1].clone());
+    let (sent, before) = (s.item_saved.0, reads());
+    h.core
+        .send(Intent::EditNoted(lesson.id, "Run make sync once.".into()));
+    until(&h.core, "edited", |s| s.item_saved.0 > sent).await;
+    counted.push(("edit", reads() - before));
+    let before = reads();
+    h.core.send(Intent::UndoNoted(fact.id));
+    until(&h.core, "undone", |s| s.noted.iter().any(|n| n.undone)).await;
+    counted.push(("undo", reads() - before));
+    let opened = item(&files, LESSON).unwrap().render();
+    let text = opened.replace("local database", "database");
+    let before = reads();
+    assert_eq!(save(&h, league, LESSON, &opened, &text).await, None);
+    counted.push(("save", reads() - before));
+    let bot = item(&files, "lessons/2026-12-05-bot.md").unwrap();
+    let before = reads();
+    h.core.send(Intent::RetireKnown(league, bot.clone()));
+    until(&h.core, "retired", |s| {
+        s.workspaces[&league]
+            .file(&bot.file)
+            .is_some_and(|i| i.is_ok_and(|i| !i.is_kept()))
+    })
+    .await;
+    counted.push(("retire", reads() - before));
+    let record = "records/2026-12-03-results-audit.md";
+    let listed = listed(&files, record);
+    let before = reads();
+    h.core.send(Intent::DeleteKnown(league, listed));
+    until(&h.core, "deleted", |s| {
+        s.workspaces[&league].file(record).is_none()
+    })
+    .await;
+    counted.push(("delete", reads() - before));
+    assert_eq!(
+        counted,
+        [
+            ("remember", 1),
+            ("remember", 1),
+            ("edit", 0),
+            ("undo", 1),
+            ("save", 0),
+            ("retire", 1),
+            ("delete", 1),
+        ]
+    );
+    let sorted = |mut items: Vec<Item>| {
+        items.sort_by(|a, b| a.file.cmp(&b.file));
+        items
+    };
+    let kept = h.core.snapshot().workspaces[&league].items.clone();
+    assert_eq!(sorted(kept), sorted(league_files(&files).items));
+}
