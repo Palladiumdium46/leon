@@ -134,6 +134,7 @@ pub fn start(runtime: &Handle, ports: Ports, settings: Settings) -> CoreHandle {
         viewing: None,
         reading: None,
         window_active: true,
+        waiting_held: false,
         archive_checked: None,
         update_checked: None,
         event_tx,
@@ -213,6 +214,10 @@ pub(crate) struct Core {
     reading: Option<ConversationId>,
     /// Leon's window is the active one.
     window_active: bool,
+    /// The messages and answers waiting since before Leon started wait for
+    /// the first reading of the Project workspaces, so a CLI they start is
+    /// given the map and `remember` (PW-9, PW-13).
+    pub(crate) waiting_held: bool,
     /// When the archive was last looked through for flows to delete.
     archive_checked: Option<i64>,
     /// When GitHub was last asked for Leon's latest release (DOCTOR-3).
@@ -271,7 +276,7 @@ impl Core {
             Ok(()) => {
                 self.reattach();
                 self.purge_archive();
-                self.send_waiting();
+                self.waiting_held = true;
             }
             Err(error) => self.flash(format!(
                 "Could not load saved data: {error}. Restart Leon to try again."

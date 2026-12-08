@@ -550,7 +550,13 @@ impl Core {
             Internal::Member(found) => self.member_found(*found),
             Internal::Checkout(folder, checkout) => self.checkout_read(folder, checkout),
             Internal::Ages(asked, ages) => self.ages_read(asked, ages),
-            Internal::Workspaces(asked, read) => self.workspaces_read(&asked, read),
+            Internal::Workspaces(asked, read) => {
+                self.workspaces_read(&asked, read);
+                // The first reading since start: what waited goes, with the map.
+                if std::mem::take(&mut self.waiting_held) {
+                    self.send_waiting();
+                }
+            }
             Internal::Touched(id, asked, touched) => self.touched_read(id, asked, touched),
             Internal::Numbers(project, asked, read) => self.numbers_read(project, &asked, read),
             Internal::PrDiff(item, files) => {

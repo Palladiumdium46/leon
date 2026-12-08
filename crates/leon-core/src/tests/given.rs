@@ -22,12 +22,26 @@ pub(super) async fn league() -> (Harness, ProjectId, Arc<FakeFiles>) {
         .unwrap();
     let files = Arc::new(FakeFiles::default());
     files.put("/docs/league", crate::given::tests::league());
+    let h = league_core(storage, &files, Arc::new(repo::FakeGit::on_gitlab()));
+    until(&h.core, "atlas bound", |s| {
+        s.loaded && s.bindings.len() == 1
+    })
+    .await;
+    (h, docs.id, files)
+}
+
+/// A core started on `storage`, League's `files` and `git`, with CLIs of
+/// its own.
+fn league_core(
+    storage: Arc<FakeStorage>,
+    files: &Arc<FakeFiles>,
+    git: Arc<repo::FakeGit>,
+) -> Harness {
     let backends = Arc::new(FakeBackends::default());
-    let git = Arc::new(repo::FakeGit::on_gitlab());
     let core = start(
         &tokio::runtime::Handle::current(),
         Ports {
-            workspace_files: Arc::clone(&files) as Arc<dyn WorkspaceFiles>,
+            workspace_files: Arc::clone(files) as Arc<dyn WorkspaceFiles>,
             git: Arc::clone(&git) as Arc<dyn Git>,
             ..ports(
                 Arc::clone(&storage) as Arc<dyn Storage>,
@@ -36,14 +50,12 @@ pub(super) async fn league() -> (Harness, ProjectId, Arc<FakeFiles>) {
         },
         Settings::default(),
     );
-    until(&core, "atlas bound", |s| s.loaded && s.bindings.len() == 1).await;
-    let h = Harness {
+    Harness {
         core,
         storage,
         backends,
         git,
-    };
-    (h, docs.id, files)
+    }
 }
 
 /// Starts a flow of `project` on `backend`, then waits for its CLI, the
@@ -188,4 +200,32 @@ async fn projects_touched_and_the_stats_read_them() {
         assert_eq!(line[3..6], ["yes", "2", "1"], "{line:?}");
     }
     assert_eq!(columns.len(), 2);
+}
+
+/// A message waiting since before a restart starts its CLI once the
+/// Project workspaces are read, so it is given the map and `remember`
+/// (PW-9, PW-13, I30).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_waiting_at_start_goes_with_the_map() {
+    let (h, league, files) = league().await;
+    flow_in(&h, league, BackendKind::ClaudeCode, 1).await;
+    let id = h.backends.started.lock().unwrap()[0].spec.conversation;
+    h.core.send(Intent::Send {
+        conversation: id,
+        text: "Then update the docs".into(),
+        images: Vec::new(),
+    });
+    until(&h.core, "queued", |s| {
+        s.conversations[&id].queued.len() == 1
+    })
+    .await;
+
+    let h = league_core(h.storage, &files, h.git);
+    started(&h, 1).await;
+    let spec = h.backends.started.lock().unwrap()[0].spec.clone();
+    assert_eq!(spec.conversation, id);
+    let told = spec.app_instructions.unwrap_or_default();
+    assert!(told.contains("Project workspace League"), "{told}");
+    let leon = spec.mcp_servers.iter().find(|s| s.name == "leon").unwrap();
+    assert_eq!(leon.args, ["mcp", "remember"]);
 }

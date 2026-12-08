@@ -204,8 +204,10 @@ In code: `Flow` (`FlowId`, SQLite table `flows`) and `Conversation`
    Answers between agents raise no notification. The inbox and the user's
    queued messages (CONV-19, sent as one) are saved at each change in SQLite
    `waiting_messages` (I30, `crates/leon-core/src/waiting.rs`); at startup
-   each conversation gets them back, and one idle by then gets its first at
-   once. A conversation found still in its turn gets its `reply_to` back from
+   each conversation gets them back, and one idle by then gets its first
+   once the projects' shared files are first read (`Core::waiting_held`),
+   so a CLI it starts in a Project workspace is given the map and
+   `remember`. A conversation found still in its turn gets its `reply_to` back from
    its transcript (`agents::works_for`). A turn the CLI reports stopped by
    the user (`TurnEnded { stopped: true }`) marks the conversation `stopped`
    (`Conversation::stopped`, saved in the SQLite `conversations.stopped`
