@@ -125,8 +125,9 @@ impl GlabCli {
         self.run(&args(host, path)).map(drop).map_err(|e| error(&e))
     }
 
-    /// `repo`'s host and path, when `glab` is logged in to that host: it is
-    /// never run for another (HOST-1).
+    /// `repo`'s host and path, when `glab` has a login for that host,
+    /// working or refused (a refused one's read fails with `glab`'s own
+    /// words): it is never run for another (HOST-1).
     fn on_host<'a>(&self, repo: &'a str) -> Result<(&'a str, &'a str), String> {
         let (host, path) = host_and_path(repo).ok_or(NOT_GITLAB)?;
         if self.is_host(host) {
@@ -161,10 +162,14 @@ impl Default for GlabCli {
 }
 
 impl GitHub for GlabCli {
+    /// Any server `glab` keeps a login for, refused or not: a folder on a
+    /// GitLab whose login expired stays GitLab's, so Doctor says its login
+    /// is refused rather than its merge request vanishing (I64). The lists
+    /// read only those whose login works (`logged_in`).
     fn is_host(&self, host: &str) -> bool {
         self.hosts()
             .iter()
-            .any(|h| h.refused.is_none() && h.server.eq_ignore_ascii_case(host))
+            .any(|h| h.server.eq_ignore_ascii_case(host))
     }
 
     fn doctor(&self, needed: bool) -> leon_domain::DoctorSection {
@@ -483,5 +488,24 @@ mod host_tests {
         );
         assert!(!glab.is_host("gitlab.example.com"));
         assert_eq!(glab.logged_in().unwrap(), ["gitlab.com"]);
+    }
+
+    /// A refused login keeps its server GitLab's, for a folder's origin
+    /// (HOST-1, DOCTOR-1); its items are never listed (I64).
+    #[test]
+    fn a_server_whose_login_is_refused_stays_gitlab_s() {
+        let glab = GlabCli::new(inherited_path);
+        *glab.cache() = HostCache::with(
+            Instant::now(),
+            vec![Account {
+                server: "git.example.org".into(),
+                user: "dev-a".into(),
+                source: None,
+                refused: Some("401 Unauthorized".into()),
+                active: true,
+            }],
+        );
+        assert!(glab.is_host("Git.Example.org"));
+        assert!(glab.logged_in().is_err());
     }
 }

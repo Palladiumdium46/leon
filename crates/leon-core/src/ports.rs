@@ -755,8 +755,8 @@ pub trait Git: Send + Sync + 'static {
 /// approval) fails on the other by default (I49). Calls may block.
 pub trait GitHub: Send + Sync + 'static {
     /// Whether a remote on `host` (a host name) is on this service: for
-    /// GitLab, one its CLI is logged in to, which may block once to ask it.
-    /// github.com needs no asking.
+    /// GitLab, one its CLI has a login for, working or refused, which may
+    /// block once to ask it. github.com needs no asking.
     fn is_host(&self, host: &str) -> bool {
         let _ = host;
         false

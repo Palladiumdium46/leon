@@ -555,8 +555,11 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   `Host::login_checks` in `crates/leon-domain/src/account.rs`); it reads
   the projects' `origin` itself, since its first run may come before that
   job lands.
-- `glab` is run only for a host it is logged in to (`GlabCli::on_host`;
-  else "glab is not logged in to <host>"). Those hosts come from `glab auth
+- `glab` is run only for a host it has a login for, working or refused
+  (`GlabCli::on_host`; else "glab is not logged in to <host>"): a folder
+  on a GitLab whose login expired stays GitLab's, its reads failing with
+  `glab`'s own words and Doctor saying the login is refused, while my
+  lists read only the servers whose login works. Those hosts come from `glab auth
   status --all --output json`, kept five minutes (`leon-gitlab`'s
   `HostCache`), a failed or empty read never kept, read again each time
   Doctor runs or the Repositories page shows, forgotten once Leon logs
