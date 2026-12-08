@@ -18,8 +18,10 @@ pub(crate) enum Block<'a> {
 }
 
 /// Whether `line` starts a top-level list item: `-`, `*`, `+` or a number
-/// with `.` or `)`, then a space, set in less than 2 spaces.
-fn starts_item(line: &str) -> bool {
+/// with `.` or `)`, then a space, set in less than 2 spaces. On a
+/// paragraph's next line (`in_paragraph`) a numbered one starts a list only
+/// at 1, as Markdown has it: `2024. Since then` there is prose.
+fn starts_item(line: &str, in_paragraph: bool) -> bool {
     let rest = line.trim_start_matches(' ');
     if line.len() - rest.len() > 1 {
         return false;
@@ -27,6 +29,7 @@ fn starts_item(line: &str) -> bool {
     let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
     let after = match digits {
         0 => rest.strip_prefix(['-', '*', '+']),
+        1..=9 if in_paragraph && rest[..digits].parse() != Ok(1_u32) => None,
         1..=9 => rest[digits..].strip_prefix(['.', ')']),
         _ => None,
     };
@@ -44,21 +47,22 @@ pub(crate) fn blocks(text: &str) -> Vec<Block<'_>> {
     }
     let mut out = Vec::new();
     let (mut start, mut at, mut in_item, mut prev_blank) = (0, 0, false, false);
+    let mut in_paragraph = false;
     let mut open: Option<&str> = None;
     for line in text.split_inclusive('\n') {
         let bare = line.trim_end_matches(['\n', '\r']);
         if open.is_none() {
-            let item = starts_item(bare);
+            let item = starts_item(bare, in_paragraph);
             let blank = bare.trim().is_empty();
+            let block = bare.starts_with('#') || fence(bare).is_some();
             // Blank lines, indented lines and a paragraph's next line go on.
-            let goes_on = blank
-                || bare.starts_with([' ', '\t'])
-                || (!prev_blank && !bare.starts_with('#') && fence(bare).is_none());
+            let goes_on = blank || bare.starts_with([' ', '\t']) || (!prev_blank && !block);
             if item || (in_item && !goes_on) {
                 push(&mut out, &text[start..at], in_item);
                 (start, in_item) = (at, item);
             }
             prev_blank = blank;
+            in_paragraph = !blank && !in_item && !block;
         }
         if let Some(found) = fence(bare) {
             open = match open {
@@ -214,10 +218,26 @@ mod tests {
             ]
         );
         assert_eq!(blocks("No list here."), [Block::Text("No list here.")]);
-        // Not items: a rule, a number without a dot, too deep.
-        for text in ["---", "2024 was good", "    - code", "12345678901. big"] {
+        // Not items: a rule, a number without a dot, too deep, a number
+        // other than 1 on a paragraph's next line.
+        for text in [
+            "---",
+            "2024 was good",
+            "    - code",
+            "12345678901. big",
+            "The last tag was cut in\n2024. Since then, none.",
+        ] {
             assert_eq!(blocks(text), [Block::Text(text)], "{text:?}");
         }
+        // At 1 it starts a list there; after a blank line, at any number.
+        assert_eq!(
+            blocks("Two steps:\n1. Build\n\n2024. Ship\n"),
+            [
+                Block::Text("Two steps:\n"),
+                Block::Item("1. Build\n\n"),
+                Block::Item("2024. Ship\n"),
+            ]
+        );
     }
 
     /// An item keeps its indented code block (even a line in it that looks
