@@ -117,6 +117,33 @@ fn a_member_s_view_with_and_without_a_profile() {
     assert_eq!(stats.text, expected(include_str!("stats.txt")));
 }
 
+/// A lesson about several members, or a member and a group, reaches each
+/// one's view, and no other (PW-10).
+#[test]
+fn a_lesson_about_several_members_reaches_each_view() {
+    let mut w = league();
+    w.members[2].group = Some("payments".into());
+    w.items.push(item(
+        "lessons/2026-12-06-both.md",
+        "kind: lesson\nabout: hermes, atlas\ndate: 2026-12-06",
+        "Release hermes after atlas.",
+    ));
+    w.items.push(item(
+        "lessons/2026-12-07-group.md",
+        "kind: lesson\nabout: atlas, payments\ndate: 2026-12-07",
+        "Amounts are in cents.",
+    ));
+    let home = Path::new("/docs/league");
+    let lessons = |m: usize| {
+        let view = member_view("League", &w, &w.members[m], home).text;
+        ["Release hermes after atlas.", "Amounts are in cents."]
+            .map(|l| view.contains(&format!("- {l}")))
+    };
+    assert_eq!(lessons(0), [true, true], "atlas");
+    assert_eq!(lessons(1), [true, false], "hermes");
+    assert_eq!(lessons(2), [false, true], "stats, in payments");
+}
+
 #[test]
 fn used_by_is_worked_out_from_the_other_profiles() {
     let w = league();

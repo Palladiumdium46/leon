@@ -151,8 +151,8 @@ pub fn member_view(title: &str, w: &ProjectWorkspace, member: &Member, home: &Pa
             .map(str::to_owned)
             .collect()
     });
-    let lessons = lessons(w, |about| {
-        about == name || member.group.as_deref() == Some(about)
+    let lessons = lessons(w, |i| {
+        i.is_about(name) || member.group.as_deref().is_some_and(|g| i.is_about(g))
     });
     let all = if profile.is_some() {
         format!(
@@ -311,15 +311,15 @@ fn what_of(m: &Member, profile: Option<&Profile>) -> String {
         .unwrap_or_else(|| "no profile yet".to_owned())
 }
 
-/// The lessons given, those whose `about` agrees, newest first: kept ones,
-/// or ones no later step marked (PW-14).
-fn lessons(w: &ProjectWorkspace, about: impl Fn(&str) -> bool) -> Vec<String> {
+/// The lessons given, those `about` keeps, newest first: kept ones, or
+/// ones no later step marked (PW-14).
+fn lessons(w: &ProjectWorkspace, about: impl Fn(&Item) -> bool) -> Vec<String> {
     let mut items: Vec<&Item> = w
         .items
         .iter()
         .filter(|i| i.kind == ItemKind::Lesson)
         .filter(|i| i.is_kept())
-        .filter(|i| about(i.about.as_deref().unwrap_or("all")))
+        .filter(|i| about(i))
         .collect();
     items.sort_by(|a, b| (&b.date, &b.file).cmp(&(&a.date, &a.file)));
     items.into_iter().map(|i| i.line.clone()).collect()
