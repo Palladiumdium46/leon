@@ -337,3 +337,32 @@ fn an_item_is_read_written_and_removed_only_inside_never_through_a_link() {
     assert!(std::fs::symlink_metadata(folder.join("records/b.md")).is_err());
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "Kept.\n");
 }
+
+/// An item that is a link is read through it while it resolves inside the
+/// folder, so it is given and listed; one resolving outside is reported,
+/// not read (PW-5, PW-20).
+#[test]
+fn a_linked_item_is_read_only_inside() {
+    let dir = tempfile::tempdir().unwrap();
+    let (folder, outside) = (dir.path().join("league"), dir.path().join("theirs.md"));
+    std::fs::create_dir_all(folder.join("lessons")).unwrap();
+    std::fs::create_dir_all(folder.join("notes")).unwrap();
+    let lesson = "---\nkind: lesson\n---\nA line.\n";
+    std::fs::write(folder.join("notes/a.md"), lesson).unwrap();
+    std::fs::write(&outside, lesson).unwrap();
+    if !link(&folder.join("notes/a.md"), &folder.join("lessons/a.md"))
+        || !link(&outside, &folder.join("lessons/b.md"))
+    {
+        // This system does not let the test make a file link.
+        return;
+    }
+    let (items, unreadable) = super::read_items(&folder);
+    assert_eq!(
+        items.iter().map(|i| i.file.as_str()).collect::<Vec<_>>(),
+        ["lessons/a.md"]
+    );
+    assert_eq!(items[0].line, "A line.");
+    assert_eq!(unreadable.len(), 1);
+    assert_eq!(unreadable[0].file, "lessons/b.md");
+    assert!(unreadable[0].why.contains("outside"), "{:?}", unreadable[0]);
+}

@@ -14,6 +14,9 @@ use leon_domain::{Item, ItemKind, Unreadable, is_machine_path};
 /// Where a Project workspace's own skills are (EXT-5).
 const SKILLS: &str = ".agents/skills/";
 
+/// Why nothing is read, written or removed through a link.
+const OUTSIDE: &str = "it resolves outside the Project workspace's folder";
+
 /// The items of the Project workspace in `folder`, each kind's in its
 /// folder's file order, and the files that cannot be read, with their
 /// bytes. A missing folder holds nothing; a file other than Markdown is
@@ -37,15 +40,25 @@ pub(crate) fn read_items(folder: &Path) -> (Vec<Item>, Vec<Unreadable>) {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
         };
-        let mut names: Vec<String> = entries
+        let mut names: Vec<(String, bool)> = entries
             .filter_map(Result::ok)
-            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()) && is_markdown(&e.path()))
-            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|e| is_markdown(&e.path()))
+            .filter_map(|e| {
+                let t = e.file_type().ok()?;
+                let name = e.file_name().to_string_lossy().into_owned();
+                (t.is_file() || t.is_symlink()).then_some((name, t.is_symlink()))
+            })
             .collect();
         names.sort();
-        for name in names {
+        for (name, linked) in names {
             let file = format!("{}/{name}", kind.folder());
-            let bytes = std::fs::read(dir.join(&name));
+            // A link is read through, checked as every file Leon edits is.
+            let at = if linked {
+                real_text_path(folder, &file)
+            } else {
+                Ok(dir.join(&name))
+            };
+            let bytes = at.and_then(|at| std::fs::read(at).map_err(|e| e.to_string()));
             let read = bytes.as_ref().map_err(ToString::to_string).and_then(|b| {
                 let text = std::str::from_utf8(b).map_err(|e| e.to_string())?;
                 Item::parse(&file, text)
@@ -128,7 +141,7 @@ fn real_kind_folder(folder: &Path, kind_folder: &str) -> Result<Option<PathBuf>,
     if real.starts_with(&root) {
         Ok(Some(real))
     } else {
-        Err("it resolves outside the Project workspace's folder".to_owned())
+        Err(OUTSIDE.to_owned())
     }
 }
 
@@ -138,23 +151,26 @@ fn real_kind_folder(folder: &Path, kind_folder: &str) -> Result<Option<PathBuf>,
 /// written through, never replaced; one that resolves outside the folder
 /// is refused (PW-14, PW-3).
 pub(crate) fn text_path(folder: &Path, file: &str) -> Result<PathBuf, PortError> {
-    let fail = |why: String| PortError::new("a Project workspace's file", format!("{file}: {why}"));
+    real_text_path(folder, file)
+        .map_err(|why| PortError::new("a Project workspace's file", format!("{file}: {why}")))
+}
+
+/// The same, why not as text.
+fn real_text_path(folder: &Path, file: &str) -> Result<PathBuf, String> {
     let skill = file
         .strip_prefix(SKILLS)
         .is_some_and(|rest| is_markdown(Path::new(rest)) && !is_machine_path(rest));
     if !skill && !ItemKind::ALL.iter().any(|k| in_folder(file, k.folder())) {
-        return Err(fail(format!("not a file of what it knows nor of {SKILLS}")));
+        return Err(format!("not a file of what it knows nor of {SKILLS}"));
     }
-    let root = folder.canonicalize().map_err(|e| fail(e.to_string()))?;
+    let root = folder.canonicalize().map_err(|e| e.to_string())?;
     let real = path(folder, file)
         .canonicalize()
-        .map_err(|e| fail(e.to_string()))?;
+        .map_err(|e| e.to_string())?;
     if real.starts_with(&root) {
         Ok(real)
     } else {
-        Err(fail(
-            "it resolves outside the Project workspace's folder; Leon writes only in it".to_owned(),
-        ))
+        Err(OUTSIDE.to_owned())
     }
 }
 

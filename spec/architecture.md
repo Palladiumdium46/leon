@@ -781,8 +781,10 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   reader of agent files' headers (EXT-4, moved there from `leon-catalog`,
   which uses it too). The files are version 1 of the Project workspace,
   the shared file's `version`. `WorkspaceFiles::read` reads them with the
-  shared file (`leon-config/src/known.rs`): a file that cannot be read (no
-  header, an unknown kind, a kind in another kind's folder, no line) is
+  shared file (`leon-config/src/known.rs`), a file that is a link read
+  through it while it resolves inside the folder (`text_path`'s check):
+  a file that cannot be read (no header, an unknown kind, a kind in
+  another kind's folder, no line, a link resolving outside) is
   left out and named in `ProjectWorkspace::unreadable` (a
   `leon_domain::Unreadable`: its file, why, and its bytes), the core flashing
   each one once; `WorkspaceFiles::write_item` writes a new one whole
