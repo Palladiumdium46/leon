@@ -345,7 +345,15 @@ impl Core {
     }
 
     fn publish(&self) {
-        self.publish.send_replace(Arc::new(self.state.snapshot()));
+        let mut next = self.state.snapshot();
+        // The flows as published last: the same `Arc`, so what the UI keeps
+        // by it (a Project workspace's page) holds while a conversation
+        // streams.
+        let last = Arc::clone(&self.publish.borrow().flows);
+        if *last == *next.flows {
+            next.flows = last;
+        }
+        self.publish.send_replace(Arc::new(next));
     }
 
     fn now(&self) -> i64 {

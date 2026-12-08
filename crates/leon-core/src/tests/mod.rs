@@ -13,6 +13,7 @@ mod known;
 mod login;
 mod mid_turn;
 mod noted_edit;
+mod publish;
 mod questions;
 mod remember;
 mod repo;

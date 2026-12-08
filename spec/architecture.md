@@ -883,7 +883,9 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   (`known_page.rs`), are kept between renders (`page_model.rs`, `Kept`,
   with the snapshot they were made from) and made again only once a part
   they read changes, by identity, so a render while conversations stream
-  computes none of them; "Retire" and "Delete" find their item by its file
+  computes none of them: the core builds the flows' views at each publish
+  but publishes the last `Arc` again while they are equal
+  (`Core::publish`); "Retire" and "Delete" find their item by its file
   in what was last drawn. Opening the page sends `Intent::ReadNumbers`: one
   job reads every flow of the project with `stats::flow_stats`, the
   function "Copy stats" and `leon stats` read through, and its result
