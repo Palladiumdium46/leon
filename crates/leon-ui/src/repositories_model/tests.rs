@@ -1,12 +1,14 @@
 use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use leon_core::{Cloning, Snapshot};
-use leon_domain::{Host, Repository, named_gitlab, repo_address, repo_of_remote};
+use leon_core::{Checkout, Cloning, Snapshot};
+use leon_domain::{
+    Binding, Host, ProjectId, Repository, named_gitlab, repo_address, repo_of_remote,
+};
 
 use super::{
-    Cache, Groups, Inputs, SHOWN, Stand, capped, checkout_root, found, member_clone, rows, to_add,
+    Cache, Groups, Inputs, SHOWN, Stand, bound_members, capped, found, member_clone, rows, to_add,
     to_clone,
 };
 
@@ -169,14 +171,37 @@ fn a_repository_in_a_members_folder_is_added_without_a_clone() {
     assert_eq!(to_clone(&groups), Vec::<String>::new());
 }
 
+/// A member's checkout is the one git read where it is bound, whatever its
+/// own `folder` says; a folder git found no checkout for is in none, even
+/// for a member that names its repository (HOST-2, HOST-4).
 #[test]
-fn a_members_checkout_is_its_folder_less_where_it_is_inside() {
-    let folder = Path::new("/src/api").join("services").join("worker");
+fn a_members_checkout_is_the_one_git_read() {
+    let bind = |member: &str, folder: &str| Binding {
+        workspace: ProjectId(1),
+        member: member.into(),
+        folder: folder.into(),
+    };
+    let snapshot = Snapshot {
+        bindings: Arc::new(vec![
+            bind("api", "/src/platform"),
+            bind("web", "/elsewhere/web"),
+        ]),
+        checkouts: Arc::new(HashMap::from([(
+            PathBuf::from("/src/platform"),
+            Checkout {
+                root: "/src/platform".into(),
+                address: "github.com/acme/platform".into(),
+            },
+        )])),
+        ..Snapshot::default()
+    };
     assert_eq!(
-        checkout_root(&folder, Some("services/worker")),
-        Path::new("/src/api")
+        bound_members(&snapshot),
+        [(
+            "github.com/acme/platform".to_owned(),
+            PathBuf::from("/src/platform")
+        )]
     );
-    assert_eq!(checkout_root(&folder, None), folder);
 }
 
 /// PW-3: "Clone" only for a member not here whose repository is known,

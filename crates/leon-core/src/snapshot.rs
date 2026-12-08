@@ -150,6 +150,10 @@ pub struct Snapshot {
     /// Which folder each member of a Project workspace is on this machine
     /// (PW-3); a member without one is not on this machine.
     pub bindings: Arc<Vec<leon_domain::Binding>>,
+    /// The checkout holding each bound member's folder, by that folder, as
+    /// git said when it was bound; none for a folder in no checkout or one
+    /// without `origin` (HOST-2, HOST-4).
+    pub checkouts: Arc<HashMap<PathBuf, Checkout>>,
     /// How many commits each member got since its profile was written, by
     /// Project workspace and member (PW-15): none without git, a profile,
     /// its date or the member's folder here.
@@ -180,6 +184,16 @@ pub struct KnownText {
     /// Its text, byte for byte; `None` when it could not be read (a flash
     /// says why).
     pub text: Option<String>,
+}
+
+/// The working tree holding a folder, and its repository address from its
+/// `origin` (HOST-4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checkout {
+    /// The working tree's root.
+    pub root: PathBuf,
+    /// Its `origin`'s repository address (`leon_domain::repo_address`).
+    pub address: String,
 }
 
 impl ConversationView {

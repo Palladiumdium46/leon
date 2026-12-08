@@ -679,11 +679,14 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   each host logged in (run 2026-12-05) — read from both hosts with the
   lists' rule (`hosts::on_both`) into `Snapshot::repositories`. One is
   here when one of Leon's projects has it as `origin` (`project_repos`),
-  or a member of a Project workspace bound to a folder here has it as its
-  repository (`Snapshot::bindings`, compared by `leon_domain::address_of`
-  with the member's `repo_address`): never by name, so its https and ssh
-  remotes are the same. One in a member's folder only can be picked: its
-  checkout is added as a project, with no clone. The page's rows are
+  or the checkout holding a folder a member of a Project workspace is
+  bound to has it as `origin`: the core reads that checkout's root and its
+  `origin`'s address in a job when it binds the folder, and at start for
+  the folders bound before (`Snapshot::checkouts`, by folder; a project's
+  `origin` read already is not read again), compared by
+  `leon_domain::address_of`: never by name, so its https and ssh remotes
+  are the same. One in a member's folder only can be picked: that
+  checkout's root is added as a project, with no clone. The page's rows are
   computed when what they are made of changes, not per frame
   (`crates/leon-ui/src/repositories_model.rs`, `Cache`), and the first 200
   are shown, a search narrowing the rest. Picks outlive a search: "Clone

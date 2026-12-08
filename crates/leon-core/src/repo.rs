@@ -104,6 +104,8 @@ pub(crate) enum Internal {
     /// A folder the user added as a member of a Project workspace, with
     /// what git says of it (PW-4).
     Member(Box<crate::workspaces::Found>),
+    /// The checkout holding a member's bound folder, read by git (HOST-2).
+    Checkout(PathBuf, Option<crate::Checkout>),
     /// The profiles' ages, read in a job: the reading asked, and the
     /// commits each member got since its profile (PW-15).
     Ages(u64, HashMap<(leon_domain::ProjectId, String), u32>),
@@ -546,6 +548,7 @@ impl Core {
             Internal::Flash(message) => self.flash(message),
             Internal::Stats(stats) => self.stats_read(stats),
             Internal::Member(found) => self.member_found(*found),
+            Internal::Checkout(folder, checkout) => self.checkout_read(folder, checkout),
             Internal::Ages(asked, ages) => self.ages_read(asked, ages),
             Internal::Workspaces(asked, read) => self.workspaces_read(&asked, read),
             Internal::Touched(id, asked, touched) => self.touched_read(id, asked, touched),

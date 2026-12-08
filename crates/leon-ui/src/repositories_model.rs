@@ -6,7 +6,7 @@
 //! clone; else it can be picked to be cloned and added.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use leon_core::{Cloning, Snapshot};
@@ -192,23 +192,13 @@ pub(crate) fn member_clone(
     Some((repo, stand))
 }
 
-/// The checkout holding a member's `folder`, `inside` being where the
-/// member is in it (`a/b`), if anywhere.
-pub(crate) fn checkout_root(folder: &Path, inside: Option<&str>) -> PathBuf {
-    let depth = inside.map_or(0, |i| i.split('/').filter(|p| !p.is_empty()).count());
-    folder.ancestors().nth(depth).unwrap_or(folder).to_owned()
-}
-
-/// The bound members' repository addresses, each with its checkout.
+/// The repository addresses of the bound members' folders, each with its
+/// checkout, as git read them.
 pub(crate) fn bound_members(s: &Snapshot) -> Vec<(String, PathBuf)> {
     s.bindings
         .iter()
-        .filter_map(|b| {
-            let workspace = s.workspaces.get(&b.workspace)?;
-            let member = workspace.members.iter().find(|m| m.name == b.member)?;
-            let root = checkout_root(&b.folder, member.folder.as_deref());
-            Some((member.repository.clone()?, root))
-        })
+        .filter_map(|b| s.checkouts.get(&b.folder))
+        .map(|c| (c.address.clone(), c.root.clone()))
         .collect()
 }
 
@@ -225,7 +215,7 @@ struct Key {
     repos: Option<Arc<Vec<Repository>>>,
     projects: Arc<HashMap<leon_domain::ProjectId, String>>,
     bindings: Arc<Vec<leon_domain::Binding>>,
-    workspaces: Arc<HashMap<leon_domain::ProjectId, leon_domain::ProjectWorkspace>>,
+    checkouts: Arc<HashMap<PathBuf, leon_core::Checkout>>,
     cloning: Arc<HashMap<String, Cloning>>,
     search: String,
     picks: u64,
@@ -237,7 +227,7 @@ impl Key {
             repos: s.repositories.clone(),
             projects: Arc::clone(&s.project_repos),
             bindings: Arc::clone(&s.bindings),
-            workspaces: Arc::clone(&s.workspaces),
+            checkouts: Arc::clone(&s.checkouts),
             cloning: Arc::clone(&s.cloning),
             search: search.to_owned(),
             picks,
@@ -253,7 +243,7 @@ impl Key {
         repos
             && Arc::ptr_eq(&self.projects, &other.projects)
             && Arc::ptr_eq(&self.bindings, &other.bindings)
-            && Arc::ptr_eq(&self.workspaces, &other.workspaces)
+            && Arc::ptr_eq(&self.checkouts, &other.checkouts)
             && Arc::ptr_eq(&self.cloning, &other.cloning)
             && self.search == other.search
             && self.picks == other.picks

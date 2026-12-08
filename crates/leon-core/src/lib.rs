@@ -58,7 +58,7 @@ pub use intent::{Intent, MemberChange};
 pub use latest::latest_models;
 pub use model_pick::settings_for_agent;
 pub use snapshot::{
-    Acting, Cloning, ConversationView, Detail, FlowView, GitView, KnownText, Leon, Login,
+    Acting, Checkout, Cloning, ConversationView, Detail, FlowView, GitView, KnownText, Leon, Login,
     Notification, PrDiff, Question, Snapshot, Subagents, TranscriptView,
 };
 pub use stats::project_stats;

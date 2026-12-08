@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use leon_domain::{Binding, Member, Project, ProjectId, free_name, repo_address};
 
+use crate::Checkout;
 use crate::app::{Core, blocking};
 use crate::intent::MemberChange;
 use crate::repo::Internal;
@@ -29,11 +30,28 @@ pub(crate) struct Found {
 }
 
 impl Core {
-    /// Reads the members' folders (startup).
+    /// Reads the members' folders (startup), then the checkout holding
+    /// each in the background.
     pub(crate) fn load_bindings(&mut self) {
         let storage = Arc::clone(&self.ports.storage);
         self.state.bindings =
             Arc::new(Self::report(blocking(|| storage.bindings())).unwrap_or_default());
+        let folders = self
+            .state
+            .bindings
+            .iter()
+            .map(|b| b.folder.clone())
+            .collect();
+        self.read_checkouts(folders);
+    }
+
+    /// Each of Leon's projects whose `origin` was read, with its address.
+    fn project_addresses(&self) -> Vec<(PathBuf, String)> {
+        self.state
+            .projects
+            .iter()
+            .filter_map(|p| Some((p.path.clone(), self.state.addresses.get(&p.id)?.clone())))
+            .collect()
     }
 
     /// Binds, without asking, each member not bound yet whose repository
@@ -41,12 +59,7 @@ impl Core {
     /// Project workspaces are read, and once the projects' `origin` is.
     /// Whether it bound one.
     pub(crate) fn bind_by_origin(&mut self) -> bool {
-        let checkouts: Vec<(PathBuf, String)> = self
-            .state
-            .projects
-            .iter()
-            .filter_map(|p| Some((p.path.clone(), self.state.addresses.get(&p.id)?.clone())))
-            .collect();
+        let checkouts = self.project_addresses();
         let mut found = Vec::new();
         for (&workspace, w) in self.state.workspaces.iter() {
             let bound: Vec<&str> = self
@@ -247,8 +260,51 @@ impl Core {
             return;
         }
         let all = Arc::make_mut(&mut self.state.bindings);
+        // A member renamed keeps its folder, whose checkout is read already.
+        let fresh = !all.iter().any(|b| b.folder == binding.folder);
+        let folder = binding.folder.clone();
         all.retain(|b| (b.workspace, &b.member) != (binding.workspace, &binding.member));
         all.push(binding);
+        if fresh {
+            self.read_checkouts(vec![folder]);
+        }
+    }
+
+    /// Reads in the background the checkout holding each of `folders` and
+    /// its `origin`'s address (HOST-2, HOST-4); a project's `origin`, read
+    /// already, is not read again.
+    fn read_checkouts(&self, folders: Vec<PathBuf>) {
+        if folders.is_empty() {
+            return;
+        }
+        let known = self.project_addresses();
+        let (git, tx) = (Arc::clone(&self.ports.git), self.internal_tx.clone());
+        crate::jobs::spawn(move || {
+            for folder in folders {
+                let checkout = git.working_tree(&folder).and_then(|root| {
+                    let address = match known.iter().find(|(path, _)| *path == root) {
+                        Some((_, address)) => address.clone(),
+                        None => repo_address(&git.origin(&root)?)?,
+                    };
+                    // As the user wrote the folder, not as git does (`C:/…`).
+                    let root = folder
+                        .ancestors()
+                        .find(|a| *a == root)
+                        .map_or(root.clone(), Path::to_path_buf);
+                    Some(Checkout { root, address })
+                });
+                let _ = tx.send(Internal::Checkout(folder, checkout));
+            }
+        });
+    }
+
+    /// The checkout holding bound folder `folder`, read.
+    pub(crate) fn checkout_read(&mut self, folder: PathBuf, checkout: Option<Checkout>) {
+        let all = Arc::make_mut(&mut self.state.checkouts);
+        match checkout {
+            Some(checkout) => _ = all.insert(folder, checkout),
+            None => _ = all.remove(&folder),
+        }
     }
 
     fn unbind(&mut self, workspace: ProjectId, member: &str) {

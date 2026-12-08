@@ -453,6 +453,56 @@ async fn the_user_binds_a_member_to_a_folder() {
     );
 }
 
+/// A folder the user binds has its checkout read by git: its root, however
+/// deep the folder or the member's own `folder`, and its `origin`'s
+/// address; a folder in no checkout has none (HOST-2, HOST-4).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bound_folder_s_checkout_is_read_by_git() {
+    let storage = Arc::new(FakeStorage::default());
+    let docs = storage
+        .add_project("league", Path::new("/docs/league"), 0)
+        .unwrap();
+    let files = Arc::new(FakeFiles::default());
+    files.put(
+        "/docs/league",
+        ProjectWorkspace {
+            members: vec![
+                member("api", Some("gitlab.com/acme/api"), Some("services/api")),
+                member("web", None, None),
+                member("notes", None, None),
+            ],
+            ..ProjectWorkspace::default()
+        },
+    );
+    let core = core_with(&storage, &files).await;
+    for (name, folder) in [
+        ("api", "/code/api"),
+        ("web", "/code/web/site"),
+        ("notes", "/elsewhere/notes"),
+    ] {
+        let bind = MemberChange::Bind(name.into(), folder.into());
+        core.send(Intent::Member(docs.id, bind));
+    }
+    let s = until(&core, "checkouts read", |s| s.checkouts.len() == 2).await;
+    let checkout = |root: &str, address: &str| crate::Checkout {
+        root: root.into(),
+        address: address.into(),
+    };
+    assert_eq!(
+        *s.checkouts,
+        HashMap::from([
+            (
+                PathBuf::from("/code/api"),
+                checkout("/code/api", "gitlab.com/acme/api")
+            ),
+            (
+                PathBuf::from("/code/web/site"),
+                checkout("/code/web", "gitlab.com/acme/web")
+            ),
+        ])
+    );
+}
+
 /// A file from a newer Leon, or one it cannot read, shows a notice; the
 /// project stays an ordinary one (PW-2).
 #[tokio::test(flavor = "multi_thread")]
