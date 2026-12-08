@@ -327,8 +327,9 @@ mod commits_tests {
     }
 
     /// Only what happened while the flow ran: a commit before it or after
-    /// it does not count, nor a file left uncommitted from before it; a
-    /// file modified during it does (git 2.55, run 2026-12-05).
+    /// it does not count, nor a file left uncommitted from before it or
+    /// modified after it ended; a file modified during it does, and one
+    /// modified now while it still runs (git 2.55, run 2026-12-05).
     #[test]
     fn changed_during_the_flow_only() {
         let dir = tempfile::tempdir().unwrap();
@@ -370,23 +371,36 @@ mod commits_tests {
             git.changed_during(&repo.join("worker"), during),
             Some((0, false))
         );
+        let modified = |file: &std::path::Path, secs: i64| {
+            let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs.cast_unsigned());
+            std::fs::File::options()
+                .write(true)
+                .open(file)
+                .unwrap()
+                .set_modified(at)
+                .unwrap();
+        };
         // Left uncommitted from before the flow.
         let old = repo.join("worker/old");
         std::fs::write(&old, "x").unwrap();
-        let five_hours_ago = std::time::UNIX_EPOCH
-            + std::time::Duration::from_secs((now - 5 * hour).cast_unsigned());
-        std::fs::File::options()
-            .write(true)
-            .open(&old)
-            .unwrap()
-            .set_modified(five_hours_ago)
-            .unwrap();
+        modified(&old, now - 5 * hour);
         assert_eq!(
             git.changed_during(&repo.join("worker"), during),
             Some((0, false))
         );
-        // Modified since the flow started.
-        std::fs::write(repo.join("worker/new"), "x").unwrap();
+        // Modified now: after the flow ended, or while it still runs.
+        let new = repo.join("worker/new");
+        std::fs::write(&new, "x").unwrap();
+        assert_eq!(
+            git.changed_during(&repo.join("worker"), during),
+            Some((0, false))
+        );
+        assert_eq!(
+            git.changed_during(&repo.join("worker"), (during.0, None)),
+            Some((0, true))
+        );
+        // Modified while the flow ran.
+        modified(&new, now - 2 * hour);
         assert_eq!(
             git.changed_during(&repo.join("worker"), during),
             Some((0, true))

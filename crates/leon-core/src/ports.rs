@@ -744,7 +744,7 @@ pub trait Git: Send + Sync + 'static {
     /// What changed in `dir` while a flow ran, from `since` to `until`
     /// (Unix milliseconds; `None`: up to now): how many commits of `HEAD`
     /// in that time changed something there, and whether a file there is
-    /// not committed, untracked ones too, and was modified since `since`
+    /// not committed, untracked ones too, and was modified in that time
     /// (PW-12, PW-15); `None` outside a repository. By time, never by
     /// author: agents commit as the user.
     fn changed_during(&self, dir: &Path, during: (i64, Option<i64>)) -> Option<(u32, bool)>;

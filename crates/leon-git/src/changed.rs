@@ -1,7 +1,6 @@
 //! What changed in a folder while a flow ran (PW-12, PW-15): the commits
 //! of `HEAD` there between its first message and its last activity, and
-//! whether a file there is not committed and was modified after it
-//! started. By time, never by author: agents commit as the user.
+//! whether a file there is not committed and was modified in that time. By time, never by author: agents commit as the user.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -11,7 +10,7 @@ use crate::run::{git, git_line};
 
 /// The commits made in `dir` from `since` to `until` (Unix milliseconds;
 /// `None`: up to now), and whether a file there is not committed and was
-/// modified since `since`; `None` outside a repository.
+/// modified in that time; `None` outside a repository.
 pub(crate) fn changed_during(
     path: Option<&OsString>,
     dir: &Path,
@@ -41,7 +40,7 @@ pub(crate) fn changed_during(
     let root = git_line(path, dir, &["rev-parse", "--show-toplevel"]).ok()?;
     let recent = paths(&output)
         .iter()
-        .any(|file| modified_since(&Path::new(&root).join(file), since));
+        .any(|file| modified_during(&Path::new(&root).join(file), (since, until)));
     Some((commits, recent))
 }
 
@@ -62,16 +61,16 @@ fn paths(output: &[u8]) -> Vec<String> {
     paths
 }
 
-/// Whether `file` was modified at or after `since`, Unix milliseconds; a
-/// file gone (deleted) by the time its folder, or the nearest one left,
-/// was.
-fn modified_since(file: &Path, since: i64) -> bool {
+/// Whether `file` was modified from `since` to `until`, Unix milliseconds
+/// (`None`: up to now); a file gone (deleted) by the time its folder, or
+/// the nearest one left, was.
+fn modified_during(file: &Path, (since, until): (i64, Option<i64>)) -> bool {
     file.ancestors()
         .find_map(|p| std::fs::symlink_metadata(p).ok())
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .and_then(|d| i64::try_from(d.as_millis()).ok())
-        .is_some_and(|ms| ms >= since)
+        .is_some_and(|ms| ms >= since && until.is_none_or(|u| ms <= u))
 }
 
 #[cfg(test)]

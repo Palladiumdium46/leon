@@ -1007,8 +1007,8 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   `git status --porcelain -z --untracked-files=all -- .`; `@<seconds>`
   checked with git 2.55, 2026-12-05) finds commits made while the flow
   ran, from its first message to its last activity (`Flow::updated_at`,
-  open while a turn of it runs), or a file not committed modified since
-  it started (its modification time; a deleted one's folder's). By time,
+  open while a turn of it runs), or a file not committed modified in that
+  time (its modification time; a deleted one's folder's). By time,
   never by author: agents commit as the user. `Touch::Changed` keeps the
   most commits one place got; checked when a conversation entered a place
   and nothing
