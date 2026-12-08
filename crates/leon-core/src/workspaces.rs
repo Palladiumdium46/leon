@@ -144,6 +144,7 @@ impl Core {
     /// A folder added as a member, read: it joins the members, named
     /// after its folder, and is bound to it here.
     pub(crate) fn member_found(&mut self, found: Found) {
+        self.read_members_now(found.workspace);
         let Some(w) = self.state.workspaces.get(&found.workspace) else {
             return;
         };
@@ -172,6 +173,7 @@ impl Core {
     /// The user changes member `name` of `workspace` into `member`: its
     /// name, role or group (PW-4). Its folder here follows a new name.
     fn edit_member(&mut self, workspace: ProjectId, name: &str, member: Member) {
+        self.read_members_now(workspace);
         let Some(w) = self.state.workspaces.get(&workspace) else {
             return;
         };
@@ -221,6 +223,7 @@ impl Core {
 
     /// The user takes member `name` out of `workspace`.
     fn remove_member(&mut self, workspace: ProjectId, name: &str) {
+        self.read_members_now(workspace);
         let Some(w) = self.state.workspaces.get(&workspace) else {
             return;
         };
@@ -232,6 +235,14 @@ impl Core {
             .collect();
         if self.write_members(workspace, members) {
             self.unbind(workspace, name);
+        }
+    }
+
+    /// Reads `workspace`'s shared file again now, before its members are
+    /// written whole: a pull or a hand edit may have added one since.
+    fn read_members_now(&mut self, workspace: ProjectId) {
+        if let Some(project) = self.state.project(workspace).cloned() {
+            self.read_workspaces_now(&[project]);
         }
     }
 

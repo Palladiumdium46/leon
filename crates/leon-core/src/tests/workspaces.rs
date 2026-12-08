@@ -503,6 +503,66 @@ async fn a_bound_folder_s_checkout_is_read_by_git() {
     );
 }
 
+/// A member a pull or a hand edit added to the shared file while Leon ran
+/// is kept when the user edits, removes or adds one (PW-2, PW-4).
+#[tokio::test(flavor = "multi_thread")]
+async fn members_added_on_disk_are_kept_when_one_is_changed() {
+    let storage = Arc::new(FakeStorage::default());
+    let docs = storage
+        .add_project("league", Path::new("/docs/league"), 0)
+        .unwrap();
+    let files = Arc::new(FakeFiles::default());
+    let with = |names: &[&str]| ProjectWorkspace {
+        members: names.iter().map(|n| member(n, None, None)).collect(),
+        ..ProjectWorkspace::default()
+    };
+    files.put("/docs/league", with(&["notes"]));
+    let core = core_with(&storage, &files).await;
+    until(&core, "read", |s| s.workspaces.contains_key(&docs.id)).await;
+    let on_disk = || -> Vec<String> {
+        let w = files.read(Path::new("/docs/league")).unwrap().unwrap();
+        w.members.into_iter().map(|m| m.name).collect()
+    };
+
+    files.put("/docs/league", with(&["notes", "billing"]));
+    let edit = MemberChange::Edit {
+        name: "notes".into(),
+        member: member("wiki", None, None),
+    };
+    core.send(Intent::Member(docs.id, edit));
+    until(&core, "edited", |s| {
+        s.workspaces[&docs.id]
+            .members
+            .iter()
+            .any(|m| m.name == "wiki")
+    })
+    .await;
+    assert_eq!(on_disk(), ["wiki", "billing"]);
+
+    files.put("/docs/league", with(&["wiki", "billing", "crm"]));
+    core.send(Intent::Member(docs.id, MemberChange::Remove("wiki".into())));
+    until(&core, "removed", |s| {
+        s.workspaces[&docs.id]
+            .members
+            .iter()
+            .all(|m| m.name != "wiki")
+    })
+    .await;
+    assert_eq!(on_disk(), ["billing", "crm"]);
+
+    files.put("/docs/league", with(&["billing", "crm", "dash"]));
+    let worker = PathBuf::from("/code/api/services/worker");
+    core.send(Intent::Member(docs.id, MemberChange::Add(worker)));
+    until(&core, "added", |s| {
+        s.workspaces[&docs.id]
+            .members
+            .iter()
+            .any(|m| m.name == "worker")
+    })
+    .await;
+    assert_eq!(on_disk(), ["billing", "crm", "dash", "worker"]);
+}
+
 /// A file from a newer Leon, or one it cannot read, shows a notice; the
 /// project stays an ordinary one (PW-2).
 #[tokio::test(flavor = "multi_thread")]

@@ -837,7 +837,10 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   without asking each member not bound yet whose repository is a
   project's `origin`, in any case
   (`leon_domain::bind_by_origin`, never by name). The user adds, edits,
-  removes and binds members with `Intent::Member` (`MemberChange`). A
+  removes and binds members with `Intent::Member` (`MemberChange`); an
+  edit, a removal and a folder added read the shared file again first
+  (`read_members_now`), so a member a pull or a hand edit added since is
+  written back with the rest. A
   member renamed takes its profile and what is known about it
   (`workspaces/rename.rs`, I50): `projects/<old>.md` becomes
   `projects/<new>.md` (`WorkspaceFiles::rename_profile`, never over a file
