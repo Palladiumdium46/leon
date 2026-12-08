@@ -25,8 +25,10 @@ struct Composer(Entity<Workspace>);
 
 impl Render for Composer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.0
-            .update(cx, |w, cx| w.render_composer(SHOWN, None, window, cx))
+        self.0.update(cx, |w, cx| {
+            let shown = w.current_conversation().unwrap_or(SHOWN);
+            w.render_composer(shown, None, window, cx)
+        })
     }
 }
 
@@ -164,7 +166,7 @@ fn tab_goes_round_the_answer_boxes_and_the_message_box(cx: &mut TestAppContext) 
 fn questions_out_of_sight_are_counted_above_and_below(cx: &mut TestAppContext) {
     let (view, _core, cx) = open_with(cx, 8);
     let fold = |cx: &mut VisualTestContext| {
-        cx.update(|_, cx| out_of_sight(&view.read(cx).sheets.scroll, 8))
+        cx.update(|_, cx| out_of_sight(&view.read(cx).sheets.scrolls[&SHOWN], 8))
     };
     let (above, below) = fold(cx);
     assert_eq!(above, 0);
@@ -179,12 +181,49 @@ fn questions_out_of_sight_are_counted_above_and_below(cx: &mut TestAppContext) {
     assert_eq!(below, 0);
 }
 
+/// Each conversation's sheet keeps its own scroll: another one, with as
+/// many questions, opens at its first; back on the first, it is where it was.
+#[gpui::test]
+fn each_conversation_s_sheet_scrolls_on_its_own(cx: &mut TestAppContext) {
+    let (view, _core, cx) = open_with(cx, 8);
+    let other = ConversationId(4);
+    view.update(cx, |w, _| {
+        let snapshot = Arc::make_mut(&mut w.snapshot);
+        Arc::make_mut(&mut snapshot.flows)[0]
+            .conversations
+            .push(other);
+        let conversations = Arc::make_mut(&mut snapshot.conversations);
+        let mut s = conversations[&SHOWN].clone();
+        s.conversation.id = other;
+        conversations.insert(other, s);
+    });
+    let above = |id, cx: &mut VisualTestContext| {
+        cx.update(|_, cx| out_of_sight(&view.read(cx).sheets.scrolls[&id], 8).0)
+    };
+    let show = |id, cx: &mut VisualTestContext| {
+        view.update(cx, |w, _| {
+            w.tabs.insert(FlowId(1), Tab::Conversation(id));
+        });
+        draw(cx);
+        draw(cx);
+    };
+    focus(&view, 7, cx);
+    cx.simulate_keystrokes("tab");
+    draw(cx);
+    draw(cx);
+    assert!(above(SHOWN, cx) > 0, "the first sheet scrolled down");
+    show(other, cx);
+    assert_eq!(above(other, cx), 0, "the other opens at its first question");
+    show(SHOWN, cx);
+    assert!(above(SHOWN, cx) > 0, "the first is where it was");
+}
+
 /// The scrollbar sits in the card's padding at the right of the questions:
 /// dragging its thumb down scrolls them, and the counts follow.
 #[gpui::test]
 fn dragging_the_scrollbar_scrolls_the_questions(cx: &mut TestAppContext) {
     let (view, _core, cx) = open_with(cx, 8);
-    let area = cx.update(|_, cx| view.read(cx).sheets.scroll.bounds());
+    let area = cx.update(|_, cx| view.read(cx).sheets.scrolls[&SHOWN].bounds());
     // The thumb: 4 in from the bar's right, 12 past the area's.
     let x = area.right() + px(5.);
     let (from, to) = (area.top() + px(10.), area.bottom() - px(2.));
@@ -196,7 +235,7 @@ fn dragging_the_scrollbar_scrolls_the_questions(cx: &mut TestAppContext) {
     draw(cx);
     draw(cx);
     let (shift, (above, below)) = cx.update(|_, cx| {
-        let scroll = &view.read(cx).sheets.scroll;
+        let scroll = &view.read(cx).sheets.scrolls[&SHOWN];
         (scroll.offset().y, out_of_sight(scroll, 8))
     });
     assert!(shift < px(0.), "the questions scrolled");
@@ -221,7 +260,7 @@ fn tab_into_a_tall_question_shows_its_answer_box(cx: &mut TestAppContext) {
     draw(cx);
     draw(cx);
     let (bottom, area, taller) = cx.update(|_, cx| {
-        let scroll = &view.read(cx).sheets.scroll;
+        let scroll = &view.read(cx).sheets.scrolls[&SHOWN];
         let (area, block) = (scroll.bounds(), scroll.bounds_for_item(1));
         let block = block.unwrap_or_else(|| unreachable!("laid out"));
         (

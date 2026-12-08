@@ -119,7 +119,8 @@ impl Workspace {
             .child(pane_header(page.title.clone(), Some(subtitle)))
             .child(
                 div()
-                    .id("workspace-page")
+                    // Each Project workspace's page scrolls on its own.
+                    .id(SharedString::from(format!("workspace-page-{}", id.0)))
                     .flex_1()
                     .overflow_y_scroll()
                     .child(centered(

@@ -27,12 +27,12 @@ pub(crate) struct Answering {
     _changed: Subscription,
 }
 
-/// The answers being written, by conversation and question number; the
-/// sheet shown scrolls with `scroll`.
+/// The answers being written, by conversation and question number; each
+/// conversation's sheet scrolls on its own.
 #[derive(Default)]
 pub(crate) struct Sheets {
     answers: HashMap<ConversationId, BTreeMap<u32, Answering>>,
-    scroll: ScrollHandle,
+    scrolls: HashMap<ConversationId, ScrollHandle>,
 }
 
 /// How a row or a box says how many questions wait: "3 questions for you".
@@ -85,6 +85,7 @@ impl Workspace {
             // All answered or skipped: a question asked again later starts
             // empty, never with an answer already sent.
             self.sheets.answers.remove(&s.conversation.id);
+            self.sheets.scrolls.remove(&s.conversation.id);
             return None;
         }
         Some(self.asked_sheet(s.conversation.id, &s.asked, window, cx))
@@ -231,7 +232,9 @@ impl Workspace {
         };
         if let Some(number) = numbers.get(next) {
             sheet[number].words.focus_handle(cx).focus(window, cx);
-            scroll_to_answer(&self.sheets.scroll, next);
+            if let Some(scroll) = self.sheets.scrolls.get(&conversation) {
+                scroll_to_answer(scroll, next);
+            }
         } else {
             self.composer.focus_handle(cx).focus(window, cx);
         }
@@ -290,6 +293,7 @@ impl Workspace {
             return;
         };
         self.sync_sheet(conversation, &asked, window, cx);
+        let scroll = self.sheets.scrolls.entry(conversation).or_default().clone();
         let Some(sheet) = self.sheets.answers.get_mut(&conversation) else {
             return;
         };
@@ -306,17 +310,21 @@ impl Workspace {
             }
             if *number == focus {
                 a.words.focus_handle(cx).focus(window, cx);
-                scroll_to_answer(&self.sheets.scroll, ix);
+                scroll_to_answer(&scroll, ix);
             }
         }
     }
 
-    /// Drops the answers of conversations gone.
+    /// Drops the answers of conversations gone, and their sheets' scroll.
     pub(crate) fn prune_sheets(&mut self) {
         let conversations = &self.snapshot.conversations;
-        self.sheets
+        let sheets = &mut self.sheets;
+        sheets
             .answers
             .retain(|id, _| conversations.get(id).is_some_and(|s| !s.asked.is_empty()));
+        sheets
+            .scrolls
+            .retain(|id, _| sheets.answers.contains_key(id));
     }
 }
 

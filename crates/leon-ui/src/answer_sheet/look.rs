@@ -38,7 +38,8 @@ impl Workspace {
                 }));
             }
         }
-        let (count, scroll) = (asked.len(), self.sheets.scroll.clone());
+        let scroll = self.sheets.scrolls.entry(conversation).or_default().clone();
+        let count = asked.len();
         let shown = out_of_sight(&scroll, count);
         let (above, below) = shown;
         sheet_card(sheet_header(count, given.len()))
@@ -49,13 +50,16 @@ impl Workspace {
                     // (a scroll to a focused answer, a box grown, the
                     // scrollbar dragged) changes them, one more frame shows
                     // them right.
-                    .on_children_prepainted(move |_, window, _| {
-                        if out_of_sight(&scroll, count) != shown {
-                            window.request_animation_frame();
+                    .on_children_prepainted({
+                        let scroll = scroll.clone();
+                        move |_, window, _| {
+                            if out_of_sight(&scroll, count) != shown {
+                                window.request_animation_frame();
+                            }
                         }
                     })
                     .id("sheet-questions")
-                    .track_scroll(&self.sheets.scroll)
+                    .track_scroll(&scroll)
                     // Long, it scrolls: the transcript stays in sight.
                     .max_h(theme::rem(320.))
                     .overflow_y_scroll()
@@ -65,7 +69,7 @@ impl Workspace {
                     .flex_col()
                     .gap_3()
                     .children(blocks),
-                &self.sheets.scroll,
+                &scroll,
             ))
             .children(more(below, "below"))
             .child(self.sheet_footer(conversation, given.len(), cx))
