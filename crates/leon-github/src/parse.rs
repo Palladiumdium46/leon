@@ -44,19 +44,21 @@ pub(crate) fn branch_checks(json: &str) -> Result<Vec<leon_domain::Check>, serde
     ))
 }
 
-/// The repositories of `gh api --paginate user/repos`: one JSON array per
-/// page, one after the other (HOST-2).
-pub(crate) fn repositories(pages: &str) -> Result<Vec<leon_domain::Repository>, serde_json::Error> {
+/// The repositories of `gh api --paginate user/repos --jq '.[] | …'`: one
+/// `{full_name, description}` object a line, every page's in turn (HOST-2).
+pub(crate) fn repositories(lines: &str) -> Result<Vec<leon_domain::Repository>, serde_json::Error> {
     let mut repos = Vec::new();
-    for page in serde_json::Deserializer::from_str(pages).into_iter::<Value>() {
-        repos.extend(page?.as_array().into_iter().flatten().filter_map(|r| {
-            let repo = text(&r["full_name"])?;
-            crate::query::owner_and_name(&repo)?;
-            Some(leon_domain::Repository {
+    for r in serde_json::Deserializer::from_str(lines).into_iter::<Value>() {
+        let r = r?;
+        let Some(repo) = text(&r["full_name"]) else {
+            continue;
+        };
+        if crate::query::owner_and_name(&repo).is_some() {
+            repos.push(leon_domain::Repository {
                 description: text(&r["description"]).unwrap_or_default(),
                 repo,
-            })
-        }));
+            });
+        }
     }
     Ok(repos)
 }

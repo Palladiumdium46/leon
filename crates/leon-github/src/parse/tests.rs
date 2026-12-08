@@ -472,32 +472,34 @@ fn a_pull_requests_diff_from_github() {
     assert_eq!(readme.status, leon_domain::FileStatus::Modified);
 }
 
-/// HOST-2: every repository the user is a member of, two pages as `gh api
-/// --paginate` prints them. Shaped as GitHub's REST docs show `GET
-/// /user/repos` (read 2026-12-05); ⚠️ not recorded: no `gh` here.
+/// HOST-2: every repository the user is a member of, one object a line as
+/// `gh api --paginate … --jq` prints them, whatever page each was on.
+/// Recorded with gh 2.106.1 on 2026-12-08 (one repository, scrubbed); the
+/// lines after it are made up in the same shape.
 #[test]
-fn repositories_over_pages() {
-    let page = |names: &[&str]| {
-        serde_json::Value::Array(
-            names
-                .iter()
-                .map(|n| {
-                    json!({ "id": 1, "full_name": n, "name": "x", "private": true,
-                    "html_url": format!("https://github.com/{n}"), "description": null,
-                    "owner": { "login": "acme" }, "clone_url": "", "ssh_url": "" })
-                })
-                .collect(),
-        )
-    };
-    let text = format!(
-        "{}\n{}",
-        page(&["acme/api", "acme/web"]),
-        page(&["other-org/tools", "not-a-repo"])
+fn repositories_one_a_line() {
+    let recorded = include_str!("../../fixtures/gh/2.106.1/my-repositories.jsonl");
+    let made_up = concat!(
+        r#"{"description":null,"full_name":"acme/web"}"#,
+        "\n",
+        r#"{"description":"Tools","full_name":"other-org/tools"}"#,
+        "\n",
+        r#"{"description":"","full_name":"not-a-repo"}"#,
+        "\n",
     );
-    let repos = super::repositories(&text).unwrap();
-    let names: Vec<&str> = repos.iter().map(|r| r.repo.as_str()).collect();
-    assert_eq!(names, ["acme/api", "acme/web", "other-org/tools"]);
-    assert_eq!(repos[0].description, "");
+    let repos = super::repositories(&format!("{recorded}{made_up}")).unwrap();
+    let rows: Vec<(&str, &str)> = repos
+        .iter()
+        .map(|r| (r.repo.as_str(), r.description.as_str()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("octocat/hello-world", "My first repository on GitHub!"),
+            ("acme/web", ""),
+            ("other-org/tools", "Tools"),
+        ]
+    );
     assert_eq!(super::repositories("").unwrap(), []);
 }
 

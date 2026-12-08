@@ -669,8 +669,10 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
 - Repositories (HOST-2 to HOST-4, I48): `GitHub::my_repositories` lists
   those the user is a member of on each host whose CLI is logged in — on
   GitHub `gh api --paginate user/repos?affiliation=owner,collaborator,
-  organization_member` (GitHub's REST docs, 2026-12-05; ⚠️ not run, no
-  `gh` here), its pages one JSON array after the other; on GitLab `glab
+  organization_member --jq '.[] | {full_name, description}'` (GitHub's
+  REST docs, 2026-12-05; run with gh 2.106.1 on 2026-12-08), `--jq`
+  applied page by page so only what Leon reads comes back, one object a
+  line, far below the output limit for thousands; on GitLab `glab
   repo list --member --output json`, 100 a page, with `GITLAB_HOST` naming
   each host logged in (run 2026-12-05) — read from both hosts with the
   lists' rule (`hosts::on_both`) into `Snapshot::repositories`. One is

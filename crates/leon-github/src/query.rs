@@ -158,12 +158,16 @@ pub(crate) fn pull_request_diff(repo: &str, number: u64) -> Vec<String> {
 /// list` lists only what one user or organization owns (GitHub CLI manual,
 /// read 2026-12-05); GitHub's REST "List repositories for the authenticated
 /// user", `GET /user/repos` with `affiliation`, gives them all (GitHub REST
-/// API docs, read 2026-12-05). ⚠️ not run: no `gh` here.
+/// API docs, read 2026-12-05). `--jq` keeps, page by page, only what Leon
+/// reads, one object a line, so thousands of repositories stay far below
+/// the output limit. Run with gh 2.106.1 on 2026-12-08.
 pub(crate) fn my_repositories() -> Vec<String> {
     owned([
         "api",
         "--paginate",
         "user/repos?affiliation=owner,collaborator,organization_member&per_page=100",
+        "--jq",
+        ".[] | {full_name, description}",
     ])
 }
 
@@ -460,6 +464,7 @@ mod tests {
         assert!(
             list[2].starts_with("user/repos?affiliation=owner,collaborator,organization_member")
         );
+        assert_eq!(list[3..], ["--jq", ".[] | {full_name, description}"]);
         let into = std::path::Path::new("/src/api");
         assert_eq!(
             super::clone("acme/api", into),
