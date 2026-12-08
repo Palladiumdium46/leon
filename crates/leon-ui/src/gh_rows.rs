@@ -277,7 +277,7 @@ fn job(id: String, check: &leon_domain::Check) -> AnyElement {
             .on_click(move |_, _, cx| {
                 // Not also a click on the row, which opens the details.
                 cx.stop_propagation();
-                cx.open_url(&url);
+                crate::links::open_web(&url, cx);
             })
             .into_any_element(),
         None => name.into_any_element(),

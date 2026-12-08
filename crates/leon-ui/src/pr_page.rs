@@ -332,7 +332,7 @@ pub(crate) fn check_row(ix: usize, check: &Check) -> Div {
                 .on_click(move |_, _, cx| {
                     // Not the card around it, which opens the drawer.
                     cx.stop_propagation();
-                    cx.open_url(&url);
+                    crate::links::open_web(&url, cx);
                 })
         });
     div()

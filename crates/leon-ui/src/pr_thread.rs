@@ -241,7 +241,7 @@ impl Workspace {
                     .cursor_pointer()
                     .child(icon(Icon::External, theme::accent(), 12.))
                     .child("GitHub")
-                    .on_click(move |_, _, cx| cx.open_url(&url)),
+                    .on_click(move |_, _, cx| crate::links::open_web(&url, cx)),
             )
     }
 

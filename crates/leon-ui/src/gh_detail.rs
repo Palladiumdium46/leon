@@ -185,7 +185,7 @@ pub(crate) fn github_link(url: String) -> AnyElement {
         Icon::External,
         "Open on GitHub",
         move |_, _, cx| {
-            cx.open_url(&url);
+            crate::links::open_web(&url, cx);
         },
     )
 }

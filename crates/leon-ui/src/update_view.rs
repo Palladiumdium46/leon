@@ -124,7 +124,7 @@ fn notes(release: &Release, cx: &mut Context<Workspace>) -> AnyElement {
     button(
         "update-notes",
         "Release notes",
-        cx.listener(move |_, _, _, cx| cx.open_url(&page)),
+        cx.listener(move |_, _, _, cx| crate::links::open_web(&page, cx)),
     )
     .into_any_element()
 }
