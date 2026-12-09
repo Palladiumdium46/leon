@@ -3,6 +3,15 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.14.0
+
+- **Selection menu**: select text in a conversation or an issue or pull request to quote it in your message ("Comment") or copy it.
+- **Message box**: shows markdown as you type (quotes, bold, code, headings); the line the caret is on stays as typed.
+- **CLI questions**: type your own answer in the question card when none of the options fits.
+- **Power-ups**: Jet pack, Dash, Glide, wall slide, double jump, higher jump and Small now spark in colour.
+- **Leon**: the higher jump or an upward dash goes through a paragraph when it is high enough to clear it.
+- **Text fields**: no longer outlined in blue when focused.
+
 ## v0.13.4
 
 - **Leon**: runs across a table's columns: the empty filled spacers between them are no longer walls.

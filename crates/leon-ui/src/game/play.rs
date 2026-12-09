@@ -7,13 +7,15 @@ use gpui::Scene;
 
 use super::body::Powers;
 use super::build::{Builder, Prim};
-use super::fx::{Fx, GHOST_SPEED, Ghost};
+use std::f32::consts::PI;
+
+use super::fx::{Emitter, Fx, GHOST_SPEED, Ghost};
 use super::ground::Ground;
 use super::pose::{Pose, Shape, State};
 use super::rect::Rect;
 use super::scene::{self, Shapes};
 use super::tuning::{MAX_FRAME, RUN};
-use super::world::{Event, NEXT_GOAL, World};
+use super::world::{Event, NEXT_GOAL, Power, World};
 use crate::game::Weight;
 
 /// How long a destination takes to pop in, and to celebrate once reached.
@@ -126,10 +128,15 @@ impl Play {
     /// Moves everything on by a frame of `seconds`.
     pub(crate) fn advance(&mut self, seconds: f32) {
         let seconds = seconds.clamp(0., MAX_FRAME);
+        let side = self.world.body.side();
         self.world.frame(seconds, &self.ground);
         let now = self.world.clock;
         let middle = self.world.body.rect().centre();
         self.fx.react(&self.world.events, now, middle);
+        // Shrunk or grown back: a sparkle all round.
+        if (self.world.body.side() - side).abs() > f32::EPSILON {
+            self.fx.burst(now, middle, Power::Small, 12, (0., PI));
+        }
         let body = &self.world.body;
         self.pose
             .react(&self.world.events, now, (body.facing, body.grounded()));
@@ -140,6 +147,7 @@ impl Play {
             born: now,
             at: self.world.drawn_at(),
             shape: self.shape(),
+            dash: body.dashing(),
         });
         let running = body.grounded() && body.vx.abs() > 0.9 * RUN;
         let (half, feet) = (body.side() / 2., body.y + body.side());
@@ -152,7 +160,22 @@ impl Play {
         } else {
             running.then_some((body.x + half - body.facing * 4., feet))
         };
-        self.fx.trail(now, ghost, puff);
+        let power = if body.dashing() {
+            Some(Power::Dash)
+        } else if body.jetting() {
+            Some(Power::Jet)
+        } else if body.gliding() {
+            Some(Power::Glide)
+        } else {
+            body.sliding().then_some(Power::Wall)
+        };
+        let sparks = power.map(|power| Emitter {
+            power,
+            middle: body.rect().centre(),
+            half,
+            facing: body.facing,
+        });
+        self.fx.trail(now, ghost, puff, sparks);
     }
 
     /// Whether the square is hidden: under a drawer's or a dialog's

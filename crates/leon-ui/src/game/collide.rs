@@ -68,8 +68,15 @@ pub(crate) fn across(ground: &Ground, body: Rect, dx: f32) -> (Rect, bool) {
 /// `body` moved up or down by `dy`, and what it met. Rising, `room` is how
 /// much higher its jump can still take it: a head under a line or a box
 /// slips past its corner by `CORNER` at most, else goes up through it when
-/// the square fits on top of it within `room`, else bumps.
-pub(crate) fn upright(ground: &Ground, body: Rect, dy: f32, room: f32) -> (Rect, Upright) {
+/// the square fits on top of it within `room` — with `stack` (the higher
+/// jump, a dash), on top of all that is stacked right over it too, too close to
+/// stand between, as a paragraph's lines — else bumps.
+pub(crate) fn upright(
+    ground: &Ground,
+    body: Rect,
+    dy: f32,
+    (room, stack): (f32, bool),
+) -> (Rect, Upright) {
     if dy == 0. {
         return (body, Upright::Moved);
     }
@@ -93,12 +100,20 @@ pub(crate) fn upright(ground: &Ground, body: Rect, dy: f32, room: f32) -> (Rect,
             }
         }
     }
-    let on_top = Rect {
+    // On top of what it hit, or, where more is in the way (a paragraph's
+    // next line, closer than the square is tall), on top of all of it.
+    let mut on_top = Rect {
         y: hit.y - body.h,
         ..body
     };
-    if body.y - on_top.y <= room && !ground.hits(&on_top) {
-        return (body.shifted(0., dy), Upright::Through(on_top.y));
+    while body.y - on_top.y <= room {
+        let mut over: Option<f32> = None;
+        ground.each_overlapping(&on_top, |r| over = Some(over.map_or(r.y, |y| y.min(r.y))));
+        match over {
+            None => return (body.shifted(0., dy), Upright::Through(on_top.y)),
+            Some(y) if stack => on_top.y = y - body.h,
+            Some(_) => break,
+        }
     }
     (body.shifted(0., moved), Upright::Bumped)
 }

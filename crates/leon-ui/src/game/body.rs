@@ -250,7 +250,7 @@ impl Body {
             self.jetting = false;
         }
         let speed = self.vy;
-        self.travel(input, ground);
+        self.travel(input, ground, powers.high);
         let was = self.grounded;
         self.support = ground
             .support(&self.rect())
@@ -367,7 +367,9 @@ impl Body {
     }
 
     /// Moves it by its speed for a step, against the ground.
-    fn travel(&mut self, input: Input, ground: &Ground) {
+    /// With the higher jump (`high`) or dashing, up through a paragraph's
+    /// lines together.
+    fn travel(&mut self, input: Input, ground: &Ground, high: bool) {
         let (moved, blocked) = collide::across(ground, self.rect(), self.vx * STEP);
         (self.x, self.y) = (moved.x, moved.y);
         if blocked {
@@ -383,7 +385,8 @@ impl Body {
             }
             return;
         }
-        let (moved, met) = collide::upright(ground, self.rect(), dy, self.room(input));
+        let stack = high || self.dash.is_some();
+        let (moved, met) = collide::upright(ground, self.rect(), dy, (self.room(input), stack));
         (self.x, self.y) = (moved.x, moved.y);
         match met {
             Upright::Moved => {}

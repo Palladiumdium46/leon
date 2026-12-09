@@ -369,6 +369,9 @@ pub enum BackendEvent {
         detail: String,
         /// Possible answers, first one recommended.
         options: Vec<String>,
+        /// An answer the user types reaches the agent as it is; else the
+        /// card is declined and the typed answer sent as the next message.
+        typed: bool,
     },
     /// The turn ended.
     TurnEnded {

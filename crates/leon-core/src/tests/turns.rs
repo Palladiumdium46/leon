@@ -184,6 +184,7 @@ async fn stop_and_questions_reach_the_cli() {
             title: "Run it?".into(),
             detail: "rm -rf build".into(),
             options: vec!["Allow once".into(), "Deny".into()],
+            typed: false,
         },
     );
     let s = until(&h.core, "needs input", |s| {

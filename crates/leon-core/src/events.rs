@@ -73,6 +73,7 @@ pub(crate) fn apply(core: &mut Core, id: ConversationId, event: BackendEvent) {
             title,
             detail,
             options,
+            typed,
         } => asked(
             core,
             id,
@@ -81,6 +82,7 @@ pub(crate) fn apply(core: &mut Core, id: ConversationId, event: BackendEvent) {
                 title,
                 detail,
                 options,
+                typed,
             },
         ),
         BackendEvent::TurnEnded { stopped, usage } => {

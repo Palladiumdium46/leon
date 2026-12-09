@@ -119,8 +119,10 @@ pub(crate) struct Pickup {
 /// Something that happened in a frame; `at` is the square's feet.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Event {
+    /// Jumped off the ground; `high` with the higher jump.
     Jumped {
         at: (f32, f32),
+        high: bool,
     },
     Doubled {
         at: (f32, f32),

@@ -54,6 +54,7 @@ impl Permission {
             title,
             detail,
             options: names,
+            typed: false,
         };
         let permission = Self {
             rpc_id: rpc_id.clone(),

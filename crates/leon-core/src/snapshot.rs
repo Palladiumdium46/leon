@@ -253,6 +253,9 @@ pub struct Question {
     pub detail: String,
     /// Possible answers, first one recommended.
     pub options: Vec<String>,
+    /// An answer the user types reaches the agent as it is; else the card
+    /// is declined and the typed answer sent as the next message.
+    pub typed: bool,
 }
 
 /// A transcript: saved entries plus the agent's message being written.

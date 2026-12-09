@@ -32,6 +32,8 @@ mod follow;
 #[cfg(test)]
 mod fuzz_tests;
 mod fx;
+#[cfg(test)]
+mod fx_tests;
 mod ground;
 mod hud;
 mod input;

@@ -500,7 +500,8 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   2.5 s plus its way across and up or down at 220 px/s, 2 % less per
   point past 10, never under 3 s; counted in steps, so hit-stops and an
   inactive window pause it), `game/fx.rs` (dust, confetti, rings, afterimages, a
-  power's name: fixed buffers, closed-form motion on the game's clock),
+  power's name: fixed buffers, closed-form motion on the game's clock;
+  `game/fx/sparks.rs` the sparks a power throws, at work and at its move),
   `game/pose.rs` (squash and stretch springs, lean, drift, breathing,
   eyes, flips). `game/play.rs` runs a frame and holds what it draws,
   shared with the paint closure (`Rc<RefCell<…>>`, nothing cloned per

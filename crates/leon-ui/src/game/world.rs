@@ -261,7 +261,10 @@ impl World {
         let r = self.body.rect();
         let at = (r.x + r.w / 2., r.bottom());
         let happened = [
-            moves.jumped.then_some(Event::Jumped { at }),
+            moves.jumped.then_some(Event::Jumped {
+                at,
+                high: powers.high,
+            }),
             moves.double.then_some(Event::Doubled { at }),
             moves.kicked.map(|side| Event::Kicked { at, side }),
             moves.landed.map(|impact| Event::Landed { at, impact }),

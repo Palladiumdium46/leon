@@ -147,6 +147,12 @@ fn it_goes_up_through_ground_only_where_it_can_land_on_top() {
     let paragraph = Rect::new(0., 200., 800., 152.);
     let tight = [line, Rect::new(0., 320., 800., 12.)];
     let high_line = Rect::new(0., 250., 800., 12.);
+    // A paragraph's lines, 4 apart, the last at 340: `n` of them.
+    let lines = |n: u8| -> Vec<Rect> {
+        (0..n)
+            .map(|k| Rect::new(0., 340. - 16. * f32::from(k), 800., 12.))
+            .collect()
+    };
     let high = Powers {
         high: true,
         ..Powers::default()
@@ -155,7 +161,7 @@ fn it_goes_up_through_ground_only_where_it_can_land_on_top() {
         double: true,
         ..Powers::default()
     };
-    let cases: [Case; 6] = [
+    let cases: [Case; 9] = [
         // One line above the head: through it, standing on it.
         ("a line", vec![line], Powers::default(), None, 340. - SIDE),
         // A paragraph too tall to clear: a bump, back on the floor.
@@ -174,11 +180,36 @@ fn it_goes_up_through_ground_only_where_it_can_land_on_top() {
             None,
             200. - SIDE,
         ),
-        // Two lines a gap smaller than the square apart: a bump.
+        // Two lines a gap smaller than the square apart, as a
+        // paragraph's: a bump; the higher jump goes through both, onto
+        // the top one.
         (
-            "a tight gap",
+            "two lines",
             tight.to_vec(),
             Powers::default(),
+            None,
+            ON_FLOOR,
+        ),
+        (
+            "two lines, higher jump",
+            tight.to_vec(),
+            high,
+            None,
+            320. - SIDE,
+        ),
+        // Seven lines: through them with the higher jump; thirteen are
+        // higher than even it reaches: a bump.
+        (
+            "seven lines, higher jump",
+            lines(7),
+            high,
+            None,
+            244. - SIDE,
+        ),
+        (
+            "thirteen lines, higher jump",
+            lines(13),
+            high,
             None,
             ON_FLOOR,
         ),

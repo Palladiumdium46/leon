@@ -152,6 +152,7 @@ fn conversation(
                      /code/api-fix/sync\n/code/api-fix/log"
                 .into(),
             options: strings(&["Allow once", "Always allow", "Deny"]),
+            typed: false,
         }),
         suggestions: if id == 3 {
             strings(&["Run the tests", "Open a draft PR"])

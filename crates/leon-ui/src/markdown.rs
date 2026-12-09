@@ -288,9 +288,12 @@ pub(crate) fn hard_breaks(text: &str) -> String {
         let next_text = lines
             .get(i + 1)
             .is_some_and(|l| !l.trim().is_empty() && !is_fence(l));
+        let quote = |l: &str| l.trim_start().starts_with('>');
+        let quote_ends = quote(line) && lines.get(i + 1).is_some_and(|l| !quote(l));
         if !fenced && !fence && !line.trim().is_empty() && next_text {
-            // Two spaces: a hard break, and nothing where a block ends.
-            out.push_str("  ");
+            // Two spaces: a hard break, and nothing where a block ends; a
+            // line typed right after a quote starts a paragraph of its own.
+            out.push_str(if quote_ends { "\n" } else { "  " });
         }
         if fence {
             fenced = !fenced;
@@ -319,6 +322,8 @@ mod tests {
                 "run:\n```sh\nls\npwd\n```\ndone",
             ),
             ("- a\n- b", "- a  \n- b"),
+            // A line typed right after a quote is not part of it.
+            ("> a\n> b\nyes", "> a  \n> b\n\nyes"),
         ];
         for (text, expected) in cases {
             assert_eq!(hard_breaks(text), expected, "{text:?}");

@@ -1050,8 +1050,16 @@ impl Core {
         }
     }
 
+    /// Answers a card with one of its options or with what the user typed
+    /// (CONV-9); a typed answer the CLI cannot take declines the card and
+    /// goes to the agent as the next message.
     fn answer(&mut self, id: ConversationId, question: String, answer: &str) {
+        let mut follow = false;
         if let Some(s) = self.state.conversations.get_mut(&id) {
+            follow = s
+                .questions
+                .iter()
+                .any(|q| q.id == question && !q.typed && !q.options.iter().any(|o| o == answer));
             s.questions.retain(|q| q.id != question);
             // The next question shows; with none left, the turn goes on.
             if s.questions.is_empty() {
@@ -1070,6 +1078,9 @@ impl Core {
                 text: format!("You answered: {answer}"),
             },
         );
+        if follow {
+            self.queue(id, None, answer, &[]);
+        }
     }
 
     /// Settings with the backend's default model and effort filled in.

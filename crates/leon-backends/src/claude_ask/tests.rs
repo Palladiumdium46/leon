@@ -20,6 +20,7 @@ fn card(id: &str, title: &str, detail: &str, options: &[&str]) -> BackendEvent {
         title: title.into(),
         detail: detail.into(),
         options: options.iter().map(|o| (*o).to_owned()).collect(),
+        typed: true,
     }
 }
 

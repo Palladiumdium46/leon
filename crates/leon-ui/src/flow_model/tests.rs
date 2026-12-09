@@ -78,6 +78,7 @@ fn arrows_come_from_what_the_conversations_did() {
         title: "Run cargo test?".into(),
         detail: String::new(),
         options: vec![],
+        typed: false,
     });
     let conversations = [conversation(1, None), asking];
     let agent = |t: &str| Entry::Agent { text: t.into() };

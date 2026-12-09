@@ -74,6 +74,8 @@ pub struct Workspace {
     pub(crate) composer_placeholder: SharedString,
     pub(crate) form_text: Entity<TextareaState>,
     pub(crate) search: Entity<InputState>,
+    /// A question card's own answer, typed in the card (CONV-9).
+    pub(crate) own_answer: Entity<InputState>,
     /// The to-dos' box and list (TODO-1..TODO-3).
     pub(crate) todos: crate::todos_view::TodoState,
     /// The flow being renamed in the left pane, its input, and the
@@ -81,6 +83,8 @@ pub struct Workspace {
     pub(crate) rename: Option<(FlowId, Entity<InputState>, Subscription)>,
     /// The left-pane row whose right-click menu is open, and where.
     pub(crate) row_menu: Option<(crate::row_menu::MenuFor, gpui::Point<gpui::Pixels>)>,
+    /// The menu over text selected with the mouse (CONV-22).
+    pub(crate) quote_menu: Option<crate::quote_menu::QuoteMenu>,
     /// A project being dragged, and the place it would take: the left pane
     /// shows the projects in that order while the drag lasts (NAV-2).
     pub(crate) project_drag: Option<(leon_domain::ProjectId, usize)>,
@@ -197,6 +201,8 @@ impl Workspace {
                 .placeholder("What should the agent do?")
         });
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search flows"));
+        let own_answer =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Or type your own answer…"));
         let (right, right_subscriptions) = RightState::new(window, cx);
         let (todos, todo_subscriptions) = crate::todos_view::TodoState::new(window, cx);
         let tools_form = crate::tools_view::ToolsForm::new(window, cx);
@@ -221,12 +227,27 @@ impl Workspace {
                     }
                 },
             ),
+            cx.subscribe_in(
+                &own_answer,
+                window,
+                |this, _, event: &InputEvent, window, cx| {
+                    if let InputEvent::PressEnter { .. } = event {
+                        this.send_own_answer(window, cx);
+                    }
+                },
+            ),
             cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     cx.notify();
                 }
             }),
         ];
+        // Markdown styled as it is typed, the caret's line as typed (CONV-23).
+        for input in [&composer, &form_text] {
+            subscriptions.push(cx.observe_in(input, window, |_, input, window, cx| {
+                crate::draft_markdown::restyle(&input, window, cx);
+            }));
+        }
         subscriptions.extend(right_subscriptions);
         subscriptions.extend(todo_subscriptions);
         subscriptions.push(Self::intercept_keys(cx));
@@ -250,9 +271,11 @@ impl Workspace {
             composer_placeholder: crate::suggestion::PLACEHOLDER.into(),
             form_text,
             search,
+            own_answer,
             todos,
             rename: None,
             row_menu: None,
+            quote_menu: None,
             project_drag: None,
             form: NewForm {
                 project: None,
@@ -543,6 +566,7 @@ impl Workspace {
             .text_size(crate::theme::rem(13.))
             // First to hear the mouse: a click's small moves are not a drag.
             .child(crate::click_slop::guard(&self.press))
+            .child(Self::watch_selection(cx))
             .on_mouse_move(cx.listener(|this, e, window, cx| this.resize_panes(e, window, cx)))
             // Leon alone (GAME-2): a click out of a text box takes the
             // keyboard back for Leon; one in a text box gives it the
@@ -596,6 +620,7 @@ impl Workspace {
             // Over the details: a pull request's changes open from its view.
             .children(self.render_drawer(window, cx))
             .children(self.render_row_menu(cx))
+            .children(self.render_quote_menu(cx))
             .children(self.render_flash())
             .children(self.render_todo_undo(cx))
             .children(crate::clipboard::render_copied(cx))

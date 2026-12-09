@@ -13,7 +13,7 @@ use super::play::{POP_TIME, Play};
 use super::pose::{EYES, Shape};
 use super::rect::Rect;
 use super::tuning::SIDE;
-use super::world::{ITEM, NEXT_GOAL, Pickup};
+use super::world::{ITEM, NEXT_GOAL, Pickup, Power};
 use crate::spinner::{fill_outline, square_outline};
 use crate::theme;
 
@@ -94,6 +94,14 @@ fn tint(tint: Tint) -> Rgba {
             2 => theme::warn(),
             _ => theme::merged(),
         },
+        // The jet pack's a flame; the others white-hot, then the power's.
+        Tint::Spark(power, age) => match (power, age) {
+            (Power::Jet, 0) => theme::agent_color(3),
+            (Power::Jet, 1) => theme::agent_color(6),
+            (Power::Jet, _) => theme::err(),
+            (_, 0) => theme::fg(),
+            (power, _) => power_colour(power),
+        },
     }
 }
 
@@ -136,7 +144,14 @@ pub(super) fn paint(play: &Play, window: &mut Window) {
             ghost.at,
             side,
             ghost.shape,
-            faded(theme::accent(), alpha),
+            faded(
+                if ghost.dash {
+                    power_colour(Power::Dash)
+                } else {
+                    theme::accent()
+                },
+                alpha,
+            ),
             window,
         );
     }

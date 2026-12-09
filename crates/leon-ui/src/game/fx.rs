@@ -4,8 +4,14 @@
 //! stepped or allocated frame by frame. With reduced motion, no dust,
 //! confetti or afterimages.
 
+use std::f32::consts::PI;
+
+mod sparks;
+
 use super::rng::Rng;
 use super::world::{Event, Power};
+pub(crate) use sparks::Emitter;
+use sparks::{DOWN, SPARK_EVERY, spark_size};
 
 const PARTICLES: usize = 160;
 const RINGS: usize = 12;
@@ -55,6 +61,8 @@ pub(crate) enum Tint {
     Power(Power),
     /// One of the confetti's colours.
     Confetti(u8),
+    /// A spark a power throws, by age: 0 just out, then 1, then 2 dying.
+    Spark(Power, u8),
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -95,6 +103,8 @@ pub(crate) struct Ghost {
     pub born: f32,
     pub at: (f32, f32),
     pub shape: super::pose::Shape,
+    /// Left by a dash: in the dash's colour.
+    pub dash: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -115,6 +125,7 @@ pub(crate) struct Fx {
     next: [usize; 4],
     last_ghost: f32,
     last_puff: f32,
+    last_spark: f32,
     /// A power-up being absorbed: its mark, its power, when.
     pub absorbed: Option<(super::rect::Rect, Power, f32)>,
     /// Until when the square flashes.
@@ -137,6 +148,7 @@ impl Fx {
             next: [0; 4],
             last_ghost: f32::MIN,
             last_puff: f32::MIN,
+            last_spark: f32::MIN,
             absorbed: None,
             flash_until: f32::MIN,
             still,
@@ -232,13 +244,24 @@ impl Fx {
                     let push = 0.5 + impact;
                     self.dust(now, at, count, (40. * push, 120. * push));
                 }
-                Event::Landed { .. } | Event::Dashed | Event::Refused => {}
-                Event::Jumped { at } => self.dust(now, at, 4, (30., 70.)),
-                Event::Doubled { at } => self.ring(now, at, (3., 14.), 0.25, Tint::Dust),
+                Event::Dashed => self.ring(now, square, (3., 20.), 0.25, Tint::Power(Power::Dash)),
+                Event::Landed { .. } | Event::Refused => {}
+                Event::Jumped { at, high } => {
+                    self.dust(now, at, 4, (30., 70.));
+                    if high {
+                        self.burst(now, at, Power::High, 10, (DOWN, 1.2));
+                    }
+                }
+                Event::Doubled { at } => {
+                    self.ring(now, at, (3., 14.), 0.25, Tint::Power(Power::Double));
+                    self.burst(now, at, Power::Double, 10, (DOWN, PI));
+                }
                 Event::Turned { at } => self.dust(now, at, 3, (40., 90.)),
                 Event::Kicked { at, side } => {
                     let wall = (at.0 + side * 5.5, at.1 - 5.);
                     self.dust(now, wall, 4, (30., 80.));
+                    let away = if side > 0. { PI } else { 0. };
+                    self.burst(now, wall, Power::Wall, 8, (away, 1.));
                 }
                 Event::Spawned { at } => self.dust(now, at, 6, (30., 80.)),
                 Event::Dropped { at } => self.dust(now, at, 3, (20., 50.)),
@@ -267,8 +290,15 @@ impl Fx {
 
     /// The trail of a fast square: an afterimage every `GHOST_EVERY`
     /// while it goes faster than `GHOST_SPEED` or dashes; a puff behind
-    /// it every `PUFF_EVERY` while it runs near its top speed.
-    pub(crate) fn trail(&mut self, now: f32, ghost: Option<Ghost>, puff: Option<(f32, f32)>) {
+    /// it every `PUFF_EVERY` while it runs near its top speed or on its
+    /// feet's side; a power's sparks while it works.
+    pub(crate) fn trail(
+        &mut self,
+        now: f32,
+        ghost: Option<Ghost>,
+        puff: Option<(f32, f32)>,
+        sparks: Option<Emitter>,
+    ) {
         if self.still {
             return;
         }
@@ -284,6 +314,12 @@ impl Fx {
         {
             self.last_puff = now;
             self.dust(now, at, 1, (10., 30.));
+        }
+        if let Some(from) = sparks
+            && now - self.last_spark >= SPARK_EVERY
+        {
+            self.last_spark = now;
+            self.sparks(now, from);
         }
     }
 
@@ -318,6 +354,23 @@ impl Fx {
                     turn: p.spin * t,
                     alpha: ((1. - u) / 0.3).min(1.),
                     tint: p.tint,
+                }
+            } else if let Tint::Spark(power, _) = p.tint {
+                // Bright and big when thrown, then its colours, gone.
+                let drag = (1. - (-8. * t).exp()) / 8.;
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "0 to 2"
+                )]
+                let age = (3. * u).min(2.) as u8;
+                let size = 1. + (spark_size(power) - 1.) * (1. - u);
+                Dot {
+                    at: (p.at.0 + p.v.0 * drag, p.at.1 + p.v.1 * drag),
+                    size: (size, size),
+                    turn: 0.,
+                    alpha: 0.95 * (1. - u * u),
+                    tint: Tint::Spark(power, age),
                 }
             } else {
                 let drag = (1. - (-8. * t).exp()) / 8.;

@@ -151,6 +151,12 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
   reaches (e.g. Copilot CLI asking to access paths outside its trusted
   folders for a command it is about to run). Several asked at once (tools
   run side by side) are each asked, one card after the other, none lost.
+  Instead of an option, the user can type an answer in the card's own
+  field ("Or type your own answer…", Enter or "Answer"; Enter in the message
+  box does the same while a card shows): an agent's question takes it as
+  the answer; a permission request
+  is denied with it, given to the agent as said (Claude Code) or sent as
+  the next message (Codex, Copilot CLI, which only take an option).
 - **CONV-10** The agent's suggested next message shows greyed in the empty
   message box; Tab writes it in.
 - **CONV-11** Slash commands and skills from the message box: typing `/`
@@ -208,6 +214,18 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
 - **CONV-21** A "TLDR" (or "TL;DR") starting a line of a message stands out:
   the word is written in the "To review" tag's green, so the conclusion is
   found at a glance.
+- **CONV-22** Selecting text with the mouse in a conversation, an issue's or
+  a pull request's view shows a small menu under where the mouse let go:
+  "Comment" adds the text, quoted, at the end of the message being written
+  in the flow's message box and puts the caret on the line right after it,
+  for the comment (shown in the conversation outside the quote); "Copy" puts it on the clipboard. Where no message box is
+  shown, only "Copy". A click elsewhere, a scroll or Esc closes it. A diff
+  keeps its own way: dragging over lines opens the comment box (GIT-5).
+- **CONV-23** The message box shows markdown as it is typed: a quote muted
+  and in italics, a heading and **bold** in bold, `code` on a tint, their
+  marks (`>`, `#`, `**`, backticks) faded. The line the caret is on shows as
+  typed, so its marks can be edited; leaving it styles it again. The text
+  sent is the text typed.
 - **CONV-13** Subagents: show how many were started and how many are still
   running, without their content, and what each running one does now, a
   line each ("Subagent · <what it is for>: <its current step>"). One sent to
@@ -657,7 +675,9 @@ flow**: one item in the left pane (D5).
   square stands, runs, bumps and jumps on what is already there. It can jump
   up through a line of text or a box from below only when there is room to
   land on top within its jump; under a paragraph too tall to clear, or where
-  the gap between two lines is too small for it, it bumps its head. Some of
+  the gap between two lines is too small for it, it bumps its head. With
+  the higher jump, or dashing up, it goes up through a paragraph's lines
+  together, as many as its jump's or dash's height clears. Some of
   the interface is not ground, so moving around stays easy: the square runs
   from one pane to the next without hitting a wall, and the flow diagram's
   arrows are not ground. Landing on a box of the flow diagram weighs on it:

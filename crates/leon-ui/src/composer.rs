@@ -69,60 +69,7 @@ impl Workspace {
             .gap_2();
 
         if let Some(q) = &s.question {
-            let options = q.options.iter().enumerate().map(|(ix, option)| {
-                let answer = option.clone();
-                let question = q.id.clone();
-                let make = if ix == 0 { primary } else { button };
-                make(
-                    SharedString::from(format!("q-{ix}")),
-                    option.clone(),
-                    cx.listener(move |this, _, _, _| {
-                        this.core.send(Intent::Answer {
-                            conversation,
-                            question: question.clone(),
-                            answer: answer.clone(),
-                        });
-                    }),
-                )
-            });
-            column = column.child(
-                div()
-                    .p_3()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(theme::warn())
-                    .bg(theme::surface())
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_size(crate::theme::rem(10.5))
-                            .text_color(theme::warn())
-                            .child("QUESTION"),
-                    )
-                    .child(
-                        div()
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .child(q.title.clone()),
-                    )
-                    .when(!q.detail.is_empty(), |d| {
-                        d.child(
-                            // What waits for approval, e.g. the command: the
-                            // most important text of the card.
-                            div()
-                                .px_2()
-                                .py_1()
-                                .rounded_md()
-                                .bg(theme::surface_2())
-                                .text_size(crate::theme::rem(12.5))
-                                .text_color(theme::fg())
-                                .font_family(theme::MONO)
-                                .child(q.detail.clone()),
-                        )
-                    })
-                    .child(div().flex().gap_2().children(options)),
-            );
+            column = column.child(self.question_card(conversation, q, cx));
         }
         if let Some((_, entry)) = self.rewind.filter(|(id, _)| *id == conversation) {
             let warning = self.rewind_warning(&s, entry);
@@ -299,8 +246,16 @@ impl Workspace {
         if self.requeue(conversation, text.clone(), images.clone(), window, cx) {
             return;
         }
-        match self.rewind.take() {
-            Some((id, entry)) if id == conversation => {
+        // A card waiting: what is typed answers it (CONV-9).
+        let question = self
+            .snapshot
+            .conversations
+            .get(&conversation)
+            .and_then(|s| s.question.as_ref())
+            .filter(|_| images.is_empty())
+            .map(|q| q.id.clone());
+        match (self.rewind.take(), question) {
+            (Some((id, entry)), _) if id == conversation => {
                 self.core.send(Intent::Rewind {
                     conversation,
                     entry,
@@ -308,6 +263,11 @@ impl Workspace {
                     images,
                 });
             }
+            (_, Some(question)) => self.core.send(Intent::Answer {
+                conversation,
+                question,
+                answer: text,
+            }),
             _ => self.core.send(Intent::Send {
                 conversation,
                 text,

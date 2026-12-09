@@ -256,6 +256,7 @@ fn allow_once_comes_first_and_free_text_rejects() {
             title: "Run this command?".into(),
             detail: "rm -rf build".into(),
             options: vec!["Allow".into(), "Always allow".into(), "Deny".into()],
+            typed: false,
         }]
     );
     let replies = session.command(BackendCommand::Answer {

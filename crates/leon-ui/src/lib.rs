@@ -21,6 +21,7 @@ mod diff_split;
 mod diff_sticky;
 mod diff_view;
 mod doctor;
+mod draft_markdown;
 mod drafts;
 mod drag_line;
 mod drawer;
@@ -64,7 +65,9 @@ mod presence;
 pub mod preview;
 #[cfg(feature = "preview")]
 mod preview_game;
+mod question_card;
 mod queued;
+mod quote_menu;
 mod reviewed;
 mod right;
 mod right_folders;

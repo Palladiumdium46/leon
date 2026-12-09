@@ -142,6 +142,7 @@ impl Asks {
                         .collect::<Vec<_>>()
                         .join("\n"),
                     options: asked.options.iter().map(|(l, _)| l.clone()).collect(),
+                    typed: true,
                 }
             }
             Kind::Approval { title, detail } => BackendEvent::Question {
@@ -149,6 +150,7 @@ impl Asks {
                 title: title.clone(),
                 detail: detail.clone(),
                 options: vec![ALLOW.to_owned(), DENY.to_owned()],
+                typed: true,
             },
         })
     }

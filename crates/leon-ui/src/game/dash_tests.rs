@@ -186,3 +186,27 @@ fn a_ground_dash_draws_nothing_under_the_floor_and_an_air_dash_spins() {
     }
     assert!(most > 90., "spins in the air: {most}");
 }
+
+#[test]
+fn a_dash_up_goes_through_a_paragraph_it_can_clear() {
+    // Lines 4 apart, the last at 340: two clear, thirteen too many.
+    let lines = |n: u8| -> Vec<Rect> {
+        (0..n)
+            .map(|k| Rect::new(0., 340. - 16. * f32::from(k), 800., 12.))
+            .collect()
+    };
+    for (n, rest) in [(2, 324. - SIDE), (13, ON_FLOOR)] {
+        let (g, mut w) = world(&lines(n), 200., &[]);
+        // Jumping, then dashing up before the head meets the lines.
+        w.press(Key::Jump);
+        run(&mut w, &g, 0.04);
+        assert!(dash(&mut w, &g), "{n} lines: no dash");
+        w.release(Key::Jump);
+        run(&mut w, &g, 1.5);
+        let y = w.body.rect().y;
+        assert!(
+            (y - rest).abs() < 0.5,
+            "{n} lines: rests at {y}, not {rest}"
+        );
+    }
+}

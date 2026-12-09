@@ -9,6 +9,7 @@ fn question(id: &str) -> BackendEvent {
         title: "Access paths outside trusted directories".into(),
         detail: String::new(),
         options: vec!["Allow once".into(), "Deny".into()],
+        typed: false,
     }
 }
 
@@ -57,6 +58,59 @@ async fn questions_asked_together_are_shown_one_after_the_other() {
     }
 }
 
+/// A typed answer goes to the CLI either way; one it cannot take as it is
+/// (an approval of Copilot CLI or Codex) also waits as the next message,
+/// so the agent reads what the user said (CONV-9).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_typed_answer_reaches_the_agent() {
+    for (typed, queued) in [(true, Vec::new()), (false, vec!["Only in src/".to_owned()])] {
+        let h = harness();
+        let id = new_flow(&h, BackendKind::CopilotCli).await;
+        next_command(&h, 0).await;
+        let BackendEvent::Question {
+            id: q,
+            title,
+            detail,
+            options,
+            ..
+        } = question("q1")
+        else {
+            unreachable!("a question")
+        };
+        emit(
+            &h,
+            0,
+            BackendEvent::Question {
+                id: q,
+                title,
+                detail,
+                options,
+                typed,
+            },
+        );
+        until(&h.core, "card", |s| shown(s, id).is_some()).await;
+        h.core.send(Intent::Answer {
+            conversation: id,
+            question: "q1".into(),
+            answer: "Only in src/".into(),
+        });
+        assert_eq!(
+            next_command(&h, 0).await,
+            BackendCommand::Answer {
+                id: "q1".into(),
+                answer: "Only in src/".into()
+            }
+        );
+        let s = until(&h.core, "answered", |s| shown(s, id).is_none()).await;
+        let waiting: Vec<String> = s.conversations[&id]
+            .queued
+            .iter()
+            .map(|(text, _)| text.clone())
+            .collect();
+        assert_eq!(waiting, queued, "typed: {typed}");
+    }
+}
+
 /// A turn that ends while a card waits — the user stopped it — takes the
 /// card away: nothing waits for its answer any more (CONV-9).
 #[tokio::test(flavor = "multi_thread")]
@@ -72,6 +126,7 @@ async fn a_stopped_turn_takes_its_question_away() {
             title: "Pick a colour".into(),
             detail: String::new(),
             options: vec!["Red".into(), "Blue".into()],
+            typed: false,
         },
     );
     until(&h.core, "card", |s| s.conversations[&id].question.is_some()).await;

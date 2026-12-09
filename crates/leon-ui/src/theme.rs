@@ -219,7 +219,7 @@ pub fn name_color(name: &str) -> Rgba {
 }
 
 /// Gives the widget library (inputs, menus, scrollbars) Leon's colours:
-/// a focused text box gets an accent edge instead of a grey wash.
+/// a focused text box keeps its grey edge, never a blue one.
 pub fn install(cx: &mut gpui::App) {
     use gpui::Hsla;
     let theme = gpui_component::Theme::global_mut(cx);
@@ -229,7 +229,7 @@ pub fn install(cx: &mut gpui::App) {
     theme.muted_foreground = hsla(fg_muted());
     theme.border = hsla(border());
     theme.input = hsla(border_strong());
-    theme.ring = hsla(accent());
+    theme.ring = hsla(border_strong());
     theme.popover = hsla(overlay());
     theme.secondary = hsla(surface_2());
     theme.accent = hsla(surface_2());

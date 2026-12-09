@@ -188,7 +188,9 @@ impl Workspace {
 
     /// The message box on screen: a conversation's, or a new flow's or
     /// conversation's form; `None` elsewhere (the diagram, Settings…).
-    fn message_box_shown(&self) -> Option<gpui::Entity<gpui_component::input::TextareaState>> {
+    pub(crate) fn message_box_shown(
+        &self,
+    ) -> Option<gpui::Entity<gpui_component::input::TextareaState>> {
         match self.screen {
             Screen::NewFlow => Some(self.form_text.clone()),
             Screen::Flow(id) if self.tabs.get(&id) == Some(&Tab::New) => {
@@ -209,6 +211,7 @@ impl Workspace {
     pub(crate) fn close_top(&mut self, cx: &mut Context<Self>) -> bool {
         let closed = if self.open_picker.take().is_some()
             || self.row_menu.take().is_some()
+            || self.quote_menu.take().is_some()
             || self.todos.editing.take().is_some()
         {
             true
