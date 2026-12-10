@@ -82,6 +82,7 @@ fn conversation(id: i64, who: Who) -> ConversationView {
         folder: None,
         waiting_for: Vec::new(),
         queued: Vec::new(),
+        asked: Vec::new(),
     }
 }
 

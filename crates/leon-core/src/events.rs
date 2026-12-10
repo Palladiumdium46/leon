@@ -143,7 +143,7 @@ fn asked(core: &mut Core, id: ConversationId, question: Question) {
         None => s.questions.push(question),
     }
     let flow = s.conversation.flow;
-    core.answered(id, flow, crate::app::Why::Question);
+    core.answered(id, flow, crate::app::Why::Question(1));
 }
 
 fn tool_done(core: &mut Core, id: ConversationId, tool: &str, output: String, failed: bool) {

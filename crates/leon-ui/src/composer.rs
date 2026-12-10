@@ -4,7 +4,7 @@
 use gpui::{
     AnyElement, Context, Div, Entity, Focusable, IntoElement, SharedString, Window, div, prelude::*,
 };
-use gpui_component::input::{IndentInline, Textarea, TextareaState};
+use gpui_component::input::{IndentInline, OutdentInline, Textarea, TextareaState};
 use leon_core::Intent;
 use leon_domain::{ConversationId, Shortcut, Status};
 
@@ -71,6 +71,10 @@ impl Workspace {
         if let Some(q) = &s.question {
             column = column.child(self.question_card(conversation, q, cx));
         }
+        let sheet = self.question_sheet(&s, window, cx);
+        // The sheet says what the status line would: it needs the user.
+        let sheet_shown = sheet.is_some();
+        column = column.children(sheet);
         if let Some((_, entry)) = self.rewind.filter(|(id, _)| *id == conversation) {
             let warning = self.rewind_warning(&s, entry);
             column = column.child(
@@ -116,7 +120,7 @@ impl Workspace {
                     .gap(crate::theme::rem(4.))
                     .children(live),
             );
-        } else if let Some(line) = Self::status_line(&s) {
+        } else if !sheet_shown && let Some(line) = Self::status_line(&s) {
             column = column.child(
                 div()
                     .text_size(crate::theme::rem(12.))
@@ -194,17 +198,22 @@ impl Workspace {
             .then(|| Self::suggestion_tab(&self.composer, suggestion.as_deref(), cx))
             .flatten();
         // Tab: the first `/` command while the list shows, else the
-        // suggestion in an empty box, else a tab.
-        let input_box = Self::paste_aware(div(), &self.composer, cx).capture_action(cx.listener(
-            move |this, _: &IndentInline, window, cx| {
+        // suggestion in an empty box, else a tab. Shift+Tab: back to the
+        // answer sheet's last answer while it shows (CONV-25).
+        let input_box = Self::paste_aware(div(), &self.composer, cx)
+            .capture_action(cx.listener(move |this, _: &IndentInline, window, cx| {
                 let composer = this.composer.clone();
                 if this.complete_slash(&composer, project, window, cx) {
                     cx.stop_propagation();
                 } else if let Some(text) = &suggestion {
                     this.accept_suggestion(text, window, cx);
                 }
-            },
-        ));
+            }))
+            .capture_action(cx.listener(move |this, _: &OutdentInline, window, cx| {
+                if this.focus_answer(conversation, None, true, window, cx) {
+                    cx.stop_propagation();
+                }
+            }));
         let agent = div()
             .px_2()
             .text_size(crate::theme::rem(12.))
