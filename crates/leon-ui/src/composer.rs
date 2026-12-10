@@ -249,7 +249,7 @@ impl Workspace {
         if confirm && self.pending.is_some() {
             return;
         }
-        let queued = self.queued_edit.take_if(|e| e.conversation == conversation);
+        let queued = self.queued_edit.remove(&conversation);
         let rewind = if queued.is_none() {
             self.rewind.take_if(|(id, _)| *id == conversation)
         } else {

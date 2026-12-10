@@ -114,16 +114,25 @@ impl Workspace {
     }
 
     /// The `/` list while the input holds only `/` and a name prefix: click
-    /// an entry to put `/name ` in the input.
+    /// an entry to put `/name ` in the input. Esc closes it until the text
+    /// changes (QUAL-4).
     pub(crate) fn slash_list(
-        &self,
+        &mut self,
         input: &Entity<TextareaState>,
         project: Option<ProjectId>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let typed = text_of(input, cx);
+        let shown = (input.entity_id(), typed);
+        match &self.slash_closed {
+            Some(closed) if *closed == shown => return None,
+            // The text changed since Esc: the list may show again.
+            Some((on, _)) if *on == shown.0 => self.slash_closed = None,
+            _ => {}
+        }
         let commands = self.snapshot.commands.get(&project?)?;
-        let matches = slash_matches(&typed, commands)?;
+        let matches = slash_matches(&shown.1, commands)?;
+        self.slash_open = Some(shown);
         let rows = matches.into_iter().enumerate().map(|(ix, c)| {
             let input = input.clone();
             let name = c.name.clone();
@@ -266,6 +275,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> bool {
         let typed = text_of(input, cx);
+        if self.slash_closed.as_ref() == Some(&(input.entity_id(), typed.clone())) {
+            return false;
+        }
         let completion = project
             .and_then(|p| self.snapshot.commands.get(&p))
             .and_then(|commands| slash_completion(&typed, commands));
