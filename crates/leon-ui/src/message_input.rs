@@ -285,7 +285,7 @@ impl Workspace {
         cx: &App,
     ) -> Option<AnyElement> {
         let state = input.read(cx);
-        if state.cursor() != state.text().len() {
+        if state.cursor() != state.text().len() || self.drawer_open() {
             return None;
         }
         let commands = self.snapshot.commands.get(&project?)?;

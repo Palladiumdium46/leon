@@ -3,6 +3,11 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v0.14.1
+
+- **Right pane**: closed on a flow with no pull request, issue or open to-do, until you open it there.
+- **Message box**: the "⇥ Tab" suggestion hint no longer shows over a pull request's or issue's view.
+
 ## v0.14.0
 
 - **Selection menu**: select text in a conversation or an issue or pull request to quote it in your message ("Comment") or copy it.

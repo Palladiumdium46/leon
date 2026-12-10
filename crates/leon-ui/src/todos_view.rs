@@ -444,7 +444,7 @@ impl Workspace {
     pub(crate) fn todos_corner(&self, cx: &mut Context<Self>) -> AnyElement {
         let count = open_todos(&self.snapshot.todos, None);
         let here = self.screen == Screen::Todos;
-        let reopen = matches!(self.screen, Screen::Flow(_)) && !self.panes.right_open;
+        let reopen = matches!(self.screen, Screen::Flow(_)) && !self.right_shown();
         div()
             .absolute()
             .top(rem((HEADER_HEIGHT - 28.) / 2.))
@@ -480,10 +480,7 @@ impl Workspace {
                         .cursor_pointer()
                         .hover(|s| s.bg(theme::surface_2()))
                         .child(icon(Icon::Panel, theme::fg_muted(), 16.))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.panes.right_open = true;
-                            cx.notify();
-                        })),
+                        .on_click(cx.listener(|this, _, _, cx| this.set_right(true, cx))),
                 )
             })
             .into_any_element()

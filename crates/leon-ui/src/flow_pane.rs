@@ -147,8 +147,7 @@ impl Workspace {
                     // The top-right buttons' room: to-dos, and the right
                     // pane's while it is closed.
                     .pr(crate::theme::rem(
-                        crate::todos_view::BUTTON_ROOM
-                            + if self.panes.right_open { 0. } else { 36. },
+                        crate::todos_view::BUTTON_ROOM + if self.right_shown() { 0. } else { 36. },
                     ))
                     .flex()
                     .items_center()

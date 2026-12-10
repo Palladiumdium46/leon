@@ -162,8 +162,7 @@ impl Workspace {
                 cx.listener(|this, _, window, cx| this.go(true, window, cx)),
             )
             .on_action(cx.listener(|this, _: &ToggleRightPane, _, cx| {
-                this.panes.right_open = !this.panes.right_open;
-                cx.notify();
+                this.set_right(!this.right_shown(), cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleTodos, window, cx| {
                 this.toggle_todos(window, cx);
@@ -204,6 +203,12 @@ impl Workspace {
             | Screen::Settings
             | Screen::Todos => None,
         }
+    }
+
+    /// A drawer covers the window: a pull request's or issue's details, or
+    /// changes. What is drawn over the message box hides under it.
+    pub(crate) fn drawer_open(&self) -> bool {
+        self.right.drawer.is_some() || self.snapshot.detail.is_some()
     }
 
     /// Closes what is open on top, the most recent kind first; `false` when

@@ -190,7 +190,9 @@ impl Workspace {
             .then(|| s.suggestions.first().cloned())
             .flatten();
         self.show_suggestion(suggestion.as_deref(), window, cx);
-        let tab = Self::suggestion_tab(&self.composer, suggestion.as_deref(), cx);
+        let tab = (!self.drawer_open())
+            .then(|| Self::suggestion_tab(&self.composer, suggestion.as_deref(), cx))
+            .flatten();
         // Tab: the first `/` command while the list shows, else the
         // suggestion in an empty box, else a tab.
         let input_box = Self::paste_aware(div(), &self.composer, cx).capture_action(cx.listener(
