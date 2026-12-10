@@ -3,14 +3,14 @@
 One native window to run many coding agents across many repositories, on
 top of the coding CLIs you already use: Claude Code, Codex and Copilot CLI.
 
-A conversation with an agent, its team's reports, and the flow's pull
-request, issue and to-do on the right:
+A conversation with an agent, and the flow's pull requests, issues and
+to-dos on the right:
 
-![A planner's conversation in Leon: its plan, your go-ahead, the reports of two coders and a reviewer, and its summary; on the right, the flow's pull request, issue and to-do (sample data)](docs/conversation.png)
+![A planner's conversation in Leon: its summary of two pull requests in a table, your question and its answer with code; on the right, the flow's pull requests, issues and to-dos (sample data)](docs/conversation.png)
 
 The same flow as a diagram: who started whom, and what they sent each other:
 
-![The flow's diagram: you, the planner, two coders, a reviewer and a tester, with the requests and answers between them (sample data)](docs/flow.png)
+![The flow's diagram: you talk to a planner, which has a second planner check its plan and starts two coders, each handing off to its reviewer; you also talk to Claude Code directly (sample data)](docs/flow.png)
 
 ## What it does
 
