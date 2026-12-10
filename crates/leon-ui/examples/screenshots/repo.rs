@@ -131,7 +131,7 @@ pub fn fold() -> Arc<Vec<FoldPattern>> {
     Arc::new(FoldPattern::parse("glob:**/*.lock").into_iter().collect())
 }
 
-fn pr(number: u64, title: &str, state: PrState) -> PullRequest {
+pub fn pr(number: u64, title: &str, state: PrState) -> PullRequest {
     PullRequest {
         repo: "acme/payments-api".into(),
         number,

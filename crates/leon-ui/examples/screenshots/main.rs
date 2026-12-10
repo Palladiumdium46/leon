@@ -1,7 +1,8 @@
 //! Renders Leon's main screens offscreen with sample data and saves them as
 //! PNG files. `cargo run -p leon-ui --example screenshots --features preview
 //! -- <folder>`; with `--bench` after the folder, times the game's frames
-//! over the shots named (GAME-1).
+//! over the shots named (GAME-1); with `--readme`, renders the README's two
+//! pictures from their own sample (`readme.rs`).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -15,6 +16,7 @@ use leon_domain::{
 };
 use leon_ui::preview::{Shot, capture};
 
+mod readme;
 mod repo;
 
 fn models(items: &[(&str, &str)]) -> Vec<leon_core::ports::ModelOption> {
@@ -425,7 +427,7 @@ fn helpers(transcripts: &mut HashMap<ConversationId, Arc<TranscriptView>>) {
 }
 
 /// What the sample CLIs offer.
-fn options() -> HashMap<BackendKind, BackendOptions> {
+pub fn options() -> HashMap<BackendKind, BackendOptions> {
     HashMap::from([
         (
             BackendKind::ClaudeCode,
@@ -639,16 +641,21 @@ fn main() {
     // settings` takes a second, all of them about twenty.
     // `--bench` times the game's frames over these shots instead.
     let bench = std::env::args().any(|a| a == "--bench");
+    let readme = std::env::args().any(|a| a == "--readme");
     let only: Vec<String> = std::env::args()
         .skip(2)
-        .filter(|a| a != "--bench")
+        .filter(|a| a != "--bench" && a != "--readme")
         .collect();
-    let shots: Vec<_> = shots()
+    let (all, snapshot) = if readme {
+        (readme::shots(), readme::sample())
+    } else {
+        (shots().into_iter().chain(game_shots()).collect(), sample())
+    };
+    let shots: Vec<_> = all
         .into_iter()
-        .chain(game_shots())
         .filter(|(name, _)| only.is_empty() || only.contains(name))
         .collect();
-    let (core, _detached) = leon_core::detached(sample());
+    let (core, _detached) = leon_core::detached(snapshot);
     gpui_platform::application()
         .with_assets(leon_ui::Assets)
         .run(move |cx| {
