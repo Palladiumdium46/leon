@@ -2,7 +2,8 @@ use std::fmt;
 use std::path::Path;
 
 use leon_domain::{
-    BackendKind, CompanionPower, ConversationDefaults, Editor, OpenOn, Settings, Shortcut, Zoom,
+    BackendKind, CompanionPower, ConversationDefaults, Editor, OpenOn, Settings, Shortcut, Theme,
+    Zoom,
 };
 use toml::{Table, Value};
 
@@ -146,7 +147,8 @@ fn check_version(value: &Value, warnings: &mut Vec<Warning>) {
     }
 }
 
-/// `[ui]`: the text size and what a flow opens on (SETTINGS-2, SETTINGS-3).
+/// `[ui]`: the text size, what a flow opens on, the colours and the editor
+/// (SETTINGS-2, SETTINGS-3, SETTINGS-7, GIT-7).
 fn read_ui(value: &Value, settings: &mut Settings, warnings: &mut Vec<Warning>) {
     let Some(table) = value.as_table() else {
         warnings.push(Warning::new("ui", "must be a table, ignored"));
@@ -174,6 +176,13 @@ fn read_ui(value: &Value, settings: &mut Settings, warnings: &mut Vec<Warning>) 
                 None => warnings.push(Warning::new(
                     "ui.open_flows_on",
                     "must be \"flow\" or \"conversation\", ignored",
+                )),
+            },
+            "theme" => match value.as_str().and_then(Theme::from_id) {
+                Some(theme) => settings.theme = theme,
+                None => warnings.push(Warning::new(
+                    "ui.theme",
+                    "must be \"default\", \"pastel\" or \"nord\", ignored",
                 )),
             },
             "editor" => match value.as_str().and_then(Editor::from_id) {
@@ -315,6 +324,7 @@ mod tests {
         );
         assert_eq!(loaded.settings.zoom, leon_domain::Zoom(125));
         assert_eq!(loaded.settings.open_on, leon_domain::OpenOn::Conversation);
+        assert_eq!(loaded.settings.theme, leon_domain::Theme::Nord);
     }
 
     #[test]
@@ -336,6 +346,7 @@ mod tests {
             ("[ui]\nzoom = \"big\"", "ui.zoom"),
             ("[ui]\nopen_flows_on = \"graph\"", "ui.open_flows_on"),
             ("[ui]\neditor = \"emacs\"", "ui.editor"),
+            ("[ui]\ntheme = \"solarized\"", "ui.theme"),
             ("[ui]\nfont = \"Inter\"", "ui.font"),
         ];
         for (text, key) in cases {

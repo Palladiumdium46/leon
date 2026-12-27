@@ -649,7 +649,14 @@ fn main() {
     let (all, snapshot) = if readme {
         (readme::shots(), readme::sample())
     } else {
-        (shots().into_iter().chain(game_shots()).collect(), sample())
+        (
+            shots()
+                .into_iter()
+                .chain(game_shots())
+                .chain(theme_shots())
+                .collect(),
+            sample(),
+        )
     };
     let shots: Vec<_> = all
         .into_iter()
@@ -665,6 +672,27 @@ fn main() {
                 capture(&core, shots, out, cx);
             }
         });
+}
+
+/// Screens in the other themes (SETTINGS-7).
+fn theme_shots() -> Vec<(String, Shot)> {
+    vec![
+        (
+            "settings-nord".to_owned(),
+            Shot::Themed(leon_domain::Theme::Nord, Box::new(Shot::Settings)),
+        ),
+        (
+            "theme-pastel".to_owned(),
+            Shot::Themed(
+                leon_domain::Theme::Pastel,
+                Box::new(Shot::Conversation(FlowId(1))),
+            ),
+        ),
+        (
+            "theme-nord".to_owned(),
+            Shot::Themed(leon_domain::Theme::Nord, Box::new(Shot::Flow(FlowId(1)))),
+        ),
+    ]
 }
 
 /// The game's shots (GAME-1): played over a conversation, then its ground

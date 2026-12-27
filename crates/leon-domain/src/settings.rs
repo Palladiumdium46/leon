@@ -18,6 +18,8 @@ pub struct Settings {
     /// `ui.open_flows_on`: what a flow opens on from the left pane
     /// (SETTINGS-3).
     pub open_on: OpenOn,
+    /// `ui.theme`: the app's colours (SETTINGS-7).
+    pub theme: Theme,
     /// `ui.editor`: the editor files and worktrees open in (GIT-7); `None`:
     /// the first one installed.
     pub editor: Option<Editor>,
@@ -186,6 +188,46 @@ impl OpenOn {
         [Self::Flow, Self::Conversation]
             .into_iter()
             .find(|o| o.id() == id)
+    }
+}
+
+/// The app's colours (SETTINGS-7): every theme is dark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Theme {
+    /// GitHub's Primer dark, Leon's first theme.
+    #[default]
+    Default,
+    /// Softer colours: Catppuccin Mocha.
+    Pastel,
+    /// Nord's cold blues.
+    Nord,
+}
+
+impl Theme {
+    /// Every theme, in the order Settings shows them.
+    pub const ALL: [Self; 3] = [Self::Default, Self::Pastel, Self::Nord];
+
+    /// As the config file writes it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Pastel => "pastel",
+            Self::Nord => "nord",
+        }
+    }
+
+    /// From the config file's word.
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.id() == id)
+    }
+
+    /// Its name in the app.
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::Default => "Default",
+            Self::Pastel => "Pastel",
+            Self::Nord => "Nord",
+        }
     }
 }
 

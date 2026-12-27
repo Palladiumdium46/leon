@@ -88,6 +88,8 @@ pub enum Shot {
     /// A shot with the game open over it, played a few frames (GAME-1);
     /// with the ground it reads outlined when `true` (a debug shot).
     Game(Box<Shot>, bool),
+    /// A shot in another theme than the default (SETTINGS-7).
+    Themed(leon_domain::Theme, Box<Shot>),
 }
 
 impl Workspace {
@@ -107,12 +109,14 @@ impl Workspace {
         self.right.drawer = None;
         self.game = None;
         crate::message_input::write_in(&self.composer, String::new(), window, cx);
-        // A details drawer from an earlier shot does not stay open.
-        if self.snapshot.detail.is_some() {
-            self.snapshot = std::sync::Arc::new(leon_core::Snapshot {
-                detail: None,
-                ..(*self.snapshot).clone()
-            });
+        // A details drawer or a theme from an earlier shot does not stay.
+        if self.snapshot.detail.is_some()
+            || self.snapshot.settings.theme != leon_domain::Theme::default()
+        {
+            let mut snapshot = (*self.snapshot).clone();
+            snapshot.detail = None;
+            snapshot.settings.theme = leon_domain::Theme::default();
+            self.snapshot = std::sync::Arc::new(snapshot);
         }
         match shot {
             Shot::Empty => self.screen = Screen::Nothing,
@@ -257,6 +261,12 @@ impl Workspace {
             }
             Shot::Settings => self.open_screen(Screen::Settings, window, cx),
             Shot::Drag(shot, _) | Shot::Game(shot, _) => self.preview(shot, window, cx),
+            Shot::Themed(theme, shot) => {
+                self.preview(shot, window, cx);
+                let mut snapshot = (*self.snapshot).clone();
+                snapshot.settings.theme = *theme;
+                self.snapshot = std::sync::Arc::new(snapshot);
+            }
             Shot::Rename(id) => {
                 self.select(*id, cx);
                 self.start_rename(*id, window, cx);

@@ -83,6 +83,7 @@ mod settings_agents;
 mod settings_fold;
 mod settings_keys;
 mod settings_pickers;
+mod settings_theme;
 mod settings_view;
 mod shell;
 mod shortcuts;

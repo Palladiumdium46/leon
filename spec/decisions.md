@@ -69,6 +69,16 @@ the UI word for the CLI choice, "same as today"; manual file editing in the
 app, "no"; Claude's plan mode, "no need for the plan permission mode of
 claude" (no longer offered in the permission picker).
 
+**D10 — Colour themes (2026-12-26).** In the maintainer's words, replacing
+D9's "keep this single theme for now": "can you add in the settings an
+option to change the theme of the app? I would like to have the default
+theme, which is the current one, one that is a bit more pastel and let's say
+the Nord theme. You can look at the colors online so that you pick the right
+one and I let you suggest one more. In the settings I should at least see
+the name of the theme and maybe the color palette or some kind of preview to
+be able to choose the one I prefer." Of the fourth theme suggested,
+Gruvbox (2026-12-28): "not gruvbox". (SETTINGS-7)
+
 ## Accepted on 2026-11-17
 
 Proposals P1–P15, accepted as written by the maintainer on 2026-11-17. Their

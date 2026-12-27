@@ -8,7 +8,7 @@ maintainer first.
 
 ## Principles
 
-- **Calm and dense.** One dark theme (QUAL-3). Text and lines carry the
+- **Calm and dense.** Dark themes only (QUAL-3, SETTINGS-7). Text and lines carry the
   screen; colour is kept for what means something.
 - **Colour means a state.** Each meaning has one colour, everywhere (below).
   Never a colour for decoration; never red for anything but an error.
@@ -114,9 +114,10 @@ maintainer first.
 
 ## Colour
 
-The palette is GitHub's Primer dark, as GitHub Copilot's app uses it
-(GitHub theme, v1.4.3): its names in brackets. Tokens (`theme.rs`), never a
-hex elsewhere except GitHub's own label colours and the agent palette:
+The default palette is GitHub's Primer dark, as GitHub Copilot's app uses it
+(GitHub theme, v1.4.3): its names in brackets. Tokens (`theme.rs`, each
+theme's values in `theme/palettes.rs`), never a hex elsewhere except
+GitHub's own label colours, the agent palette and the code colours:
 
 | Token | Hex | GitHub | Use |
 |---|---|---|---|
@@ -136,6 +137,27 @@ hex elsewhere except GitHub's own label colours and the agent palette:
 | `merged` | ab7df8 | fgColor-done | Merged PR |
 | `add_bg` / `del_bg` (+ gutters) | 2ea043 at 20 % / f85149 at 18 % | diffBlob, a little stronger | Diff lines, kept stronger than GitHub's (asked) |
 | `scrim` | 010409 at 60 % | overlay black | Behind a drawer |
+
+**Themes** (SETTINGS-7) give the same tokens other values, from each
+theme's own palette; the meaning of each token stays. `theme::set` makes one
+the theme in use (the shell, before each frame, from the settings), then
+`theme::install` gives it to the widget library.
+
+| Token | Pastel (Catppuccin Mocha) | Nord |
+|---|---|---|
+| `window` / `panel` | 1e1e2e base / 181825 mantle | 2e3440 nord0 / 3b4252 nord1 |
+| `surface` / `surface_2` | 313244 surface0 / 45475a surface1 | 434c5e nord2 / 4c566a nord3 |
+| `overlay` | 11111b crust | 3b4252 nord1 (Nord's popups) |
+| `border` / `border_strong` | 585b70 surface2 at 60 % / full | 4c566a nord3 at 60 % / full |
+| `fg` / `fg_muted` / `fg_faint` | cdd6f4 text / a6adc8 subtext0 / 6c7086 overlay0 | eceff4 nord6 / d8dee9 nord4 at 70 % / at 45 % |
+| `accent` (`accent_soft` at 15 %) | 89b4fa blue | 88c0d0 nord8 |
+| `on_accent` | 11111b crust | 2e3440 nord0 |
+| `warn` / `err` / `ok` / `merged` | f9e2af yellow / f38ba8 red / a6e3a1 green / cba6f7 mauve | ebcb8b nord13 / bf616a nord11 / a3be8c nord14 / b48ead nord15 |
+| `add_bg` / `del_bg` (+ gutters) | `ok` / `err` at 20 % / 18 % (gutters 35 %), as the default ||
+| `scrim` | crust at 60 % | nord0 at 80 % |
+
+Every theme keeps `fg` at 7:1 or more on `window` and `panel`, `fg_muted`
+at 4.5:1, `fg_faint` at 2.5:1 (tested).
 
 - Code in diffs takes GitHub's code colours ("prettylights": keyword ff7b72,
   string a5d6ff, constant and number 79c0ff, function d2a8ff, type ffa657,
@@ -212,6 +234,7 @@ Use these; do not restyle them in place.
 | Tool call row | `tool_rows::tool_row` | chevron 12, what it was for (else its name) in `fg`, at most 60 % of the row, the detail's first line muted, cut with an ellipsis, "running" in `accent`; all 12, `err` red when it failed. Open: a `surface` box, `border`, radius 6, mono 11.5, 16 in: the whole detail in `fg`, wrapping, a `border` line, then the output |
 | An answer's tool calls | `tool_rows::turn_tools` | at the answer's top, above its text, wherever they came in it: one alone keeps its row; more, one line like a tool row's but all muted, so it never reads as the agent's words: "Ran ×6 · Read ×2 · Slack ×3" (each name and count, in first-call order; an MCP tool counts as its server), "N failed" in `err`, "running" in `accent`; open, their tool rows under it, 20 in (past its chevron and gap) |
 | TLDR | `tldr::tldr_view` | "TLDR" or "TL;DR" starting a line of markdown, outside code: the word bold in `ok` (the "To review" green), as written, its paragraph's text beside it (the markdown has no text colour, so the word is drawn apart) |
+| Theme cards | `settings_theme::theme_choice` | Settings' first section: the three themes in three even columns (gap 12), each a card (radius 8, `surface`, a 1 `border_strong` edge, `fg_faint` on hover; the one in use `accent`): a preview 52 high drawn in that theme's own colours (its `window`, a side strip 34 wide in its `panel` with a selected row in its `accent_soft`, two text bars in its `fg` and `fg_muted`, five dots 8 in its `accent`, `ok`, `warn`, `err`, `merged`), a `border_strong` line, then its name 13 medium (`fg` in use, `fg_muted` otherwise) with the `Passed` mark 14 in `accent` on the one in use; a click saves it |
 | Row of short settings | `settings_view::stacked` | New flows' five pickers on one line, five even columns (gap 12), each its name above it (12 muted, gap 4) and its field picker filling the column |
 | Shortcut list in Settings | `settings_keys::shortcut_list` | a grid of three columns filling the section (gaps 32 across, 8 down), a cell per action: the action's short label (13 muted, cut with "…"), "Reset" (text action) when changed, then its key as a chip at the cell's end (mono 12, `surface_2`, radius 4, `border_strong` on hover); clicked, the chip reads "Press…" with an `accent` border until a key is pressed or it is clicked again |
 | List of short values in Settings | `settings_fold::fold_patterns` | Diffs' fold patterns: each a chip (mono 12, `surface_2`, radius 4) ending with a cross (`x` 11) that removes it; under them a one-line box (420 wide) and Add, Enter adding too; a value refused says why under the box in `err` red; each change saved at once, no Save button |

@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use leon_core::ports::{ConfigFile, PortError};
-use leon_domain::{BackendKind, ConversationDefaults, OpenOn, Settings, Shortcut, Zoom};
+use leon_domain::{BackendKind, ConversationDefaults, OpenOn, Settings, Shortcut, Theme, Zoom};
 use toml_edit::{Array, DocumentMut, Item, Table, value};
 
 use crate::CURRENT_VERSION;
@@ -171,6 +171,15 @@ pub fn update(text: &str, settings: &Settings) -> Result<String, String> {
     set(
         &mut doc,
         "ui",
+        "theme",
+        changed(
+            settings.theme == Theme::default(),
+            value(settings.theme.id()),
+        ),
+    );
+    set(
+        &mut doc,
+        "ui",
         "editor",
         settings.editor.map(|e| value(e.id())),
     );
@@ -320,13 +329,14 @@ mod tests {
                 Settings {
                     zoom: leon_domain::Zoom(125),
                     open_on: leon_domain::OpenOn::Conversation,
+                    theme: leon_domain::Theme::Pastel,
                     editor: Some(leon_domain::Editor::Zed),
                     ..Settings::default()
                 },
-                "version = 1\n\n[ui]\nzoom = 125\nopen_flows_on = \"conversation\"\neditor = \"zed\"\n",
+                "version = 1\n\n[ui]\nzoom = 125\nopen_flows_on = \"conversation\"\ntheme = \"pastel\"\neditor = \"zed\"\n",
             ),
             (
-                "version = 1\n\n[ui]\nzoom = 125\n",
+                "version = 1\n\n[ui]\nzoom = 125\ntheme = \"nord\"\n",
                 Settings::default(),
                 "version = 1\n",
             ),

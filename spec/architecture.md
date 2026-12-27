@@ -363,6 +363,12 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
 
 ## UI shell
 
+- Colours (SETTINGS-7): `crates/leon-ui/src/theme.rs`'s tokens read the
+  theme in use from one atomic (`theme::set`), so any view, painter or test
+  takes a colour without a context; each theme's values sit in
+  `theme/palettes.rs`. The shell sets the theme from `Settings::theme`
+  (`ui.theme` in `config.toml`) before each frame, as it does the zoom, and
+  on a change gives it to gpui-component (`theme::install`) and redraws.
 - Icons: Lucide SVGs embedded in the binary (`assets/icons`, ISC licence),
   served to GPUI by `leon_ui::Assets` (`crates/leon-ui/src/icons.rs`).
 - Menus and shortcuts: `crates/leon-ui/src/shortcuts.rs`; the workspace holds

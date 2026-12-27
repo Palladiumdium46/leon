@@ -1,95 +1,125 @@
-//! Colours of the single dark theme (QUAL-3): GitHub's Primer dark palette,
-//! as GitHub Copilot's app uses it (design.md, Colour). Every colour in the
-//! UI comes from here.
+//! Colours of the theme in use (SETTINGS-7, design.md, Colour): every
+//! colour in the UI comes from here. The default is GitHub's Primer dark
+//! palette, as GitHub Copilot's app uses it; each theme's values are in
+//! [`palettes`].
+
+mod palettes;
+
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use gpui::{Rgba, rgb, rgba};
+use leon_domain::Theme;
+
+pub(crate) use palettes::Palette;
+
+/// The theme in use, by its place in [`Theme::ALL`]: read by every token,
+/// on any thread, without a context.
+static CURRENT: AtomicUsize = AtomicUsize::new(0);
+
+/// Makes `theme` the one in use; `true` when it changed.
+pub fn set(theme: Theme) -> bool {
+    let ix = Theme::ALL.iter().position(|t| *t == theme).unwrap_or(0);
+    CURRENT.swap(ix, Ordering::Relaxed) != ix
+}
+
+/// `theme`'s colours, for a preview of a theme not in use.
+pub(crate) fn palette_of(theme: Theme) -> &'static Palette {
+    palettes::of(theme)
+}
+
+fn palette() -> &'static Palette {
+    let theme = Theme::ALL
+        .get(CURRENT.load(Ordering::Relaxed))
+        .copied()
+        .unwrap_or_default();
+    palettes::of(theme)
+}
 
 /// Window background.
 pub fn window() -> Rgba {
-    rgb(0x000d_1117)
+    rgba(palette().window)
 }
 /// Side panes background.
 pub fn panel() -> Rgba {
-    rgb(0x0015_1b23)
+    rgba(palette().panel)
 }
 /// Raised surfaces: inputs, buttons, chips.
 pub fn surface() -> Rgba {
-    rgb(0x0021_2830)
+    rgba(palette().surface)
 }
 /// Hovered rows and buttons.
 pub fn surface_2() -> Rgba {
-    rgb(0x0026_2c36)
+    rgba(palette().surface_2)
 }
-/// Menus, pickers' lists and hover lists: darker than everything, with a
-/// strong border, as GitHub's overlays.
+/// Menus, pickers' lists and hover lists, with a strong border: darker
+/// than everything in the default theme, as GitHub's overlays.
 pub fn overlay() -> Rgba {
-    rgb(0x0001_0409)
+    rgba(palette().overlay)
 }
 /// Hairlines.
 pub fn border() -> Rgba {
-    rgba(0x3d44_4d99)
+    rgba(palette().border)
 }
 /// Stronger borders: cards, menus.
 pub fn border_strong() -> Rgba {
-    rgb(0x003d_444d)
+    rgba(palette().border_strong)
 }
 /// Main text.
 pub fn fg() -> Rgba {
-    rgb(0x00f0_f6fc)
+    rgba(palette().fg)
 }
 /// Secondary text.
 pub fn fg_muted() -> Rgba {
-    rgb(0x0091_98a1)
+    rgba(palette().fg_muted)
 }
 /// Hints, empty states, section labels.
 pub fn fg_faint() -> Rgba {
-    rgb(0x0065_6c76)
+    rgba(palette().fg_faint)
 }
 /// Accent: selection, primary buttons, running.
 pub fn accent() -> Rgba {
-    rgb(0x0044_93f8)
+    rgba(palette().accent)
 }
 /// Accent wash behind selected rows.
 pub fn accent_soft() -> Rgba {
-    rgba(0x388b_fd26)
+    rgba(palette().accent_soft)
 }
 /// Text on accent backgrounds.
 pub fn on_accent() -> Rgba {
-    rgb(0x000d_1117)
+    rgba(palette().on_accent)
 }
 /// Needs attention: questions, pending.
 pub fn warn() -> Rgba {
-    rgb(0x00d2_9922)
+    rgba(palette().warn)
 }
 /// Errors, removed lines.
 pub fn err() -> Rgba {
-    rgb(0x00f8_5149)
+    rgba(palette().err)
 }
 /// Success, added lines, open pull requests.
 pub fn ok() -> Rgba {
-    // GitHub's success green (3fb950), a shade calmer.
-    rgb(0x0042_a353)
+    rgba(palette().ok)
 }
 /// Merged pull requests.
 pub fn merged() -> Rgba {
-    rgb(0x00ab_7df8)
+    rgba(palette().merged)
 }
 /// Background of an added line: a clear green, not the muted one of
 /// text, so it reads as green on the dark background.
 pub fn add_bg() -> Rgba {
-    rgba(0x2ea0_4333)
+    rgba(palette().add_bg)
 }
 /// Line-number gutter of an added line.
 pub fn add_gutter() -> Rgba {
-    rgba(0x3fb9_5059)
+    rgba(palette().add_gutter)
 }
 /// Background of a removed line: a clear red, likewise.
 pub fn del_bg() -> Rgba {
-    rgba(0xf851_492e)
+    rgba(palette().del_bg)
 }
 /// Line-number gutter of a removed line.
 pub fn del_gutter() -> Rgba {
-    rgba(0xf851_4959)
+    rgba(palette().del_gutter)
 }
 
 /// Width of the reading column: a transcript, its composer, an item's
@@ -190,9 +220,9 @@ pub fn github_color(name: &str) -> Option<Rgba> {
     })
 }
 
-/// Dims the window behind a drawer: GitHub's overlay black.
+/// Dims the window behind a drawer: the theme's darkest, at 60 %.
 pub fn scrim() -> Rgba {
-    gpui::rgba(0x0104_0999)
+    rgba(palette().scrim)
 }
 
 /// An agent's colour in the flow diagram, by its place among the

@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v1.0.7
+
+- **Themes**: pick the app's colours in Settings: Default, Pastel (Catppuccin Mocha) or Nord, each shown with a small preview; the change applies at once.
+
 ## v1.0.6
 
 - **Message box**: after "Comment", the box scrolls to show the caret under a long quote.

@@ -55,7 +55,7 @@ pub use project::{Project, ProjectId};
 pub use review::{ReviewComment, review_block};
 pub use reviewed::{DiffTab, Reviewed, is_reviewed};
 pub use rewind::{REPLACES, Rewind, dropped};
-pub use settings::{CompanionPower, ConversationDefaults, Editor, OpenOn, Settings, Zoom};
+pub use settings::{CompanionPower, ConversationDefaults, Editor, OpenOn, Settings, Theme, Zoom};
 pub use shortcuts::{LeonScope, Shortcut};
 pub use sprint::{Iteration, current_sprint};
 pub use todo::{Todo, TodoId, open_todos, todo_flows};

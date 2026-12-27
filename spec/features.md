@@ -561,6 +561,11 @@ flow**: one item in the left pane (D5).
   calls, slow updates and redraws of the window), to find what makes it
   slow. Names and durations only: no message, prompt or diff. Over 10 MB
   at a run's first line, the file moves to `leon.log.1`: two files at most.
+- **SETTINGS-7** The app's colour theme: Default (the first one, GitHub's
+  Primer dark), Pastel (Catppuccin Mocha) and Nord. Settings shows
+  each by its name over a small window drawn in its colours, the one in use
+  ticked; a click applies it at once. Every theme is dark; code in diffs,
+  agents' and GitHub labels' colours stay the same in each.
 
 ### Doctor
 
@@ -643,7 +648,7 @@ flow**: one item in the left pane (D5).
 - **PLAT-1** Builds and runs on macOS and Linux.
 - **QUAL-1** Fast and very responsive — Zed is the reference.
 - **QUAL-2** Small footprint.
-- **QUAL-3** Clean, modern UI: one coherent colour theme, no emoji in the UI;
+- **QUAL-3** Clean, modern UI: coherent colour themes (SETTINGS-7), no emoji in the UI;
   a repository shows by its name, without its owner (`api#12`, not
   `acme/api#12`).
 - **QUAL-4** The usual menus and shortcuts: Quit, Hide, Close, Minimize, an

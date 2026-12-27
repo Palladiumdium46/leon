@@ -29,7 +29,15 @@ impl Render for Shell {
         // size on frames the workspace drew and another on the others, and
         // blinked between them at any zoom but 100 % (GAME-1).
         window.set_rem_size(gpui::px(16. * workspace.snapshot.settings.zoom.factor()));
+        let theme = workspace.snapshot.settings.theme;
         let game = workspace.game.clone();
+        // The colours (SETTINGS-7), here for the same reason: before
+        // anything is drawn. The widget library takes them too, and every
+        // view draws again in them.
+        if crate::theme::set(theme) {
+            crate::theme::install(cx);
+            window.refresh();
+        }
         let mut whole = StyleRefinement::default();
         whole.size.width = Some(gpui::relative(1.).into());
         whole.size.height = Some(gpui::relative(1.).into());

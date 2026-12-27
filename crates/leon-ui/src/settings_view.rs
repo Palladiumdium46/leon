@@ -59,6 +59,12 @@ impl Workspace {
             .flex_col()
             .gap_4()
             .child(section(
+                "Theme",
+                "The app's colours, applied at once. Code in diffs keeps GitHub's \
+                 colours in every theme.",
+                Self::theme_choice(&settings, cx),
+            ))
+            .child(section(
                 "Appearance",
                 "How big the app is, and what a flow shows first when you pick it in \
                  the left pane: its diagram, or the conversation you started it with. \
