@@ -155,3 +155,27 @@ fn a_box_moving_into_the_square_pushes_it_back_out_its_side() {
         );
     }
 }
+
+/// Sliding down a box's side, held against it, the square falls past its
+/// bottom: the thin floor of the box's bottom border, under the square's
+/// side by a float's rounding, never holds it in the air beside the box.
+#[test]
+fn a_box_s_bottom_edge_never_holds_the_square_beside_it() {
+    let box_ = Rect::new(300., 200., 250., 82.);
+    let border = Rect::new(300., 281., 250., 1.);
+    let g = ground(&[box_, border]);
+    for (name, at, key) in [
+        ("right side", 550. - 0.01, Key::Left),
+        ("left side", 300. - SIDE + 0.01, Key::Right),
+    ] {
+        let mut body = Body::new(at, 230.);
+        for _ in 0..steps(1.) {
+            body.step(held(&[key]), false, &g, Powers::default());
+        }
+        assert!(
+            (body.y - ON_FLOOR).abs() < 0.01,
+            "{name}: fell to the floor, not held at {}",
+            body.y
+        );
+    }
+}

@@ -39,11 +39,12 @@ impl Core {
     /// agent whose request it answers, if any (FLOW-1).
     fn replay_from_turn_start(&mut self, id: ConversationId) {
         self.load_transcript(id);
+        let works = crate::agents::works_for(&self.state, id);
         let Some(s) = self.state.conversations.get_mut(&id) else {
             return;
         };
         s.status = Status::Running;
-        s.reply_to = crate::agents::works_for(s);
+        s.reply_to = works;
         let Some(transcript) = s.transcript.as_mut() else {
             return;
         };

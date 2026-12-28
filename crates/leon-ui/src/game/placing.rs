@@ -46,12 +46,10 @@ impl World {
             .filter(|p| p.y >= START_TOP)
             .copied()
             .collect();
-        if open.is_empty() {
-            return (ground.width / 2., ground.height / 3.);
+        match place::pick(&open, SIDE + 2., &mut self.rng) {
+            Some((p, x)) => (x + 1., p.y - SIDE),
+            None => (ground.width / 2., ground.height / 3.),
         }
-        let p = open[self.rng.below(open.len())];
-        let x = p.x0 + 1. + self.rng.between(0., (p.x1 - p.x0 - SIDE - 2.).max(0.));
-        (x, p.y - SIDE)
     }
 
     /// Whether the square fits standing at its starting point.
@@ -138,9 +136,10 @@ impl World {
             .filter_map(|(p, ok)| ok.then_some(*p))
             .collect();
         let mut best: Option<(f32, Rect)> = None;
-        for _ in 0..if open.is_empty() { 0 } else { 160 } {
-            let p = open[self.rng.below(open.len())];
-            let x = p.x0 + self.rng.between(0., (p.x1 - p.x0 - ITEM).max(0.));
+        for _ in 0..160 {
+            let Some((p, x)) = place::pick(&open, ITEM, &mut self.rng) else {
+                break;
+            };
             let at = Rect::square(x, p.y - self.rng.between(FLOAT_LOW, high) - ITEM, ITEM);
             let way_up = Rect::new(at.x, at.y, ITEM, p.y - at.y - 0.5);
             if at.y < FLOAT_TOP
@@ -181,8 +180,8 @@ impl World {
     }
 
     /// Which platforms of `ground` the square can get to, from where it is
-    /// (from its start while it is over nothing), with its powers, and with
-    /// those lying where it can get to when `nearby`.
+    /// (from its start while it is over nothing; all when both are), with
+    /// its powers, and with those lying where it can get to when `nearby`.
     fn reachable(&mut self, ground: &Ground, nearby: bool) -> Vec<bool> {
         place::platforms(ground, ITEM, &mut self.scratch, &mut self.platforms);
         let mut seen = std::mem::take(&mut self.seen);
@@ -192,8 +191,13 @@ impl World {
         let start = Rect::square(self.start.0, self.start.1, SIDE);
         let from = place::under(&self.platforms, &self.body.rect())
             .or_else(|| place::under(&self.platforms, &start));
-        if let Some(from) = from {
-            place::reach_from(&self.platforms, from, reach, &mut seen, &mut self.queue);
+        match from {
+            Some(from) => {
+                place::reach_from(&self.platforms, from, reach, &mut seen, &mut self.queue);
+            }
+            // Over nothing, its start scrolled away too: it comes back
+            // somewhere, so anywhere will do.
+            None => seen.fill(true),
         }
         let mut all = seen.clone();
         if nearby {
@@ -222,16 +226,17 @@ impl World {
         taken: &[Rect],
     ) -> Rect {
         let me = self.body.rect().centre();
-        let open: Vec<&Platform> = self
+        let open: Vec<Platform> = self
             .platforms
             .iter()
             .zip(allowed)
-            .filter_map(|(p, ok)| ok.then_some(p))
+            .filter_map(|(p, ok)| ok.then_some(*p))
             .collect();
         let mut best: Option<(f32, Rect)> = None;
-        for _ in 0..if open.is_empty() { 0 } else { 96 } {
-            let p = open[self.rng.below(open.len())];
-            let x = p.x0 + self.rng.between(0., (p.x1 - p.x0 - ITEM).max(0.));
+        for _ in 0..96 {
+            let Some((p, x)) = place::pick(&open, ITEM, &mut self.rng) else {
+                break;
+            };
             let at = Rect::square(x, p.y - ITEM, ITEM);
             if taken.iter().any(|t| at.overlaps(&t.grown(ITEM))) || !ground.shown(&at) {
                 continue;

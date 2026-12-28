@@ -84,7 +84,7 @@ impl Workspace {
                     .border_1()
                     .border_color(theme::warn())
                     .text_size(crate::theme::rem(12.))
-                    .child(div().flex_1().child(warning))
+                    .child(div().flex_1().min_w_0().child(warning))
                     .child(button(
                         "rewind-cancel",
                         "Cancel",

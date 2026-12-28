@@ -192,6 +192,69 @@ async fn a_turn_the_cli_starts_itself_answers_the_agent_that_asked() {
     assert!(!s.conversations[&ConversationId(2)].conversation.unread);
 }
 
+/// An agent that asks a question of the agent that started it gets the
+/// answer, and its later report goes up as before; but the asker's own
+/// turns after that report do not go back down: the two never answer each
+/// other's answers without end (FLOW-1).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_from_an_agent_of_its_own_does_not_route_answers_back_to_it() {
+    let h = harness();
+    let planner = new_flow(&h, BackendKind::ClaudeCode).await;
+    next_command(&h, 0).await;
+    let start = AppToolCall::StartAgent {
+        agent: Some("coder".into()),
+        prompt: "Implement step 1".into(),
+        working_directory: None,
+        for_user: false,
+        continues: None,
+    };
+    call(&h, planner, start).await.unwrap();
+    started(&h, 2).await;
+    next_command(&h, 1).await;
+    end_turn(&h, 0, "Waiting for the coder.");
+    until(&h.core, "planner idle", |s| {
+        s.conversations[&planner].status == Status::Idle
+    })
+    .await;
+    // The coder asks the planner, and waits for the answer.
+    let ask = AppToolCall::MessageAgent {
+        conversation: "planner".into(),
+        text: "Which table?".into(),
+    };
+    call(&h, ConversationId(2), ask).await.unwrap();
+    next_command(&h, 0).await;
+    end_turn(&h, 1, "Waiting for the planner.");
+    end_turn(&h, 0, "The trips table.");
+    // The coder's turn on its question's answer reports to the planner.
+    next_command(&h, 1).await;
+    // (the coder's waiting turn was sent up first)
+    next_command(&h, 0).await;
+    end_turn(&h, 0, "Noted.");
+    end_turn(&h, 1, "Step 1 done.");
+    assert_eq!(
+        next_command(&h, 0).await,
+        BackendCommand::Send("[From coder · conversation 2]\n\nStep 1 done.".into())
+    );
+    end_turn(&h, 0, "Thanks, all done.");
+    until(&h.core, "planner idle", |s| {
+        s.conversations[&planner].status == Status::Idle
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let s = until(&h.core, "coder idle", |s| {
+        s.conversations[&ConversationId(2)].status == Status::Idle
+    })
+    .await;
+    assert!(
+        h.backends.started.lock().unwrap()[1]
+            .commands
+            .try_recv()
+            .is_err(),
+        "the planner's last answer went back to the coder: {:?}",
+        entries(&s, ConversationId(2)).last()
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn bad_tool_calls_explain_what_is_wrong() {
     let h = harness();

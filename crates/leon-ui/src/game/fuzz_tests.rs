@@ -145,6 +145,10 @@ fn run(seed: u64, frames: usize) -> Option<String> {
         world.ground_changed(&before, &ground);
         world.frame(1. / 60., &ground);
         let me = world.body.rect().grown(-0.05);
+        // Out of a side of the window with the wrap, in at the other: a
+        // jump across the window, not a crossing (where it lands is judged
+        // below).
+        let wrapped = (me.x - was.x).abs() > WIDTH / 2. || (me.y - was.y).abs() > HEIGHT / 2.;
         if passing
             || world.body.through_pending()
             || world
@@ -176,7 +180,7 @@ fn run(seed: u64, frames: usize) -> Option<String> {
                 was.right() <= o.x + 1. && rows(&was, o) && me.x >= b.right() - 1. && rows(&me, b);
             let right =
                 was.x >= o.right() - 1. && rows(&was, o) && me.right() <= b.x + 1. && rows(&me, b);
-            if !pushed && (above && below || left || right) {
+            if !pushed && !wrapped && (above && below || left || right) {
                 return Some(format!(
                     "seed {seed} frame {frame} mode {mode}: square went across {o:?} ({was:?}) to under {b:?} ({me:?}) old {old:?} new {boxes:?}"
                 ));

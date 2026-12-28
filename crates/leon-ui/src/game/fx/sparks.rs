@@ -18,7 +18,9 @@ pub(super) fn spark_size(power: Power) -> f32 {
     match power {
         Power::Jet => 4.,
         Power::Dash => 3.,
-        Power::High | Power::Double | Power::Glide | Power::Wall | Power::Small => 2.5,
+        Power::High | Power::Double | Power::Glide | Power::Wall | Power::Small | Power::Wrap => {
+            2.5
+        }
     }
 }
 
@@ -103,7 +105,7 @@ impl Fx {
                     ),
                     self.rng.between(0.3, 0.45),
                 ),
-                Power::Wall | Power::High | Power::Double | Power::Small => (
+                Power::Wall | Power::High | Power::Double | Power::Small | Power::Wrap => (
                     (x + facing * half, y + half - self.rng.between(0., half)),
                     (
                         -facing * self.rng.between(10., 50.),

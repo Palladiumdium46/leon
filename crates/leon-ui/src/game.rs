@@ -66,6 +66,8 @@ mod tuning;
 mod world;
 #[cfg(test)]
 mod world_tests;
+#[cfg(test)]
+mod wrap_tests;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

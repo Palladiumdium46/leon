@@ -190,7 +190,8 @@ impl Ground {
         let area = body.union(&body.shifted(0., dy));
         let mut best = (dy, None);
         self.near(&area, |r| {
-            if r.x >= body.right() || body.x >= r.right() {
+            // Over it by no more than `support` stands on: not in its way.
+            if r.right().min(body.right()) - r.x.max(body.x) <= TOUCH {
                 return;
             }
             let gap = if dy > 0. {

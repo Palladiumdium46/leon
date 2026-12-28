@@ -8,7 +8,7 @@ use leon_domain::{ConversationId, Entry, FlowId, Status};
 
 use crate::app::Core;
 use crate::ports::{AppToolCall, AppToolRequest, NewConversation};
-use crate::state::{ConversationState, Sent, Waiting};
+use crate::state::{ConversationState, Sent, State, Waiting};
 
 impl Core {
     pub(crate) fn on_tool(&mut self, request: AppToolRequest) {
@@ -306,12 +306,13 @@ impl Core {
     /// message is sent. `true` when the answer went to another
     /// conversation rather than to the user.
     pub(crate) fn after_turn(&mut self, id: ConversationId, failed: bool) -> bool {
+        let works = works_for(&self.state, id);
         let Some(s) = self.state.conversations.get_mut(&id) else {
             return false;
         };
         // The asker waiting for this turn, else the one whose request it
         // works on: a turn its CLI started by itself answers there too.
-        let reply_to = s.reply_to.take().or_else(|| works_for(s));
+        let reply_to = s.reply_to.take().or(works);
         let answer = reply_to.map(|_| last_answer(s, failed));
         if let (Some(to), Some(answer)) = (reply_to, answer) {
             self.message(id, to, answer, Sent::Answer);
@@ -332,14 +333,26 @@ impl Core {
     }
 }
 
-/// The conversation whose request `s` works on, by its transcript
-/// ([`leon_domain::answers_to`]); `None` when it works for the user.
-pub(crate) fn works_for(s: &ConversationState) -> Option<ConversationId> {
-    s.transcript.as_ref().map_or_default(|t| {
-        t.entries
-            .iter()
-            .fold(None, |to, e| leon_domain::answers_to(to, &e.entry))
-    })
+/// The conversation whose request conversation `id` works on, by its
+/// transcript ([`leon_domain::answers_to`]); `None` when it works for the
+/// user.
+pub(crate) fn works_for(state: &State, id: ConversationId) -> Option<ConversationId> {
+    let own = |from: ConversationId| {
+        state
+            .conversations
+            .get(&from)
+            .is_some_and(|c| c.conversation.started_by == Some(id))
+    };
+    state
+        .conversations
+        .get(&id)?
+        .transcript
+        .as_ref()
+        .map_or_default(|t| {
+            t.entries
+                .iter()
+                .fold(None, |to, e| leon_domain::answers_to(to, &e.entry, own))
+        })
 }
 
 /// A conversation can take a message now: it is not in a turn.

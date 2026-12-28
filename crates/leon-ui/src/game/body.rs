@@ -3,9 +3,11 @@
 //! at the top), and what the powers add: a higher jump, a double jump, a
 //! glide, the dash, the wall slide and jump. How a move meets the ground
 //! is `collide`'s. One step is `STEP`; the numbers are in `tuning`. The
-//! small and jet pack powers, and the fall, are `powered`'s.
+//! small and jet pack powers, and the fall, are `powered`'s; the wrap,
+//! `wrap`'s.
 
 mod powered;
+mod wrap;
 
 use super::collide::{self, Through, Upright};
 use super::ground::Ground;
@@ -248,6 +250,9 @@ impl Body {
             self.fall(input, powers);
         } else {
             self.jetting = false;
+        }
+        if powers.wrap {
+            self.wrap(ground);
         }
         let speed = self.vy;
         self.travel(input, ground, powers.high);

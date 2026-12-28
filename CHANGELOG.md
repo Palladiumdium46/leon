@@ -3,6 +3,14 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v1.0.9
+
+- **Game**: a new power-up, Wrap: off one side of the window, in at the other, left and right, top and bottom; Leon alone can have it too.
+- **Game**: Leon no longer stays stuck in the air beside a flow diagram box.
+- **Game**: flags and power-ups spread over the whole window, no longer mostly on its left.
+- **Agents**: an agent and one it started no longer send each other answers without end (as when the CLI is out of credits).
+- **Editing a message**: the warning above the message box wraps, its Cancel button always in view.
+
 ## v1.0.8
 
 - **Issues and pull requests**: "Comment" on text selected in an issue's or pull request's view quotes it in that view's comment box.

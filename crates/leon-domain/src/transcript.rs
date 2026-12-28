@@ -117,16 +117,22 @@ impl Usage {
 /// Who a conversation's answers go to after `entry`, `before` the one
 /// they went to until then (FLOW-1): an agent's request sends them to that
 /// agent, until the user writes to the conversation or it is handed to the
-/// user (`None`, the user); an answer it receives from an agent of its own,
-/// or anything else, changes nothing. Leon routes answers and draws the
-/// flow's arrows by this one rule.
-pub fn answers_to(before: Option<ConversationId>, entry: &Entry) -> Option<ConversationId> {
+/// user (`None`, the user); a request or an answer from an agent of its
+/// own (`own`: one it started), or anything else, changes nothing — its
+/// reply to such a request goes back by that request alone, so the two
+/// never answer each other's answers without end. Leon routes answers and
+/// draws the flow's arrows by this one rule.
+pub fn answers_to(
+    before: Option<ConversationId>,
+    entry: &Entry,
+    own: impl Fn(ConversationId) -> bool,
+) -> Option<ConversationId> {
     match entry {
         Entry::FromAgent {
             from,
             answer: false,
             ..
-        } => Some(*from),
+        } if !own(*from) => Some(*from),
         Entry::User { .. } | Entry::ForYou { .. } => None,
         _ => before,
     }
@@ -268,7 +274,7 @@ mod tests {
     fn answers_go_to_the_asker_until_the_user_writes() {
         use super::{Entry, answers_to};
         use crate::ConversationId;
-        let (planner, tester) = (ConversationId(1), ConversationId(3));
+        let (planner, tester, mine) = (ConversationId(1), ConversationId(3), ConversationId(4));
         let request = |from| Entry::FromAgent {
             from,
             text: String::new(),
@@ -293,9 +299,16 @@ mod tests {
             (Some(planner), user, None),
             (Some(planner), for_you, None),
             (None, answer(tester), None),
+            // A question from an agent it started: its answers stay put.
+            (None, request(mine), None),
+            (Some(planner), request(mine), Some(planner)),
         ];
         for (before, entry, expected) in cases {
-            assert_eq!(answers_to(before, &entry), expected, "{entry:?}");
+            assert_eq!(
+                answers_to(before, &entry, |c| c == mine),
+                expected,
+                "{entry:?}"
+            );
         }
     }
 

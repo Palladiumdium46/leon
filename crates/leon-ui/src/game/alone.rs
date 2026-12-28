@@ -68,16 +68,8 @@ impl World {
 
 /// The game's powers for Leon's chosen in Settings (GAME-2).
 pub(crate) fn powers_of(chosen: &[CompanionPower]) -> Powers {
-    chosen.iter().fold(Powers::default(), |powers, p| {
-        let power = match p {
-            CompanionPower::HigherJump => Power::High,
-            CompanionPower::DoubleJump => Power::Double,
-            CompanionPower::Glide => Power::Glide,
-            CompanionPower::Dash => Power::Dash,
-            CompanionPower::WallJump => Power::Wall,
-            CompanionPower::Small => Power::Small,
-            CompanionPower::JetPack => Power::Jet,
-        };
-        power.add_to(powers)
-    })
+    Power::ALL
+        .into_iter()
+        .filter(|p| chosen.contains(&p.companion()))
+        .fold(Powers::default(), |powers, p| p.add_to(powers))
 }

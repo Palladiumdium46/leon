@@ -203,7 +203,12 @@ pub(crate) fn build(
         let mut to: Option<ConversationId> = None;
         let mut answer: Option<(i64, &str)> = None;
         for e in entries {
-            to = leon_domain::answers_to(to, &e.entry);
+            to = leon_domain::answers_to(to, &e.entry, |from| {
+                conversations.iter().any(|c| {
+                    c.conversation.id == from
+                        && c.conversation.started_by == Some(s.conversation.id)
+                })
+            });
             match &e.entry {
                 Entry::User { text } => {
                     answer = None;

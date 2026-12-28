@@ -17,6 +17,7 @@ pub(crate) fn power_colour(power: Power) -> Rgba {
         Power::Wall => theme::agent_color(4),
         Power::Small => theme::agent_color(7),
         Power::Jet => theme::agent_color(5),
+        Power::Wrap => theme::agent_color(0),
     }
 }
 
@@ -90,6 +91,26 @@ pub(crate) fn draw_mark(power: Power, at: Rect, window: &mut Window) {
                 point(px(x + w / 2.), px(y + h)),
             ];
             triangle(flame, colour, window);
+        }
+        // Two arrow heads pointing out at each side, a bar between them.
+        Power::Wrap => {
+            let left = [
+                point(px(x), px(y + h / 2.)),
+                point(px(x + w * 0.35), px(y + h * 0.15)),
+                point(px(x + w * 0.35), px(y + h * 0.85)),
+            ];
+            let right = [
+                point(px(x + w), px(y + h / 2.)),
+                point(px(x + w * 0.65), px(y + h * 0.15)),
+                point(px(x + w * 0.65), px(y + h * 0.85)),
+            ];
+            triangle(left, colour, window);
+            triangle(right, colour, window);
+            fill_rect(
+                Rect::new(x + w * 0.3, y + h * 0.4, w * 0.4, h * 0.2),
+                colour,
+                window,
+            );
         }
     }
 }

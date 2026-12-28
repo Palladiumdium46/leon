@@ -1,6 +1,8 @@
 //! The power-ups (GAME-1) and what they give, and what happens in a step
 //! and a frame of a game.
 
+use leon_domain::CompanionPower;
+
 use super::rect::Rect;
 
 /// What the power-ups picked up give, while they last.
@@ -14,6 +16,7 @@ pub(crate) struct Powers {
     pub wall: bool,
     pub small: bool,
     pub jet: bool,
+    pub wrap: bool,
 }
 
 /// What a step did, for the animation.
@@ -57,10 +60,12 @@ pub(crate) enum Power {
     Small,
     /// Holding the jump in the air flies it up.
     Jet,
+    /// Out of one side of the window, in at the other.
+    Wrap,
 }
 
 impl Power {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::High,
         Self::Double,
         Self::Glide,
@@ -68,18 +73,25 @@ impl Power {
         Self::Wall,
         Self::Small,
         Self::Jet,
+        Self::Wrap,
     ];
 
-    pub(crate) fn label(self) -> &'static str {
+    /// The same power as Settings offers it to Leon alone (GAME-2).
+    pub(crate) fn companion(self) -> CompanionPower {
         match self {
-            Self::High => "Higher jump",
-            Self::Double => "Double jump",
-            Self::Glide => "Glide",
-            Self::Dash => "Dash",
-            Self::Wall => "Wall jump",
-            Self::Small => "Small",
-            Self::Jet => "Jet pack",
+            Self::High => CompanionPower::HigherJump,
+            Self::Double => CompanionPower::DoubleJump,
+            Self::Glide => CompanionPower::Glide,
+            Self::Dash => CompanionPower::Dash,
+            Self::Wall => CompanionPower::WallJump,
+            Self::Small => CompanionPower::Small,
+            Self::Jet => CompanionPower::JetPack,
+            Self::Wrap => CompanionPower::Wrap,
         }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        self.companion().label()
     }
 
     pub(crate) fn index(self) -> usize {
@@ -91,6 +103,7 @@ impl Power {
             Self::Wall => 4,
             Self::Small => 5,
             Self::Jet => 6,
+            Self::Wrap => 7,
         }
     }
 
@@ -104,6 +117,7 @@ impl Power {
             Self::Wall => powers.wall = true,
             Self::Small => powers.small = true,
             Self::Jet => powers.jet = true,
+            Self::Wrap => powers.wrap = true,
         }
         powers
     }

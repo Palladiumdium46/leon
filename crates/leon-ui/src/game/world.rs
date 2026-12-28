@@ -57,9 +57,9 @@ pub(crate) struct World {
     pub quitting: Option<f32>,
     pub events: Vec<Event>,
     /// Seconds left of each power, in `Power::ALL`'s order.
-    left: [f32; 7],
+    left: [f32; 8],
     /// The time each power had when last picked up: its bar's whole.
-    total: [f32; 7],
+    total: [f32; 8],
     /// Seconds still held still (a hit-stop, a dash's freeze).
     hold: f32,
     /// Seconds a dash asked for is still waited for: one asked a moment
@@ -104,8 +104,8 @@ impl World {
             clock: 0.,
             quitting: None,
             events: Vec::new(),
-            left: [0.; 7],
-            total: [0.; 7],
+            left: [0.; 8],
+            total: [0.; 8],
             hold: 0.,
             dash_wait: 0.,
             clicked_at: None,
@@ -359,8 +359,8 @@ pub(crate) fn stacked(left: f32, time: f32) -> f32 {
 impl World {
     /// No power picked up running any more.
     pub(super) fn clear_powers(&mut self) {
-        self.left = [0.; 7];
-        self.total = [0.; 7];
+        self.left = [0.; 8];
+        self.total = [0.; 8];
     }
 }
 

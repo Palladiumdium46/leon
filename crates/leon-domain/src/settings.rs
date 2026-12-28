@@ -51,11 +51,13 @@ pub enum CompanionPower {
     Small,
     /// Flying up while the jump key is held in the air.
     JetPack,
+    /// Out of one side of the window, in at the other.
+    Wrap,
 }
 
 impl CompanionPower {
     /// Every one, in the order Settings shows them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::HigherJump,
         Self::DoubleJump,
         Self::Glide,
@@ -63,6 +65,7 @@ impl CompanionPower {
         Self::WallJump,
         Self::Small,
         Self::JetPack,
+        Self::Wrap,
     ];
 
     /// As the config file writes it.
@@ -75,6 +78,7 @@ impl CompanionPower {
             Self::WallJump => "wall_jump",
             Self::Small => "small",
             Self::JetPack => "jet_pack",
+            Self::Wrap => "wrap",
         }
     }
 
@@ -93,6 +97,7 @@ impl CompanionPower {
             Self::WallJump => "Wall jump",
             Self::Small => "Small",
             Self::JetPack => "Jet pack",
+            Self::Wrap => "Wrap",
         }
     }
 }

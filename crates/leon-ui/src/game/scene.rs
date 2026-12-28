@@ -189,15 +189,16 @@ pub(crate) fn read(
     // area, drawn when the frame drew them (so a menu or a drawer over them
     // hides them), else over everything.
     let area = shapes.area.unwrap_or_default();
+    let near = |a: &Rect, b: &Rect| {
+        (a.x - b.x).abs() <= MATCH
+            && (a.y - b.y).abs() <= MATCH
+            && (a.right() - b.right()).abs() <= MATCH
+            && (a.bottom() - b.bottom()).abs() <= MATCH
+    };
+    let of_box = |p: &Prim, b: &Rect| matches!(p.kind, Kind::Fill { .. }) && near(&p.at, b);
     let drawn = |b: &Rect| {
-        let near = |a: &Rect| {
-            (a.x - b.x).abs() <= MATCH
-                && (a.y - b.y).abs() <= MATCH
-                && (a.right() - b.right()).abs() <= MATCH
-                && (a.bottom() - b.bottom()).abs() <= MATCH
-        };
         out.iter()
-            .filter(|p| matches!(p.kind, Kind::Fill { .. }) && near(&p.at))
+            .filter(|p| of_box(p, b))
             .map(|p| p.order)
             .max()
             .unwrap_or(u64::MAX)
@@ -212,6 +213,10 @@ pub(crate) fn read(
             order: drawn(at),
         })
         .collect();
+    // A box's own quads (its fill, its border) are snapped to device
+    // pixels, a fraction past its layout: their border's thin floor would
+    // hold the square in the air beside the box. The box stands for them.
+    out.retain(|p| !boxes.iter().any(|b| of_box(p, &b.at)));
     out.extend(boxes);
     out.extend(shapes.card.map(|at| Prim {
         kind: Kind::Object,
@@ -262,6 +267,49 @@ mod tests {
             Rect::new(900., 60., 230., 120.),
             "the card whole"
         );
+    }
+
+    /// A box's own quads, drawn snapped to device pixels a fraction wider
+    /// than its layout, are not read: the box stands for them, and their
+    /// border's thin floor past its side would hold the square in the air.
+    #[test]
+    fn a_flow_box_s_own_quads_are_not_read() {
+        use gpui::{Bounds, ContentMask, Corners, Edges, Quad, ScaledPixels, point, size};
+        let laid = Rect::new(500., 400., 110.3, 36.);
+        let shapes = Shapes {
+            area: Some(Rect::new(0., 0., 1000., 800.)),
+            boxes: vec![(1, laid)],
+            ..Shapes::default()
+        };
+        let quad = |x: f32, w: f32| Quad {
+            order: 1,
+            border_style: gpui::BorderStyle::default(),
+            bounds: Bounds::new(
+                point(ScaledPixels(2. * x), ScaledPixels(800.)),
+                size(ScaledPixels(2. * w), ScaledPixels(72.)),
+            ),
+            content_mask: ContentMask {
+                bounds: Bounds::new(
+                    point(ScaledPixels(0.), ScaledPixels(0.)),
+                    size(ScaledPixels(2000.), ScaledPixels(1600.)),
+                ),
+            },
+            background: gpui::transparent_black().into(),
+            border_color: gpui::hsla(0.6, 0.1, 0.5, 1.),
+            corner_radii: Corners::all(ScaledPixels(20.)),
+            border_widths: Edges::all(ScaledPixels(2.)),
+        };
+        let mut scene = Scene::default();
+        // The box's border, snapped; another card's, far from it.
+        scene.insert_primitive(quad(500., 110.5));
+        scene.insert_primitive(quad(700., 110.5));
+        let mut out = Vec::new();
+        read(&scene, 2., (&[], &shapes), &mut out);
+        let at: Vec<(f32, bool)> = out
+            .iter()
+            .map(|p| (p.at.x, p.kind == Kind::Object))
+            .collect();
+        assert_eq!(at, vec![(700., false), (500., true)]);
     }
 
     /// A large fill painted under half opaque is not ground, a tinted row,

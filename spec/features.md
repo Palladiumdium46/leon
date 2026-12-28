@@ -700,14 +700,17 @@ flow**: one item in the left pane (D5).
   arrows are not ground. Landing on a box of the flow diagram weighs on it:
   the diagram's forces move it and its neighbours while the square stands
   there. Falling off the bottom of the window brings the square back to its
-  starting point. A destination is marked somewhere on screen; reaching it
+  starting point (with the wrap, in at the top). A destination is marked somewhere on screen; reaching it
   marks a new one. From 10 points on, each flag must be reached in a
   limited time, shown as it runs out; past it, the flag disappears and is
   marked somewhere else, and the streak falls back to 10. Power-ups sit here and there, picked up by touching them,
   each for a while: a higher jump, a double jump, a glide, a dash (with its
   own key, Shift by default), a wall jump, small (the square half its size,
-  so it fits between lines; it grows back once there is room for it) and a
-  jet pack (holding the jump in the air flies it up). It should feel like a real
+  so it fits between lines; it grows back once there is room for it), a
+  jet pack (holding the jump in the air flies it up) and a wrap (off one side
+  of the window, in at the other: off the left edge in at the right and the
+  other way round, off the top in at the bottom and off the bottom in at the
+  top). It should feel like a real
   platformer: tight, forgiving controls (coyote time, jump buffering,
   variable jump height) and a lively square (stretching as it jumps,
   squashing as it lands, leaning and drifting as it runs), with dust,
@@ -721,8 +724,8 @@ flow**: one item in the left pane (D5).
   the character, free to move around the interface with the game's keys and
   ground, with no flag, no power-up, no score and no game card — a small
   companion. Settings chooses which power-ups Leon always has when out
-  on its own (higher jump, double jump, glide, dash, wall jump, small, jet
-  pack; none by default). It takes the keys only while no text box has the focus: in a
+  on its own: every power-up of the game (higher jump, double jump, glide,
+  dash, wall jump, small, jet pack, wrap; none by default). It takes the keys only while no text box has the focus: in a
   text box, typing works as usual and Leon waits. A key (Enter by default,
   changed in Settings) clicks what Leon stands on, as the mouse would: a
   button, a flow, a tab, a pull request or an issue in a list; two keys (the

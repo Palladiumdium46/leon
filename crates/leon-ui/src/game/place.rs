@@ -7,6 +7,7 @@
 use super::body::Powers;
 use super::ground::{Ground, TOUCH};
 use super::rect::Rect;
+use super::rng::Rng;
 use super::tuning::{CORNER, FALL_FACTOR, GLIDE_FALL, GRAVITY, JUMP_HEIGHT, RUN, SIDE};
 
 /// Room kept free over a platform: the square, and a little more.
@@ -72,6 +73,30 @@ pub(crate) fn platforms(
     }
 }
 
+/// Columns tried for a spot before taking any platform.
+const COLUMNS: usize = 32;
+
+/// A spot at random on `platforms` for something `width` wide: its
+/// platform and its left x. A column of the window first, every column as
+/// likely, then one of the platforms there, so a pane of many short rows
+/// gets no more than its width's share; any platform when no column
+/// tried has one. `None` without platforms.
+pub(crate) fn pick(platforms: &[Platform], width: f32, rng: &mut Rng) -> Option<(Platform, f32)> {
+    let from = platforms.iter().map(|p| p.x0).reduce(f32::min)?;
+    let to = platforms.iter().map(|p| p.x1).fold(from, f32::max);
+    let mut there: Vec<&Platform> = Vec::new();
+    for _ in 0..COLUMNS {
+        let x = rng.between(from, (to - width).max(from));
+        there.clear();
+        there.extend(platforms.iter().filter(|p| p.x0 <= x && x + width <= p.x1));
+        if !there.is_empty() {
+            return Some((*there[rng.below(there.len())], x));
+        }
+    }
+    let p = platforms[rng.below(platforms.len())];
+    Some((p, p.x0 + rng.between(0., (p.x1 - p.x0 - width).max(0.))))
+}
+
 /// Whether the square can get from `a` onto `b`.
 pub(crate) fn connects(a: &Platform, b: &Platform, reach: Reach) -> bool {
     let gap = (a.x0.max(b.x0) - a.x1.min(b.x1)).max(0.);
@@ -131,9 +156,10 @@ pub(crate) fn under(platforms: &[Platform], body: &Rect) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Platform, Reach, connects, platforms, reach_from};
+    use super::{Platform, Reach, connects, pick, platforms, reach_from};
     use crate::game::ground::Ground;
     use crate::game::rect::Rect;
+    use crate::game::rng::Rng;
     use crate::game::tuning::JUMP_HEIGHT;
 
     const BASE: Reach = Reach {
@@ -166,6 +192,37 @@ mod tests {
             out.iter().all(|p| p.y < 300.),
             "no floor: the bottom is open"
         );
+    }
+
+    /// A spot is as likely in any column of the window: a pane of many
+    /// short rows gets no more than its width's share.
+    #[test]
+    fn spots_spread_across_the_window_not_by_platform() {
+        // 20 rows 100 wide on the left, one floor 900 wide on the right.
+        let mut all: Vec<Platform> = (0..20_u8)
+            .map(|i| Platform {
+                y: 100. + 30. * f32::from(i),
+                x0: 0.,
+                x1: 100.,
+            })
+            .collect();
+        all.push(Platform {
+            y: 500.,
+            x0: 100.,
+            x1: 1000.,
+        });
+        let mut rng = Rng::new(7);
+        let picks = 2000_u16;
+        let left = (0..picks)
+            .filter(|_| {
+                let (p, x) = pick(&all, 10., &mut rng).unwrap();
+                assert!(p.x0 <= x && x + 10. <= p.x1, "{p:?} {x}");
+                p.x1 <= 100.
+            })
+            .count();
+        let share = f32::from(u16::try_from(left).unwrap()) / f32::from(picks);
+        assert!((0.05..0.2).contains(&share), "left share {share}");
+        assert!(pick(&[], 10., &mut rng).is_none());
     }
 
     #[test]
