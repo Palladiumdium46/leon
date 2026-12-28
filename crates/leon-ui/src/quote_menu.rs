@@ -1,6 +1,6 @@
 //! The menu over text selected with the mouse (CONV-22): "Comment" quotes it
-//! at the end of the message being written, "Copy" puts it on the
-//! clipboard.
+//! at the end of the message being written, or in an issue's or pull
+//! request's view in its comment box; "Copy" puts it on the clipboard.
 
 use gpui::{
     Anchor, AnyElement, Context, DispatchPhase, IntoElement, MouseButton, MouseDownEvent,
@@ -85,10 +85,23 @@ impl Workspace {
         }
     }
 
+    /// Where "Comment" quotes: the comment box of the issue or pull request
+    /// open in its view (GH-6), else the message box shown.
+    fn quote_box(&self) -> Option<gpui::Entity<gpui_component::input::TextareaState>> {
+        match self.snapshot.detail {
+            Some(leon_core::Detail::Issue(_) | leon_core::Detail::PullRequest(_)) => {
+                Some(self.gh.comment.clone())
+            }
+            Some(leon_core::Detail::Loading(_) | leon_core::Detail::Failed(..)) | None => {
+                self.message_box_shown()
+            }
+        }
+    }
+
     /// The selected text quoted at the end of the message being written,
     /// the caret after it.
     fn quote_in_message(&mut self, quote: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(input) = self.message_box_shown() else {
+        let Some(input) = self.quote_box() else {
             return;
         };
         let added = quote_after(&text_of(&input, cx), quote);
@@ -102,7 +115,7 @@ impl Workspace {
     /// The menu, drawn above everything under where the mouse let go.
     pub(crate) fn render_quote_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let QuoteMenu { at, text } = self.quote_menu.clone()?;
-        let comment = self.message_box_shown().is_some().then(|| {
+        let comment = self.quote_box().is_some().then(|| {
             let text = text.clone();
             crate::widgets::icon_button(
                 "quote-comment",

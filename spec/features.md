@@ -220,8 +220,10 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
   a pull request's view shows a small menu under where the mouse let go:
   "Comment" adds the text, quoted, at the end of the message being written
   in the flow's message box and puts the caret on the line right after it,
-  for the comment (shown in the conversation outside the quote); "Copy" puts it on the clipboard. Where no message box is
-  shown, only "Copy". A click elsewhere, a scroll or Esc closes it. A diff
+  for the comment (shown in the conversation outside the quote); in an
+  issue's or a pull request's view, "Comment" quotes it the same way in that
+  view's comment box (GH-6) instead. "Copy" puts it on the clipboard. Where
+  no box to comment in is shown, only "Copy". A click elsewhere, a scroll or Esc closes it. A diff
   keeps its own way: dragging over lines opens the comment box (GIT-5).
 - **CONV-23** The message box shows markdown as it is typed: a quote muted
   and in italics, a heading and **bold** in bold, `code` on a tint, their
@@ -562,7 +564,8 @@ flow**: one item in the left pane (D5).
   slow. Names and durations only: no message, prompt or diff. Over 10 MB
   at a run's first line, the file moves to `leon.log.1`: two files at most.
 - **SETTINGS-7** The app's colour theme: Default (the first one, GitHub's
-  Primer dark), Pastel (Catppuccin Mocha) and Nord. Settings shows
+  Primer dark), Pastel (the Default's greys with Catppuccin Mocha's pastel
+  colours) and Nord (on a darker Polar Night). Settings shows
   each by its name over a small window drawn in its colours, the one in use
   ticked; a click applies it at once. Every theme is dark; code in diffs,
   agents' and GitHub labels' colours stay the same in each.

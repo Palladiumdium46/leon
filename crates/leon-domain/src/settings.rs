@@ -197,7 +197,7 @@ pub enum Theme {
     /// GitHub's Primer dark, Leon's first theme.
     #[default]
     Default,
-    /// Softer colours: Catppuccin Mocha.
+    /// The default's greys with softer colours: Catppuccin Mocha's.
     Pastel,
     /// Nord's cold blues.
     Nord,

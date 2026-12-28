@@ -218,7 +218,7 @@ fn label(name: &str) -> Label {
 /// colors and the check summary; values made up.
 #[test]
 fn label_colors_and_check_summary() {
-    let json = r#"{"data":{"search":{"nodes":[
+    let json = r#"[{"data":{"search":{"nodes":[
       {"__typename":"Issue","number":7,"title":"Retry","url":"https://github.com/o/r/issues/7",
        "updatedAt":"2026-11-17T10:00:00Z","repository":{"nameWithOwner":"o/r"},
        "labels":{"nodes":[{"name":"bug","color":"d73a4a"}]}},
@@ -226,7 +226,7 @@ fn label_colors_and_check_summary() {
        "state":"OPEN","isDraft":false,"headRefName":"fix","baseRefName":"main",
        "repository":{"nameWithOwner":"o/r"},"labels":{"nodes":[]},
        "commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]}}
-    ]}}}"#;
+    ]}}}]"#;
     let issue = &search_issues(json).unwrap()[0];
     assert_eq!(
         issue.labels,
@@ -447,6 +447,25 @@ fn recorded_search_pull_requests() {
         ["reviewer-a", "copilot-pull-request-reviewer"]
     );
     assert_eq!(search_issues(json).unwrap(), Vec::<Issue>::new());
+}
+
+/// `gh api --paginate --slurp` gives every page of a search in an array:
+/// the issues of each page are read, in order.
+#[test]
+fn every_page_of_a_search_is_read() {
+    let page = |number: u64| {
+        json!({"data":{"search":{"nodes":[{"__typename":"Issue","number":number,
+            "title":"T","url":"https://github.com/o/r/issues/1",
+            "updatedAt":"2026-11-17T10:00:00Z","repository":{"nameWithOwner":"o/r"}}],
+            "pageInfo":{"hasNextPage":number == 1,"endCursor":"c"}}}})
+    };
+    let json = json!([page(1), page(2)]).to_string();
+    let numbers: Vec<u64> = search_issues(&json)
+        .unwrap()
+        .iter()
+        .map(|i| i.number)
+        .collect();
+    assert_eq!(numbers, [1, 2]);
 }
 
 #[test]

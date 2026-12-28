@@ -143,18 +143,22 @@ theme's own palette; the meaning of each token stays. `theme::set` makes one
 the theme in use (the shell, before each frame, from the settings), then
 `theme::install` gives it to the widget library.
 
-| Token | Pastel (Catppuccin Mocha) | Nord |
+Pastel is the default theme's greys, borders and text with Catppuccin
+Mocha's pastel colours. Nord takes Nordic's darker Polar Night (nordic.nvim)
+for its surfaces: Nord's own nord0 and nord1 look washed grey.
+
+| Token | Pastel | Nord |
 |---|---|---|
-| `window` / `panel` | 1e1e2e base / 181825 mantle | 2e3440 nord0 / 3b4252 nord1 |
-| `surface` / `surface_2` | 313244 surface0 / 45475a surface1 | 434c5e nord2 / 4c566a nord3 |
-| `overlay` | 11111b crust | 3b4252 nord1 (Nord's popups) |
-| `border` / `border_strong` | 585b70 surface2 at 60 % / full | 4c566a nord3 at 60 % / full |
-| `fg` / `fg_muted` / `fg_faint` | cdd6f4 text / a6adc8 subtext0 / 6c7086 overlay0 | eceff4 nord6 / d8dee9 nord4 at 70 % / at 45 % |
+| `window` / `panel` | as the default | 1e222a black1 / 242933 gray0 |
+| `surface` / `surface_2` | as the default | 2e3440 gray1 (nord0) / 3b4252 gray2 (nord1) |
+| `overlay` | as the default | 191d24 black0 |
+| `border` / `border_strong` | as the default | 434c5e gray3 (nord2) at 60 % / full |
+| `fg` / `fg_muted` / `fg_faint` | as the default | eceff4 nord6 / d8dee9 nord4 at 70 % / at 45 % |
 | `accent` (`accent_soft` at 15 %) | 89b4fa blue | 88c0d0 nord8 |
-| `on_accent` | 11111b crust | 2e3440 nord0 |
+| `on_accent` | as the default | 1e222a, the window |
 | `warn` / `err` / `ok` / `merged` | f9e2af yellow / f38ba8 red / a6e3a1 green / cba6f7 mauve | ebcb8b nord13 / bf616a nord11 / a3be8c nord14 / b48ead nord15 |
 | `add_bg` / `del_bg` (+ gutters) | `ok` / `err` at 20 % / 18 % (gutters 35 %), as the default ||
-| `scrim` | crust at 60 % | nord0 at 80 % |
+| `scrim` | as the default | black0 at 80 % |
 
 Every theme keeps `fg` at 7:1 or more on `window` and `panel`, `fg_muted`
 at 4.5:1, `fg_faint` at 2.5:1 (tested).

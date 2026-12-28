@@ -55,7 +55,7 @@ fn in_repository<T>(
     Ok(node(&root["data"]["repository"][field]))
 }
 
-/// Issues found by a search.
+/// Issues found by a search, every page of it (`--paginate --slurp`).
 pub(crate) fn search_issues(json: &str) -> Result<Vec<Issue>, serde_json::Error> {
     search(json, "Issue", issue_node)
 }
@@ -71,8 +71,12 @@ fn search<T>(
     typename: &str,
     node: fn(&Value) -> Option<T>,
 ) -> Result<Vec<T>, serde_json::Error> {
-    let root: Value = serde_json::from_str(json)?;
-    Ok(nodes(&root["data"]["search"])
+    let pages: Value = serde_json::from_str(json)?;
+    Ok(pages
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|page| nodes(&page["data"]["search"]))
         .filter(|n| n["__typename"] == typename)
         .filter_map(node)
         .collect())

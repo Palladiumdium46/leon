@@ -3,6 +3,13 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v1.0.8
+
+- **Issues and pull requests**: "Comment" on text selected in an issue's or pull request's view quotes it in that view's comment box.
+- **My issues, my pull requests**: every one is listed, not only the 50 most recently updated.
+- **Pastel theme**: the default theme's greys with pastel colours, no longer violet.
+- **Nord theme**: darker backgrounds, without the washed grey look.
+
 ## v1.0.7
 
 - **Themes**: pick the app's colours in Settings: Default, Pastel (Catppuccin Mocha) or Nord, each shown with a small preview; the change applies at once.

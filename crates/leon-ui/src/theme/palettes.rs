@@ -1,7 +1,8 @@
 //! Each theme's colours for the tokens of [`super`] (SETTINGS-7), as
 //! `0xRRGGBBAA` (design.md, Colour). Values from each theme's own palette,
 //! read on 2026-12-26: Primer dark (GitHub theme v1.4.3), Catppuccin Mocha
-//! (catppuccin.com/palette) and Nord (nordtheme.com/docs/colors-and-palettes).
+//! (catppuccin.com/palette) and Nord (nordtheme.com/docs/colors-and-palettes);
+//! Nordic's darker Polar Night (github.com/AlexvZyl/nordic.nvim) on 2026-12-28.
 
 use leon_domain::Theme;
 
@@ -69,22 +70,11 @@ const DEFAULT: Palette = Palette {
     scrim: 0x0104_0999,
 };
 
-/// Catppuccin Mocha: base, mantle and crust; text, subtext0, overlay0;
-/// blue, yellow, red, green, mauve.
+/// The default theme's greys with Catppuccin Mocha's pastel colours: blue,
+/// yellow, red, green, mauve.
 const PASTEL: Palette = Palette {
-    window: 0x1e1e_2eff,
-    panel: 0x1818_25ff,
-    surface: 0x3132_44ff,
-    surface_2: 0x4547_5aff,
-    overlay: 0x1111_1bff,
-    border: 0x585b_7099,
-    border_strong: 0x585b_70ff,
-    fg: 0xcdd6_f4ff,
-    fg_muted: 0xa6ad_c8ff,
-    fg_faint: 0x6c70_86ff,
     accent: 0x89b4_faff,
     accent_soft: 0x89b4_fa26,
-    on_accent: 0x1111_1bff,
     warn: 0xf9e2_afff,
     err: 0xf38b_a8ff,
     ok: 0xa6e3_a1ff,
@@ -93,27 +83,28 @@ const PASTEL: Palette = Palette {
     add_gutter: 0xa6e3_a159,
     del_bg: 0xf38b_a82e,
     del_gutter: 0xf38b_a859,
-    scrim: 0x1111_1b99,
+    ..DEFAULT
 };
 
-/// Nord: Polar Night for surfaces (nord1 for panels and popups, as Nord
-/// says), Snow Storm for text (nord4 at 70 % and 45 % for the quieter
+/// Nord's colours on Nordic's darker Polar Night (nordic.nvim: black0,
+/// black1, gray0 to gray3), without which Nord's own nord0 and nord1 look
+/// washed grey: Snow Storm for text (nord4 at 70 % and 45 % for the quieter
 /// ones: Nord has no grey in between), nord8 the primary accent, Aurora
 /// for states.
 const NORD: Palette = Palette {
-    window: 0x2e34_40ff,
-    panel: 0x3b42_52ff,
-    surface: 0x434c_5eff,
-    surface_2: 0x4c56_6aff,
-    overlay: 0x3b42_52ff,
-    border: 0x4c56_6a99,
-    border_strong: 0x4c56_6aff,
+    window: 0x1e22_2aff,
+    panel: 0x2429_33ff,
+    surface: 0x2e34_40ff,
+    surface_2: 0x3b42_52ff,
+    overlay: 0x191d_24ff,
+    border: 0x434c_5e99,
+    border_strong: 0x434c_5eff,
     fg: 0xecef_f4ff,
     fg_muted: 0xd8de_e9b3,
     fg_faint: 0xd8de_e973,
     accent: 0x88c0_d0ff,
     accent_soft: 0x88c0_d026,
-    on_accent: 0x2e34_40ff,
+    on_accent: 0x1e22_2aff,
     warn: 0xebcb_8bff,
     err: 0xbf61_6aff,
     ok: 0xa3be_8cff,
@@ -122,8 +113,7 @@ const NORD: Palette = Palette {
     add_gutter: 0xa3be_8c59,
     del_bg: 0xbf61_6a2e,
     del_gutter: 0xbf61_6a59,
-    // Nord's darkest, stronger: it is the window's colour.
-    scrim: 0x2e34_40cc,
+    scrim: 0x191d_24cc,
 };
 
 #[cfg(test)]

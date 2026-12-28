@@ -93,12 +93,15 @@ pub(crate) fn owner_and_name(repo: &str) -> Option<(&str, &str)> {
     valid.then_some((owner, name))
 }
 
-/// `gh api graphql` for a GitHub search (`q` in GitHub's search syntax);
-/// with `board`, issues come with their Project board fields.
+/// `gh api graphql` for a GitHub search (`q` in GitHub's search syntax),
+/// every page of it in one JSON array; with `board`, issues come with their
+/// Project board fields.
 pub(crate) fn search(q: &str, board: bool) -> Vec<String> {
     owned([
         "api",
         "graphql",
+        "--paginate",
+        "--slurp",
         "-f",
         &format!("q={q}"),
         "-f",
@@ -290,8 +293,15 @@ mod tests {
     #[test]
     fn search_args() {
         assert_eq!(
-            search("is:pr author:@me", false)[..4],
-            ["api", "graphql", "-f", "q=is:pr author:@me"]
+            search("is:pr author:@me", false)[..6],
+            [
+                "api",
+                "graphql",
+                "--paginate",
+                "--slurp",
+                "-f",
+                "q=is:pr author:@me"
+            ]
         );
     }
 

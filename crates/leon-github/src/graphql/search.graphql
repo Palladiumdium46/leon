@@ -1,9 +1,10 @@
-query($q: String!) {
-  search(query: $q, type: ISSUE, first: 50) {
+query($q: String!, $endCursor: String) {
+  search(query: $q, type: ISSUE, first: 100, after: $endCursor) {
     nodes {
       __typename
       ...pr
       ...issue
     }
+    pageInfo { hasNextPage endCursor }
   }
 }
