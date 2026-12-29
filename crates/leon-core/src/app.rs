@@ -1290,9 +1290,21 @@ impl Core {
         let now = self.now();
         self.idle_since.insert(id, now);
         self.refresh_git(flow);
+        // Not its answer yet: subagents or commands it started still run in
+        // the background, and its CLI answers again once they are done
+        // (NAV-4, NOTIF-1). Its next message still goes.
+        let background = !failed
+            && self
+                .state
+                .conversations
+                .get(&id)
+                .is_some_and(|s| s.subagents.busy());
+        if background {
+            self.send_next(id);
+            self.touch(flow, false);
         // Not an answer for the user: one for another agent, or a turn its
         // agent's work goes on after (NAV-4).
-        if self.after_turn(id, failed) || (!failed && self.goes_on(id)) {
+        } else if self.after_turn(id, failed) || (!failed && self.goes_on(id)) {
             self.touch(flow, false);
         } else {
             self.answered(id, flow, failed);

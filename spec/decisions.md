@@ -473,3 +473,13 @@ keeping it inside leon repo. just document this well. but I feel the
 advantage of doing this (perf and portability) is worth the price", "the
 last frame seemed the best solution and the cost if it's simply coping a
 crate and edit it with only 3 lines, this seems doable".
+
+**I38 — Codex's "auto" permission (CONV-4).** Codex runs with
+`approvalPolicy: "on-request"`, `sandbox: "workspace-write"` and
+`approvalsReviewer: "auto_review"`: what goes beyond the workspace (network,
+files outside it) is approved or refused by Codex's own reviewer, as Claude
+Code's auto mode does, instead of failing in the sandbox ("never" before).
+"on request" and "read only" send approvals to the user
+(`approvalsReviewer: "user"`). Proposed after Codex planners failed on
+`gcloud`, `/tmp` and GitHub's API; chosen by the maintainer on 2026-12-29:
+"yes, switch Codex auto to auto_review".

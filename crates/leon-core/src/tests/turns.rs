@@ -718,3 +718,41 @@ async fn a_cli_stopped_by_leon_ends_its_subagents() {
     .await;
     assert_eq!(s.conversations[&id].subagents.doing, Vec::<String>::new());
 }
+
+/// An answer ending while subagents or commands it started still run in the
+/// background is not ready: nothing is unread, notified or to review until
+/// the agent's last answer, once they are done (NAV-4, NOTIF-1).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_with_background_work_left_is_not_ready_yet() {
+    let h = harness();
+    let id = new_flow(&h, BackendKind::ClaudeCode).await;
+    h.core.send(Intent::View(None));
+    let busy = |running| {
+        BackendEvent::Subagents(crate::Subagents {
+            started: 1,
+            running,
+            ..crate::Subagents::default()
+        })
+    };
+    let end = || BackendEvent::TurnEnded {
+        stopped: false,
+        usage: None,
+    };
+    emit(&h, 0, busy(1));
+    emit(&h, 0, BackendEvent::Text("Started a subagent.".into()));
+    emit(&h, 0, end());
+    let s = until(&h.core, "first turn ended", |s| {
+        entries(s, id)
+            .iter()
+            .any(|e| matches!(e, leon_domain::Entry::TurnEnd { .. }))
+    })
+    .await;
+    assert!(!s.flows[0].flow.unread, "not to review yet");
+    assert!(s.notifications.is_empty(), "no notification yet");
+    // The subagent done, the CLI answers again by itself: now it is ready.
+    emit(&h, 0, busy(0));
+    emit(&h, 0, BackendEvent::Text("All done.".into()));
+    emit(&h, 0, end());
+    let s = until(&h.core, "unread", |s| s.flows[0].flow.unread).await;
+    assert_eq!(s.notifications.len(), 1);
+}

@@ -17,13 +17,16 @@ fn list(items: &[&str]) -> Vec<String> {
 /// [`codex_policy`]. The first one is Leon's "auto" (CONV-4).
 pub(crate) const CODEX_PERMISSIONS: [&str; 4] = ["auto", "full access", "on request", "read only"];
 
-/// Codex approval policy and sandbox for a permission mode.
-pub(crate) fn codex_policy(permission: &str) -> (&'static str, &'static str) {
+/// Codex approval policy, sandbox and who reviews its approval requests
+/// (`approvalsReviewer`, Codex app-server 0.178.0) for a permission mode.
+/// "auto": what goes beyond the workspace (network, files outside it) is
+/// approved or refused by Codex's own reviewer, not the user.
+pub(crate) fn codex_policy(permission: &str) -> (&'static str, &'static str, Option<&'static str>) {
     match permission {
-        "full access" => ("never", "danger-full-access"),
-        "on request" => ("on-request", "workspace-write"),
-        "read only" => ("on-request", "read-only"),
-        _ => ("never", "workspace-write"),
+        "full access" => ("never", "danger-full-access", None),
+        "on request" => ("on-request", "workspace-write", Some("user")),
+        "read only" => ("on-request", "read-only", Some("user")),
+        _ => ("on-request", "workspace-write", Some("auto_review")),
     }
 }
 
@@ -151,10 +154,22 @@ mod tests {
     use super::{codex_policy, copilot_flags};
 
     #[test]
-    fn auto_never_asks_and_writes_the_workspace() {
-        assert_eq!(codex_policy("auto"), ("never", "workspace-write"));
-        assert_eq!(codex_policy("anything else"), ("never", "workspace-write"));
-        assert_eq!(codex_policy("read only"), ("on-request", "read-only"));
+    fn auto_writes_the_workspace_and_codex_reviews_what_goes_beyond() {
+        let auto = ("on-request", "workspace-write", Some("auto_review"));
+        assert_eq!(codex_policy("auto"), auto);
+        assert_eq!(codex_policy("anything else"), auto);
+        assert_eq!(
+            codex_policy("on request"),
+            ("on-request", "workspace-write", Some("user"))
+        );
+        assert_eq!(
+            codex_policy("read only"),
+            ("on-request", "read-only", Some("user"))
+        );
+        assert_eq!(
+            codex_policy("full access"),
+            ("never", "danger-full-access", None)
+        );
     }
 
     #[test]

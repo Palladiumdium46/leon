@@ -1,31 +1,30 @@
-//! Where an answer not read yet is read from (CONV-15): its conversation
-//! opens at the user's last message, once, whether its tab was just opened
-//! or was already on screen when the answer came (Leon behind another app).
+//! Where an answer not read yet is read from (CONV-15): a conversation
+//! opened while its answer is unread opens at the user's last message, once.
+//! One already on screen when its answer comes stays where the user is.
 
 use leon_domain::ConversationId;
 
-/// The conversation shown while its answer was unread, and the one whose
-/// transcript opens at the user's last message when next drawn.
+/// The conversation on screen, and the one whose transcript opens at the
+/// user's last message when next drawn.
 #[derive(Debug, Default)]
 pub(crate) struct OpenAtMine {
-    shown_unread: Option<ConversationId>,
+    shown: Option<ConversationId>,
     pending: Option<ConversationId>,
 }
 
 impl OpenAtMine {
     /// Conversation `shown` is on screen (none: no agent's tab), its answer
-    /// `unread` or not: newly shown unread, or newly unread while shown, it
-    /// is to open at the user's last message.
+    /// `unread` or not: newly shown unread, it is to open at the user's
+    /// last message.
     pub(crate) fn shown(&mut self, shown: Option<ConversationId>, unread: bool) {
         // Left before its transcript was drawn: not when back on it, read.
         if self.pending != shown {
             self.pending = None;
         }
-        let unread = shown.filter(|_| unread);
-        if unread.is_some() && unread != self.shown_unread {
-            self.pending = unread;
+        if shown != self.shown && unread {
+            self.pending = shown;
         }
-        self.shown_unread = unread;
+        self.shown = shown;
     }
 
     /// Whether `conversation`'s transcript, drawn now, is to open at the
@@ -58,8 +57,8 @@ mod tests {
             ),
             ("opened read", vec![(None, false, false), (a, false, false)]),
             (
-                "on screen while Leon is behind: the answer comes unread",
-                vec![(a, false, false), (a, true, true), (a, true, false)],
+                "already on screen when the answer comes unread: left where it is",
+                vec![(a, false, false), (a, true, false), (a, true, false)],
             ),
             (
                 "from one unread answer to another",
@@ -71,7 +70,7 @@ mod tests {
             ),
             (
                 "marked unread on screen",
-                vec![(a, false, false), (a, true, true), (a, false, false)],
+                vec![(a, false, false), (a, true, false), (a, false, false)],
             ),
         ];
         for (case, frames) in cases {

@@ -176,7 +176,8 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
 - **CONV-15** Your messages stand out from the agents'. Once an answer
   follows your last message, a button next to Send scrolls back to it, to
   read the answer from its start; a conversation with an answer not read
-  yet opens there.
+  yet opens there when you open it, but one already on screen when its
+  answer comes stays where you are.
 - **CONV-16** While an agent works, the bottom of its conversation, just
   above its queued messages and the message box, shows live what it does
   this moment: each command or edit it runs, as its row in the conversation
@@ -521,7 +522,9 @@ flow**: one item in the left pane (D5).
 ### Notifications
 
 - **NOTIF-1** Desktop notification, with a short sound, when an agent's answer
-  is ready, and when an agent asks a question. A click on it brings Leon
+  is ready — its last one, once the subagents and background commands it
+  started are done, as for its flow's unread mark — and when an agent asks a
+  question. A click on it brings Leon
   forward on its flow, as a click on the flow in the left pane does.
 
 ### Connectors

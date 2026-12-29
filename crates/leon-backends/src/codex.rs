@@ -54,7 +54,7 @@ impl Session {
     /// of Leon's generic skills made for Codex (EXT-5), if any.
     pub(crate) fn new(spec: &SessionSpec, skills: Option<&Path>) -> (Self, Vec<Value>) {
         let s = &spec.settings;
-        let (approval, mut sandbox) = codex_policy(&s.permission);
+        let (approval, mut sandbox, reviewer) = codex_policy(&s.permission);
         let tools = spec.agent.as_ref().and_then(|a| a.tools.as_deref());
         // No `edit` (EXT-7): Codex writes files through its shell and patches.
         if tools.is_some_and(|t| !t.contains(&Capability::Edit)) {
@@ -65,6 +65,9 @@ impl Session {
             "approvalPolicy": approval,
             "sandbox": sandbox,
         });
+        if let Some(reviewer) = reviewer {
+            params["approvalsReviewer"] = json!(reviewer);
+        }
         if let Some(model) = &s.model {
             params["model"] = json!(model);
         }
@@ -680,8 +683,9 @@ mod tests {
             ["initialize", "initialized", "thread/start", "turn/start"]
         );
         let thread_start = &sent[2]["params"];
-        assert_eq!(thread_start["approvalPolicy"], "never");
+        assert_eq!(thread_start["approvalPolicy"], "on-request");
         assert_eq!(thread_start["sandbox"], "workspace-write");
+        assert_eq!(thread_start["approvalsReviewer"], "auto_review");
         assert_eq!(thread_start["developerInstructions"], "Write code.");
         // `~/.agents/AGENTS.md` comes first (EXT-8).
         let mut shared = spec(None);

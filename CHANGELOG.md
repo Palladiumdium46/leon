@@ -3,6 +3,13 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v1.0.10
+
+- **Codex**: in auto, Codex can now reach the network and files outside its folder when its own reviewer approves, instead of failing in its sandbox.
+- **Codex**: in "on request" and "read only", its approval requests always come to you.
+- **Ready to review**: a conversation is marked, notified and rings only once its agent is done, not while its subagents or background commands still run.
+- **Scroll**: a new answer in the conversation you are on no longer moves you; only a conversation you open unread opens at your last message.
+
 ## v1.0.9
 
 - **Game**: a new power-up, Wrap: off one side of the window, in at the other, left and right, top and bottom; Leon alone can have it too.
