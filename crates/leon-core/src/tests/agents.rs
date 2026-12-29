@@ -848,6 +848,8 @@ async fn an_agent_reads_the_merge_order() {
     .await
     .unwrap();
     until(&h.core, "marked", |s| s.flows[0].flow.links.len() == 5).await;
+    // Read in the background: both issues, never the fake's other pulls.
+    until(&h.core, "issues read", |s| s.linked_issues.len() == 2).await;
     let listed = call(&h, planner, AppToolCall::ListGithub).await.unwrap();
     assert_eq!(
         listed,
@@ -855,8 +857,8 @@ async fn an_agent_reads_the_merge_order() {
          1. acme/api#1 (pull request, not read yet) — https://github.com/acme/api/pull/1 — next to merge\n\
          2. acme/api#2 (pull request, not read yet) — https://github.com/acme/api/pull/2 — waiting for acme/api#1\n\
          Issue order (set with `link_github`'s `after`):\n\
-         1. acme/api#12 (issue, not read yet) — https://github.com/acme/api/issues/12 — next to close\n\
-         2. acme/api#31 (issue, not read yet) — https://github.com/acme/api/issues/31 — waiting for acme/api#12\n\
+         1. acme/api#12 (issue, open): Retries give up — https://github.com/acme/api/issues/12 — next to close\n\
+         2. acme/api#31 (issue, open): Retries give up — https://github.com/acme/api/issues/31 — waiting for acme/api#12\n\
          Also linked:\n\
          - acme/api#9 (pull request, not read yet) — https://github.com/acme/api/pull/9"
     );
