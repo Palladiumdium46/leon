@@ -120,6 +120,7 @@ mod tests {
             links: Vec::new(),
             after: Vec::new(),
             todo_position,
+            right_open: false,
         };
         let todo = |flow, done| Todo {
             id: TodoId(flow),

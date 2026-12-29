@@ -161,8 +161,8 @@ impl Workspace {
                 MouseButton::Navigate(NavigationDirection::Forward),
                 cx.listener(|this, _, window, cx| this.go(true, window, cx)),
             )
-            .on_action(cx.listener(|this, _: &ToggleRightPane, _, cx| {
-                this.set_right(!this.right_shown(), cx);
+            .on_action(cx.listener(|this, _: &ToggleRightPane, _, _| {
+                this.set_right(!this.right_shown());
             }))
             .on_action(cx.listener(|this, _: &ToggleTodos, window, cx| {
                 this.toggle_todos(window, cx);

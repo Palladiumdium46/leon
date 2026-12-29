@@ -400,6 +400,7 @@ mod tests {
                 links: vec![],
                 after: Vec::new(),
                 todo_position: 0,
+                right_open: false,
             },
             status: Status::Idle,
             conversations: vec![],

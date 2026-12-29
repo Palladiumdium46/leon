@@ -498,7 +498,7 @@ impl Workspace {
                         .cursor_pointer()
                         .hover(|s| s.bg(theme::surface_2()))
                         .child(icon(Icon::Panel, theme::fg_muted(), 16.))
-                        .on_click(cx.listener(|this, _, _, cx| this.set_right(true, cx))),
+                        .on_click(cx.listener(|this, _, _, _| this.set_right(true))),
                 )
             })
             .children(window_buttons)

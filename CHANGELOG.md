@@ -5,6 +5,7 @@ release first.
 
 ## v1.0.12
 
+- **Right pane**: closed on a flow until you open it there; each flow then keeps it as you left it, also after a restart, and a newly linked pull request no longer opens it.
 - **Linux**: under GNOME (Wayland), the window moves by its top row: drag it anywhere but on a button, double-click it to maximise, right-click it for the window menu; the window's buttons end that row on the right.
 
 ## v1.0.11

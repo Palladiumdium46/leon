@@ -482,6 +482,7 @@ impl Core {
             Intent::Rename(id, title) => self.edit(id, |c| title.trim().clone_into(&mut c.title)),
             Intent::Pin(id, pinned) => self.edit(id, |c| c.pinned = pinned),
             Intent::Archive(id, archived) => self.archive(id, archived),
+            Intent::OpenRight(id, open) => self.edit(id, |c| c.right_open = open),
             Intent::MarkUnread(id) => self.edit(id, |c| c.unread = true),
             Intent::MarkConversationUnread(id) => self.mark_unread(id),
             Intent::CloseTab(id) => self.close_tab(id, true),

@@ -1,14 +1,9 @@
 //! The left and right panes' widths, changed by dragging their inner edge
-//! (NAV-1), and whether the right pane shows (CTX-1). Kept while the window
-//! is open.
-
-use std::collections::HashSet;
+//! (NAV-1). Kept while the window is open.
 
 use gpui::{
     AnyElement, Context, CursorStyle, MouseButton, MouseDownEvent, MouseMoveEvent, div, prelude::*,
 };
-
-use leon_domain::FlowId;
 
 use crate::theme;
 use crate::workspace::Workspace;
@@ -32,12 +27,6 @@ pub(crate) enum Side {
 pub(crate) struct Panes {
     pub left: f32,
     pub right: f32,
-    /// The right pane shows; closed, a button in the flow's header
-    /// opens it again.
-    pub right_open: bool,
-    /// The flows the user opened the right pane on: one with nothing in
-    /// it shows the pane only then.
-    opened_on: HashSet<FlowId>,
     pub resizing: Option<Side>,
 }
 
@@ -46,47 +35,33 @@ impl Default for Panes {
         Self {
             left: 268.,
             right: 440.,
-            right_open: true,
-            opened_on: HashSet::new(),
             resizing: None,
         }
     }
 }
 
 impl Panes {
-    /// Whether the right pane shows on flow `flow`: as left open or closed,
-    /// but on a flow with nothing in it (`bare`: no pull request, issue or
-    /// open to-do) only once the user opened it there.
-    pub(crate) fn right_shown(&self, flow: FlowId, bare: bool) -> bool {
-        self.right_open && (!bare || self.opened_on.contains(&flow))
-    }
-
-    /// The right pane opened, or closed, by the user on flow `flow`.
-    pub(crate) fn set_right(&mut self, flow: FlowId, open: bool) {
-        self.right_open = open;
-        if open {
-            self.opened_on.insert(flow);
-        } else {
-            self.opened_on.remove(&flow);
-        }
-    }
-
     /// Moves the dragged edge to `x` in a window `window` wide, within each
-    /// pane's limits and leaving the main pane room.
-    pub(crate) fn drag_to(&mut self, x: f32, window: f32) {
+    /// pane's limits and leaving the main pane room. The right pane's edge:
+    /// whether it leaves that pane open.
+    pub(crate) fn drag_to(&mut self, x: f32, window: f32) -> Option<bool> {
         let fit = |wanted: f32, (min, max): (f32, f32), other: f32| {
             wanted.clamp(min, max.min(window - other - MAIN_MIN).max(min))
         };
         match self.resizing {
-            Some(Side::Left) => self.left = fit(x, LEFT, self.right),
+            Some(Side::Left) => {
+                self.left = fit(x, LEFT, self.right);
+                None
+            }
             Some(Side::Right) => {
                 let wanted = window - x;
-                self.right_open = wanted >= RIGHT_CLOSES;
-                if self.right_open {
+                let open = wanted >= RIGHT_CLOSES;
+                if open {
                     self.right = fit(wanted, RIGHT, self.left);
                 }
+                Some(open)
             }
-            None => {}
+            None => None,
         }
     }
 }
@@ -130,7 +105,9 @@ impl Workspace {
             // Widths are kept at 100 %; the zoom scales them (SETTINGS-2).
             let zoom = self.snapshot.settings.zoom.factor();
             let width = f32::from(window.viewport_size().width) / zoom;
-            self.panes.drag_to(f32::from(e.position.x) / zoom, width);
+            if let Some(open) = self.panes.drag_to(f32::from(e.position.x) / zoom, width) {
+                self.set_right(open);
+            }
         } else {
             self.panes.resizing = None;
         }
@@ -140,7 +117,7 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{FlowId, Panes, Side};
+    use super::{Panes, Side};
 
     #[test]
     fn edges_stay_within_limits_and_leave_the_main_pane_room() {
@@ -169,28 +146,12 @@ mod tests {
             resizing: Some(Side::Right),
             ..Panes::default()
         };
-        panes.drag_to(1450., 1600.);
-        assert_eq!((panes.right_open, panes.right), (false, 440.));
-        panes.drag_to(1200., 1600.);
-        assert_eq!((panes.right_open, panes.right), (true, 400.));
+        assert_eq!(panes.drag_to(1450., 1600.), Some(false));
+        assert_eq!(panes.right, 440.);
+        assert_eq!(panes.drag_to(1200., 1600.), Some(true));
+        assert_eq!(panes.right, 400.);
         let mut idle = Panes::default();
-        idle.drag_to(300., 1600.);
+        assert_eq!(idle.drag_to(300., 1600.), None);
         assert_eq!(idle, Panes::default());
-    }
-
-    #[test]
-    fn a_flow_with_nothing_in_it_shows_the_right_pane_only_once_opened_there() {
-        let (bare, other) = (FlowId(1), FlowId(2));
-        let mut panes = Panes::default();
-        assert!(!panes.right_shown(bare, true));
-        assert!(panes.right_shown(other, false));
-        panes.set_right(bare, true);
-        assert!(panes.right_shown(bare, true));
-        // Closed there, it stays closed there when opened elsewhere.
-        panes.set_right(bare, false);
-        assert!(!panes.right_shown(other, false));
-        panes.set_right(other, true);
-        assert!(!panes.right_shown(bare, true));
-        assert!(panes.right_shown(other, false));
     }
 }

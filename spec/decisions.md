@@ -483,3 +483,9 @@ Code's auto mode does, instead of failing in the sandbox ("never" before).
 (`approvalsReviewer: "user"`). Proposed after Codex planners failed on
 `gcloud`, `/tmp` and GitHub's API; chosen by the maintainer on 2026-12-29:
 "yes, switch Codex auto to auto_review".
+
+**I39 — The right pane is saved per flow (NAV-1).** Whether the user left it
+open on a flow is kept in SQLite `flows.right_open` (migration 26), closed by
+default, so it is the same after a restart. Chosen by the maintainer on
+2026-12-29, asked whether to add the column so each flow's panel state
+survives a restart: "yes, add the right_open column".

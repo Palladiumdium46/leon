@@ -35,9 +35,10 @@ subscription: Claude Code, Codex and Copilot CLI (D7).
 - **NAV-1** Several projects and flows at once; flows run concurrently. The
   left and right panes are resized by dragging their edge.
   The right pane closes with its panel button, or by dragging its edge far
-  enough; the same button in the flow's header opens it again. On a flow
-  with nothing for Info (no pull request, issue or open to-do) it is closed
-  until the user opens it on that flow.
+  enough; the same button in the flow's header opens it again. It is
+  closed on a flow until the user opens it there; each flow then keeps it
+  as the user left it, also after a restart, and nothing else opens it (a
+  pull request linked…).
 - **NAV-2** Flows grouped by project/folder. Click a project to fold or
   unfold its flows; the choice is kept; its folder icon shows open or
   closed. A project without flows (none, or all pinned or archived) shows

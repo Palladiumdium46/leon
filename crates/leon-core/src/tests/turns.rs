@@ -492,6 +492,24 @@ async fn projects_take_the_order_given() {
     assert_eq!(stored, [web, api]);
 }
 
+/// The right pane is closed on a new flow, and only the user opens it: each
+/// flow keeps it as they left it, saved (NAV-1).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_right_pane_is_kept_per_flow() {
+    let h = harness();
+    new_flow(&h, BackendKind::ClaudeCode).await;
+    let id = h.core.snapshot().flows[0].flow.id;
+    assert!(!h.core.snapshot().flows[0].flow.right_open);
+    for open in [true, false] {
+        h.core.send(Intent::OpenRight(id, open));
+        until(&h.core, "kept", |s| {
+            s.flow(id).is_some_and(|f| f.flow.right_open == open)
+        })
+        .await;
+        assert_eq!(h.storage.list_flows().unwrap()[0].right_open, open);
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn folded_groups_are_saved() {
     let h = harness();

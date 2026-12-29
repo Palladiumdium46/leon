@@ -245,6 +245,7 @@ fn flow(id: i64, project: i64, title: &str, unread: bool, pinned: bool) -> Flow 
             Vec::new()
         },
         todo_position: id,
+        right_open: true,
     }
 }
 

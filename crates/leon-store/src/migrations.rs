@@ -187,6 +187,9 @@ const MIGRATIONS: &[&str] = &[
         id INTEGER PRIMARY KEY CHECK (id = 1),
         best INTEGER NOT NULL
     ) STRICT;",
+    // 26: whether the user left the right pane open on a flow (NAV-1, I39);
+    // closed on those saved before.
+    "ALTER TABLE flows ADD COLUMN right_open INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// Latest schema version this build knows.

@@ -108,6 +108,9 @@ pub struct Flow {
     /// Its group's place on the To do page, which the user changes by
     /// dragging (TODO-3).
     pub todo_position: i64,
+    /// The user left the right pane open on it; closed until they open it
+    /// there (NAV-1).
+    pub right_open: bool,
 }
 
 /// How long a flow stays in the archive before Leon deletes it: a month
@@ -190,6 +193,7 @@ mod tests {
             links: Vec::new(),
             after: Vec::new(),
             todo_position: 0,
+            right_open: false,
         };
         let now = 100 * ARCHIVE_KEPT_MS;
         let cases = [

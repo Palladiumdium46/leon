@@ -99,13 +99,22 @@ impl Workspace {
         }
     }
 
+    /// Opens the right pane on every flow, or closes it.
+    fn open_right_everywhere(&mut self, open: bool) {
+        let mut snapshot = (*self.snapshot).clone();
+        for view in std::sync::Arc::make_mut(&mut snapshot.flows) {
+            view.flow.right_open = open;
+        }
+        self.snapshot = std::sync::Arc::new(snapshot);
+    }
+
     fn preview(&mut self, shot: &Shot, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
         self.open_picker = None;
         self.row_menu = None;
         self.right.draft = None;
         self.right.review.clear();
         self.right.tabs.clear();
-        self.panes.right_open = true;
+        self.open_right_everywhere(true);
         self.right.drawer = None;
         self.game = None;
         crate::message_input::write_in(&self.composer, String::new(), window, cx);
@@ -154,7 +163,7 @@ impl Workspace {
             Shot::RightClosed(id) => {
                 self.select(*id, cx);
                 self.open_first_conversation(*id);
-                self.panes.right_open = false;
+                self.open_right_everywhere(false);
             }
             Shot::Typed(id, text) => {
                 self.select(*id, cx);

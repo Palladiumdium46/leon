@@ -215,6 +215,7 @@ impl Storage for FakeStorage {
             links: Vec::new(),
             after: Vec::new(),
             todo_position: 0,
+            right_open: false,
         };
         list.push(c.clone());
         Ok(c)

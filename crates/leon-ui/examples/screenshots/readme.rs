@@ -149,6 +149,7 @@ fn flow(id: i64, project: i64, title: &str, links: Vec<GhRef>) -> FlowView {
             links,
             after: Vec::new(),
             todo_position: id,
+            right_open: true,
         },
         status: if id == 3 {
             Status::Running

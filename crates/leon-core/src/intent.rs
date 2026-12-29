@@ -159,6 +159,8 @@ pub enum Intent {
     Pin(FlowId, bool),
     /// Archive or unarchive (NAV-8).
     Archive(FlowId, bool),
+    /// Open or close the right pane on a flow (NAV-1).
+    OpenRight(FlowId, bool),
     /// Mark as unread (NAV-4).
     MarkUnread(FlowId),
     /// Mark one conversation as unread, and so its flow (NAV-4).

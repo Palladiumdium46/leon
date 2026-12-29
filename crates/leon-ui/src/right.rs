@@ -197,7 +197,7 @@ impl Workspace {
             .cursor_pointer()
             .hover(|s| s.bg(theme::surface_2()))
             .child(icon(Icon::Panel, theme::fg_muted(), 15.))
-            .on_click(cx.listener(|this, _, _, cx| this.set_right(false, cx)));
+            .on_click(cx.listener(|this, _, _, _| this.set_right(false)));
         let tabs_row = row(HEADER_HEIGHT)
             .items_end()
             .child(tabs)
@@ -287,26 +287,19 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// Whether the right pane shows: on a flow only, closed by default on
-    /// one with nothing for Info, no pull request, issue or open to-do
-    /// (CTX-1).
+    /// Whether the right pane shows: on a flow only, as the user left it
+    /// there (NAV-1).
     pub(crate) fn right_shown(&self) -> bool {
-        let Screen::Flow(id) = self.screen else {
-            return false;
-        };
-        let bare = self.snapshot.flow(id).is_none_or(|view| {
-            view.issues.is_empty()
-                && self.snapshot.prs_of(view).is_empty()
-                && leon_domain::open_todos(&self.snapshot.todos, Some(id)) == 0
-        });
-        self.panes.right_shown(id, bare)
+        matches!(self.screen, Screen::Flow(id)
+            if self.snapshot.flow(id).is_some_and(|view| view.flow.right_open))
     }
 
     /// The right pane opened or closed by the user, on the flow shown.
-    pub(crate) fn set_right(&mut self, open: bool, cx: &mut Context<Self>) {
-        if let Screen::Flow(id) = self.screen {
-            self.panes.set_right(id, open);
-            cx.notify();
+    pub(crate) fn set_right(&self, open: bool) {
+        if let Screen::Flow(id) = self.screen
+            && self.right_shown() != open
+        {
+            self.core.send(Intent::OpenRight(id, open));
         }
     }
 
