@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v1.0.12
+
+- **Linux**: under GNOME (Wayland), the window moves by its top row: drag it anywhere but on a button, double-click it to maximise, right-click it for the window menu; the window's buttons end that row on the right.
+
 ## v1.0.11
 
 - **Scroll**: scrolling up past a long answer no longer throws you back to the end of the conversation.

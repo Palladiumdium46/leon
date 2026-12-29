@@ -437,15 +437,33 @@ impl Workspace {
         cx.notify();
     }
 
+    /// The room a header keeps free at its right end for the buttons over
+    /// it: the to-dos', and the window's while the main pane is the
+    /// rightmost (PLAT-1).
+    pub(crate) fn corner_room(&self) -> f32 {
+        BUTTON_ROOM
+            + if self.right_shown() {
+                0.
+            } else {
+                crate::window_bar::room(&self.window_buttons)
+            }
+    }
+
     /// The buttons at the main pane's top right: the to-dos', with how many
     /// are open in every flow, opening their page or, on it, closing it
     /// (TODO-3); then, on a
-    /// flow while the right pane is closed, the one opening it again.
-    pub(crate) fn todos_corner(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// flow while the right pane is closed, the one opening it again; then,
+    /// the right pane closed, the window's (PLAT-1). None of them moves the
+    /// window.
+    pub(crate) fn todos_corner(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let count = open_todos(&self.snapshot.todos, None);
         let here = self.screen == Screen::Todos;
-        let reopen = matches!(self.screen, Screen::Flow(_)) && !self.right_shown();
-        div()
+        let rightmost = !self.right_shown();
+        let reopen = matches!(self.screen, Screen::Flow(_)) && rightmost;
+        let window_buttons = rightmost
+            .then(|| crate::window_bar::window_buttons(&self.window_buttons, window))
+            .flatten();
+        crate::window_bar::claim(div())
             .absolute()
             .top(rem((HEADER_HEIGHT - 28.) / 2.))
             .right(rem(12.))
@@ -483,6 +501,7 @@ impl Workspace {
                         .on_click(cx.listener(|this, _, _, cx| this.set_right(true, cx))),
                 )
             })
+            .children(window_buttons)
             .into_any_element()
     }
 
@@ -509,7 +528,11 @@ impl Workspace {
             .size_full()
             .flex()
             .flex_col()
-            .child(pane_header("To do", Some(format!("{count} open"))))
+            .child(pane_header(
+                "To do",
+                Some(format!("{count} open")),
+                self.corner_room(),
+            ))
             .child(
                 div()
                     .id("todos-page")

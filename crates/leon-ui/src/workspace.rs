@@ -137,6 +137,11 @@ pub struct Workspace {
     pub(crate) recording: Option<leon_domain::Shortcut>,
     /// Where the button went down, while a click may still be a click.
     press: crate::click_slop::Press,
+    /// A press in the top rows, which may move the window (PLAT-1).
+    window_press: crate::window_bar::Press,
+    /// The window's buttons Leon draws at the top right; the shell keeps
+    /// them true to the system (PLAT-1).
+    pub(crate) window_buttons: Vec<gpui::WindowButton>,
     /// The left button in a transcript, which holds it still.
     pub(crate) grip: crate::steady::Grip,
     /// Whether the user is back on Leon since it went behind (NAV-4).
@@ -317,6 +322,8 @@ impl Workspace {
             applied_shortcuts: None,
             recording: None,
             press: crate::click_slop::Press::default(),
+            window_press: crate::window_bar::Press::default(),
+            window_buttons: Vec::new(),
             grip: crate::steady::Grip::default(),
             present: std::rc::Rc::new(std::cell::Cell::new(true)),
             game: None,
@@ -566,6 +573,8 @@ impl Workspace {
             .text_size(crate::theme::rem(13.))
             // First to hear the mouse: a click's small moves are not a drag.
             .child(crate::click_slop::guard(&self.press))
+            // Under the panes, so their controls hear a press first.
+            .child(crate::window_bar::drag_zone(&self.window_press))
             .child(Self::watch_selection(cx))
             .on_mouse_move(cx.listener(|this, e, window, cx| this.resize_panes(e, window, cx)))
             // Leon alone (GAME-2): a click out of a text box takes the
@@ -605,7 +614,7 @@ impl Workspace {
                     .child(crate::widgets::probe(self.game_kept.main.clone()))
                     .child(main)
                     // Every flow's to-dos, at its top right (TODO-3).
-                    .child(self.todos_corner(cx)),
+                    .child(self.todos_corner(window, cx)),
             )
             // Only a flow has something there: other screens leave it
             // out, and a flow shows it again as it was.

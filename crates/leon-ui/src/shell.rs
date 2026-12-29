@@ -1,7 +1,8 @@
 //! The window's content under gpui-component's root: the workspace drawn
 //! as a cached view, and the game over it while one is open (GAME-1). A
 //! game frame then redraws the game's overlay alone, the workspace's last
-//! drawing reused as long as it did not change.
+//! drawing reused as long as it did not change. It keeps the window's
+//! buttons Leon draws true to the system (PLAT-1, `window_bar`).
 
 use gpui::{
     AnyView, Context, Entity, IntoElement, Render, StyleRefinement, Window, deferred, div,
@@ -31,12 +32,23 @@ impl Render for Shell {
         window.set_rem_size(gpui::px(16. * workspace.snapshot.settings.zoom.factor()));
         let theme = workspace.snapshot.settings.theme;
         let game = workspace.game.clone();
+        // The window's buttons (PLAT-1), for the same reason: the system
+        // changes them (its decorations, its button layout) without the
+        // workspace drawing again.
+        let buttons = crate::window_bar::buttons(window, cx);
+        let buttons_changed = buttons != workspace.window_buttons;
         // The colours (SETTINGS-7), here for the same reason: before
         // anything is drawn. The widget library takes them too, and every
         // view draws again in them.
         if crate::theme::set(theme) {
             crate::theme::install(cx);
             window.refresh();
+        }
+        if buttons_changed {
+            self.workspace.update(cx, |workspace, cx| {
+                workspace.window_buttons = buttons;
+                cx.notify();
+            });
         }
         let mut whole = StyleRefinement::default();
         whole.size.width = Some(gpui::relative(1.).into());

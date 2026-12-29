@@ -94,12 +94,12 @@ impl Workspace {
         } else {
             "What each coding CLI can reach".to_owned()
         };
-        let header = pane_header("Connectors", Some(subtitle)).child(
-            button(
+        let header = pane_header("Connectors", Some(subtitle), self.corner_room()).child(
+            crate::window_bar::claim(button(
                 "tools-refresh",
                 if running { "Checking…" } else { "Refresh" },
                 cx.listener(|this, _, _, _| this.core.send(Intent::RefreshTools)),
-            )
+            ))
             .when(running, |b| b.opacity(0.6)),
         );
         let clis = self

@@ -168,7 +168,7 @@ impl Workspace {
                     .border_color(theme::border())
                     .child(div().flex_1().min_w_0().child(Input::new(&self.search)))
                     .child(
-                        div()
+                        crate::window_bar::claim(div())
                             .id("new-conversation")
                             .flex_none()
                             .size(crate::theme::rem(30.))

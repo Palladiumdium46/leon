@@ -161,7 +161,7 @@ impl Workspace {
             RightTab::Info => self.render_info(id, cx),
         };
         frame
-            .children(self.right_header(id, cx))
+            .children(self.right_header(id, window, cx))
             .child(div().flex_1().min_h_0().flex().flex_col().child(body))
             // While the drawer is open, the review is sent from there.
             .when(self.right.drawer.is_none(), |d| {
@@ -177,7 +177,7 @@ impl Workspace {
 
     /// The pane's top: its tabs at the height of the flow's header, then on
     /// Changes and Branch the repository and worktree they show (CTX-1).
-    fn right_header(&self, id: FlowId, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn right_header(&self, id: FlowId, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let row = |height: f32| {
             div()
                 .flex_none()
@@ -187,9 +187,9 @@ impl Workspace {
                 .border_b_1()
                 .border_color(theme::border())
         };
-        let tabs = self.right_tabs(id, cx);
+        let tabs = crate::window_bar::claim(div().flex().child(self.right_tabs(id, cx)));
         // Closes the pane; the flow's header opens it again.
-        let close = div()
+        let close = crate::window_bar::claim(div())
             .id("right-close")
             .flex_none()
             .p(crate::theme::rem(4.))
@@ -203,6 +203,11 @@ impl Workspace {
             .child(tabs)
             .child(div().flex_1())
             .child(div().mb(crate::theme::rem(8.)).child(close))
+            // The window's buttons, at the window's top right (PLAT-1).
+            .children(
+                crate::window_bar::window_buttons(&self.window_buttons, window)
+                    .map(|buttons| buttons.mb(crate::theme::rem(10.))),
+            )
             .into_any_element();
         // Changes and Branch show one worktree: which, under the tabs. Info
         // is the whole flow's.

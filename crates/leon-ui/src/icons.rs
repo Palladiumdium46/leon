@@ -45,6 +45,11 @@ pub(crate) enum Icon {
     NewFlow,
     Doctor,
     Close,
+    /// The window's buttons where Leon draws them (PLAT-1).
+    Minimize,
+    Maximize,
+    /// Maximise, once maximised: back to the size before.
+    Restore,
     Panel,
     /// A project, folded.
     Folder,
@@ -57,7 +62,7 @@ impl Icon {
         match self {
             Self::ChevronDown => "icons/chevron-down.svg",
             Self::ChevronRight => "icons/chevron-right.svg",
-            Self::Pending => "icons/square.svg",
+            Self::Pending | Self::Maximize => "icons/square.svg",
             Self::Passed => "icons/square-check.svg",
             Self::Issue => "icons/circle-dot.svg",
             Self::Working => "icons/square-dot.svg",
@@ -77,7 +82,7 @@ impl Icon {
             Self::Filter => "icons/list-filter.svg",
             Self::Chat => "icons/message-square.svg",
             Self::Flow => "icons/workflow.svg",
-            Self::Copy => "icons/copy.svg",
+            Self::Copy | Self::Restore => "icons/copy.svg",
             Self::Connectors => "icons/plug.svg",
             Self::Plus => "icons/plus.svg",
             Self::Refresh => "icons/refresh-cw.svg",
@@ -88,6 +93,7 @@ impl Icon {
             Self::FolderOpen => "icons/folder-open.svg",
             Self::Doctor => "icons/stethoscope.svg",
             Self::Close => "icons/x.svg",
+            Self::Minimize => "icons/minus.svg",
             Self::Panel => "icons/panel-right.svg",
         }
     }
@@ -142,7 +148,7 @@ impl AssetSource for Assets {
     }
 }
 
-const ALL: [Icon; 34] = [
+const ALL: [Icon; 37] = [
     Icon::ChevronDown,
     Icon::ChevronRight,
     Icon::Pending,
@@ -174,6 +180,9 @@ const ALL: [Icon; 34] = [
     Icon::NewFlow,
     Icon::Doctor,
     Icon::Close,
+    Icon::Minimize,
+    Icon::Maximize,
+    Icon::Restore,
     Icon::Panel,
     Icon::Folder,
     Icon::FolderOpen,
@@ -218,6 +227,7 @@ fn bytes(path: &str) -> Option<&'static [u8]> {
         "icons/square-pen.svg" => include_bytes!("../../../assets/icons/square-pen.svg"),
         "icons/stethoscope.svg" => include_bytes!("../../../assets/icons/stethoscope.svg"),
         "icons/x.svg" => include_bytes!("../../../assets/icons/x.svg"),
+        "icons/minus.svg" => include_bytes!("../../../assets/icons/minus.svg"),
         "icons/folder.svg" => include_bytes!("../../../assets/icons/folder.svg"),
         "icons/folder-open.svg" => include_bytes!("../../../assets/icons/folder-open.svg"),
         // Leon's logo, for the new-flow page.

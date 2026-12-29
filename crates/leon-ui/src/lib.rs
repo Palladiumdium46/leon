@@ -106,6 +106,7 @@ mod tools_view;
 mod transcript;
 mod update_view;
 mod widgets;
+mod window_bar;
 mod workspace;
 
 use std::time::Instant;

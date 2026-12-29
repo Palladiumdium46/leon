@@ -67,12 +67,12 @@ impl Workspace {
             let (p, w) = counts(sections);
             summary(p, w)
         });
-        let header = pane_header("Doctor", subtitle).child(
-            button(
+        let header = pane_header("Doctor", subtitle, self.corner_room()).child(
+            crate::window_bar::claim(button(
                 "doctor-run",
                 if running { "Checking…" } else { "Run again" },
                 cx.listener(|this, _, _, _| this.core.send(Intent::RunDoctor)),
-            )
+            ))
             .when(running, |b| b.opacity(0.6)),
         );
         let Some((_, sections)) = &self.snapshot.doctor else {

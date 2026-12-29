@@ -165,6 +165,7 @@ impl Workspace {
                     .settings_path
                     .as_ref()
                     .map(|p| format!("Saved in {}", p.display())),
+                self.corner_room(),
             ))
             .child(
                 div()

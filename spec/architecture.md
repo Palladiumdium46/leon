@@ -437,6 +437,24 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   drawing: about 0.2 ms instead of 1.2 ms (release, 2720 × 1720 device
   pixels, the preview's benchmark, 2026-12-03). The workspace still owns
   the game entity, its keys and its focus.
+  It also keeps the window's buttons Leon draws true to the system
+  (`Workspace::window_buttons`), telling the cached workspace when they
+  change.
+- The window's title bar where the system draws none
+  (`crates/leon-ui/src/window_bar.rs`, PLAT-1): GNOME under Wayland offers
+  no server-side decorations, so GPUI's window is `Decorations::Client`.
+  No bar is added: a layer under the panes, as high as their top rows, is
+  the workspace root's first child, so the controls over it hear a press
+  first; it moves the window (`Window::start_window_move`) on a drag past a
+  click's slop, maximises on a double click, opens the system's window menu
+  on a right click. A press a control takes is left to it: text boxes
+  prevent the default, the top rows' buttons and tabs do through
+  `window_bar::claim`, a pane's edge stops the press. It must sit inside the
+  workspace root: the root takes the keyboard focus on a press, which
+  prevents the default for everything drawn before it. The window's buttons
+  follow the system's layout (`App::button_layout`) and what the window
+  manager honours (`Window::window_controls`). gpui-component's `Root`
+  draws the window's border, its edges resizing it.
 - The game (GAME-1): `crates/leon-ui/src/game.rs`, a view taking no
   mouse but its card's, drawn over the workspace by the shell. Its ground is GPUI's last
   rendered frame, read each game frame through `Window::rendered_scene`,

@@ -294,15 +294,15 @@ pub fn segmented(id: &'static str, options: Vec<(SharedString, bool, OnClick)>) 
 pub const HEADER_HEIGHT: f32 = 48.;
 
 /// A pane's top row: its title, a muted subtitle, then whatever the caller
-/// adds on the right (after a spacer).
-pub fn pane_header(title: impl Into<SharedString>, subtitle: Option<String>) -> Div {
+/// adds on the right (after a spacer), `room` kept free at its right end for
+/// the buttons over it (`Workspace::corner_room`).
+pub fn pane_header(title: impl Into<SharedString>, subtitle: Option<String>, room: f32) -> Div {
     let title: SharedString = title.into();
     div()
         .flex_none()
         .h(crate::theme::rem(HEADER_HEIGHT))
         .px_5()
-        // The to-dos button's room, at the top right.
-        .pr(crate::theme::rem(crate::todos_view::BUTTON_ROOM))
+        .pr(crate::theme::rem(room))
         .flex()
         .items_center()
         .gap_3()

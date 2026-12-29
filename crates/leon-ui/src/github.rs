@@ -160,6 +160,7 @@ impl Workspace {
                 count,
                 filter,
                 self.snapshot.github_loading,
+                self.corner_room(),
                 cx,
             ))
             .child(
@@ -381,16 +382,21 @@ fn header(
     count: usize,
     filter: Option<AnyElement>,
     loading: bool,
+    room: f32,
     cx: &mut Context<Workspace>,
 ) -> Div {
-    pane_header(list.title(), Some(format!("{count} · {}", list.subtitle())))
-        .children(filter)
-        .child(
-            button(
-                "gh-refresh",
-                if loading { "Refreshing…" } else { "Refresh" },
-                cx.listener(|this, _, _, _| this.core.send(Intent::RefreshGitHub)),
-            )
-            .when(loading, |b| b.opacity(0.6)),
-        )
+    pane_header(
+        list.title(),
+        Some(format!("{count} · {}", list.subtitle())),
+        room,
+    )
+    .children(filter.map(|filter| crate::window_bar::claim(div().child(filter))))
+    .child(
+        crate::window_bar::claim(button(
+            "gh-refresh",
+            if loading { "Refreshing…" } else { "Refresh" },
+            cx.listener(|this, _, _, _| this.core.send(Intent::RefreshGitHub)),
+        ))
+        .when(loading, |b| b.opacity(0.6)),
+    )
 }
