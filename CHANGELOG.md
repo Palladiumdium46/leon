@@ -3,6 +3,10 @@
 Each release, what changed for you: one short line per change, the newest
 release first.
 
+## v1.0.11
+
+- **Scroll**: scrolling up past a long answer no longer throws you back to the end of the conversation.
+
 ## v1.0.10
 
 - **Codex**: in auto, Codex can now reach the network and files outside its folder when its own reviewer approves, instead of failing in its sandbox.

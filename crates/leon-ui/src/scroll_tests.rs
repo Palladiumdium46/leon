@@ -45,3 +45,47 @@ fn a_scroll_up_into_a_long_answer_moves_by_the_scroll(cx: &mut TestAppContext) {
         was = now;
     }
 }
+
+/// A hand on a trackpad: several scrolls come before the text library has
+/// parsed the answer scrolled into, which must not bring the end back.
+#[gpui::test]
+fn scrolling_up_faster_than_a_long_answer_is_parsed_goes_on_up(cx: &mut TestAppContext) {
+    let long = "Some words in a long answer, enough of them.\n\n".repeat(90);
+    let last = "A line.\n\n".repeat(40);
+    let (view, cx) = Setup {
+        answers: &["The first message.", &long, "A question?", &last],
+        guard: false,
+        following: true,
+        todos: &[],
+    }
+    .open(cx);
+    cx.run_until_parked();
+    let top = |cx: &mut gpui::VisualTestContext| {
+        let top = view.read_with(cx, |v, _| v.state.logical_scroll_top());
+        (top.item_ix, f32::from(top.offset_in_item))
+    };
+    let mut was = top(cx);
+    for step in 0..400 {
+        // Not `simulate_event`, which waits for the parse to land.
+        cx.update(|window, cx| {
+            let scroll = ScrollEvent {
+                position: point(px(500.), px(300.)),
+                delta: ScrollDelta::Pixels(point(px(0.), px(STEP))),
+                ..ScrollEvent::default()
+            };
+            window.dispatch_event(gpui::PlatformInput::Scroll(scroll), cx);
+            window.draw(cx).clear(cx);
+        });
+        // The parse lands every fifth frame.
+        if step % 5 == 0 {
+            cx.run_until_parked();
+        }
+        let now = top(cx);
+        assert!(now <= was, "scrolled up from {was:?}, now at {now:?}");
+        was = now;
+        if now == (0, 0.) {
+            return;
+        }
+    }
+    panic!("never reached the top: stopped at {was:?}");
+}

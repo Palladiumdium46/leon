@@ -2,12 +2,19 @@
 //! library parses a text over 4 KB off the UI thread, so its first layout is
 //! nearly empty; a list keeps the height it measured, and a scroll up into
 //! that answer then lands near its top instead of moving by the scroll.
+//!
+//! What is parsed is kept too (`Kept`): the list no longer draws an answer
+//! it measured until it comes into view, and GPUI drops the state of what is
+//! not drawn. Parsed anew there, the answer was nearly empty for a few
+//! frames, and a scroll meanwhile sent the list back to its end.
 
 use std::cell::Cell;
+use std::collections::VecDeque;
 
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, Global, GlobalElementId, InspectorElementId,
-    IntoElement as _, LayoutId, ListState, Pixels, SharedString, Window,
+    AnyElement, App, AppContext as _, Bounds, Element, ElementId, Entity, Global, GlobalElementId,
+    InspectorElementId, IntoElement as _, LayoutId, ListState, Pixels, SharedString, Subscription,
+    Window,
 };
 use gpui_component::text::{TextView, TextViewState};
 
@@ -17,6 +24,47 @@ use gpui_component::text::{TextView, TextViewState};
 struct Unparsed(Cell<bool>);
 
 impl Global for Unparsed {}
+
+/// The most long texts kept parsed.
+const KEPT: usize = 64;
+/// The longest text the library parses at once, on the UI thread (its
+/// `MAX_SYNC_FULL_REPLACE_BYTES`, gpui-base 0.12.0).
+const PARSED_AT_ONCE: usize = 4 * 1024;
+
+/// The library states of the long texts last drawn, by element, the latest
+/// last.
+#[derive(Default)]
+struct Kept(VecDeque<(GlobalElementId, Entity<TextViewState>)>);
+
+impl Global for Kept {}
+
+/// A text's library state while it is drawn, telling its view of a parse.
+struct Drawn {
+    state: Entity<TextViewState>,
+    _parsed: Subscription,
+}
+
+/// The library state for `text`, drawn anew by element `id`: the one kept,
+/// parsed already, unless its text changed.
+fn state_of(id: Option<&GlobalElementId>, text: &str, cx: &mut App) -> Entity<TextViewState> {
+    let new = |cx: &mut App| cx.new(|cx| TextViewState::markdown(text, cx));
+    let Some(id) = id.filter(|_| text.len() > PARSED_AT_ONCE) else {
+        return new(cx);
+    };
+    let kept = &mut cx.default_global::<Kept>().0;
+    let known = kept.iter().position(|(kept, _)| kept == id);
+    let state = known
+        .and_then(|ix| kept.remove(ix))
+        .map(|(_, state)| state)
+        .filter(|state| state.read(cx).rendered_text().source() == text)
+        .unwrap_or_else(|| new(cx));
+    let kept = &mut cx.default_global::<Kept>().0;
+    kept.push_back((id.clone(), state.clone()));
+    if kept.len() > KEPT {
+        kept.pop_front();
+    }
+    state
+}
 
 /// Makes `state` keep an item's height only once its markdown is parsed: until
 /// then the item is laid out again each frame, its library state kept alive.
@@ -55,13 +103,20 @@ impl Element for Markdown {
 
     fn request_layout(
         &mut self,
-        _: Option<&GlobalElementId>,
+        id: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, AnyElement) {
         let text = self.text.clone();
-        let state = window.use_keyed_state("text", cx, |_, cx| TextViewState::markdown(&text, cx));
+        let drawn = window.use_keyed_state("text", cx, |_, cx| {
+            let state = state_of(id, &text, cx);
+            Drawn {
+                _parsed: cx.observe(&state, |_, _, cx| cx.notify()),
+                state,
+            }
+        });
+        let state = drawn.read(cx).state.clone();
         state.update(cx, |state, cx| state.set_text(&self.text, cx));
         if !self.text.is_empty() && state.read(cx).rendered_text().source().is_empty() {
             cx.default_global::<Unparsed>().0.set(true);

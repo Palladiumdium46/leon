@@ -419,7 +419,9 @@ Only stdio servers are passed; `.mcp.json` servers over HTTP are skipped.
   over 4 KB off the UI thread, so its first layout is nearly empty; Leon's
   markdown element keeps the library's state and tells the list the item is
   not ready until the parse lands, so a scroll up into a long answer moves
-  by the scroll instead of jumping to its top (`scroll_tests.rs`).
+  by the scroll instead of jumping to its top (`scroll_tests.rs`). The last
+  64 long texts drawn stay parsed: a measured answer coming back into view
+  is whole at once, else a scroll meanwhile sent the list to its end.
 - Drawers (diffs, issue/PR details): `crates/leon-ui/src/drawer.rs`, over the
   window on a backdrop that blocks the mouse to everything behind.
 - Every pane's top row is 48 px (`widgets::HEADER_HEIGHT`) so the dividers
