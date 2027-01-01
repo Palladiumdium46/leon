@@ -194,6 +194,35 @@ In code: `Flow` (`FlowId`, SQLite table `flows`) and `Conversation`
    (`Line::strength`); a box in no chain changes nothing.
    When boxes come or go, `Sim::update` runs one step so
    the forces keep moving them until still.
+10. `ask_questions(questions)` (CONV-25) uses the same MCP server on all
+    three backends. `leon-app-tools/src/ask_tool.rs` accepts up to 20
+    questions, each with a title, optional context (300 characters each)
+    and up to eight choices of 100 characters. It removes duplicates and
+    reserves "Not sure" for Leon. An agent working for another agent
+    sends its questions back to that agent (FLOW-1).
+    `leon-core/src/asked.rs` replaces the conversation's pending questions
+    in SQLite (`asked_questions`, migration 27) before the call returns.
+    The agent ends its turn. Leon loads pending questions on startup and
+    deletes them with the conversation. Once idle, the conversation shows
+    `NeedsInput` and the notification asks for answers, even when another
+    agent is still working for it.
+    Copilot CLI starts with `--excluded-tools=ask_user` only with Leon's
+    trusted server ([ACP server](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server)
+    and [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference),
+    checked 2027-01-01, ⚠️ not verified in a live session). Claude Code's
+    native question and permission cards (CONV-9) stay above the sheet.
+11. `leon-ui/src/answer_sheet.rs` keeps drafts and scroll position per
+    conversation while Leon runs. `Intent::AnswerQuestions` sends one
+    message through `Core::send_at`, queued behind a running turn or a
+    native question. The core matches each number, title and selected
+    choice against the current questions. Only accepted answers leave the
+    sheet. A failed launch or queue write leaves drafts intact. If saving
+    the remaining questions fails after delivery, Leon warns that the
+    answers already went out. `Intent::SkipQuestions` only closes the
+    sheet the user saw.
+    For questions in ordinary text (CONV-26), `leon-ui/src/answer_items.rs`
+    splits the agent's Markdown at top-level list items and appends the
+    chosen item as a quote to the existing draft.
 
 ## Events (sketch, shaped like ACP session updates — P2)
 

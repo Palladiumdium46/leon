@@ -42,6 +42,7 @@ pub(crate) struct ConversationState {
     pub inbox: VecDeque<Waiting>,
     /// The user's messages written while it answered, each with its
     /// images: sent as one when the answer ends, before the inbox (CONV-19).
+    pub asked: Vec<leon_domain::AskedQuestion>,
     pub queued: Vec<(String, Vec<crate::ports::Image>)>,
 }
 
@@ -66,6 +67,7 @@ impl ConversationState {
             reply_to: None,
             inbox: VecDeque::new(),
             queued: Vec::new(),
+            asked: Vec::new(),
         }
     }
 
@@ -339,7 +341,9 @@ impl State {
                         .iter()
                         .filter_map(|id| self.conversations.get(id))
                         // Working while a subagent runs in the background.
-                        .map(|s| s.subagents.shown(s.status)),
+                        .map(|s| {
+                            crate::snapshot::shown_status(s.status, &s.subagents, s.asked.len())
+                        }),
                 );
                 FlowView {
                     flow: c.clone(),
@@ -366,6 +370,7 @@ impl State {
                     name: self.conversation_name(s.conversation.id),
                     folder: self.folder_of(s),
                     queued: s.queued.clone(),
+                    asked: s.asked.clone(),
                 };
                 (s.conversation.id, view)
             })

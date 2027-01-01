@@ -1,4 +1,4 @@
-//! The nine tools: what `tools/list` shows agents, and how `tools/call`
+//! The tools: what `tools/list` shows agents, and how `tools/call`
 //! arguments become an [`AppToolCall`].
 
 use std::path::PathBuf;
@@ -36,6 +36,9 @@ in its `after` (a pull request only after pull requests, an issue only after iss
 now is not a to-do: say it in your answer. Not for a ticket's routine: merging, deploying, \
 reviewing, checking it worked. Not for your own steps while you work. When the user says \
 they did one, call `mark_todo_done`; when one is no longer needed, `remove_todo`.
+- When you have questions for the user (a choice to make, something only they know), ask \
+them all in one `ask_questions` call, each with the answers you expect, never as a list at \
+the end of your answer; then end your turn: the answers come in a later message from the user.
 - When the user asks you to start an agent for them (they will review and continue it \
 themselves), call `start_agent` with `for_user: true`: its answers go to the user, not \
 back to you.
@@ -143,6 +146,7 @@ pub(crate) fn list() -> Value {
             "inputSchema": { "type": "object", "properties": {}, "required": [] },
         }),
     ];
+    tools.push(crate::ask_tool::tool());
     tools.extend(crate::todo_tools::list());
     json!({ "tools": tools })
 }
@@ -227,6 +231,7 @@ pub(crate) fn parse(name: &str, arguments: &Value) -> Result<AppToolCall, ToolEr
             url: text(arguments, "url")?,
             after: optional_texts(arguments, "after")?,
         },
+        crate::ask_tool::ASK_QUESTIONS => crate::ask_tool::parse(arguments)?,
         LIST_GITHUB => AppToolCall::ListGithub,
         _ => return crate::todo_tools::parse(name, arguments).unwrap_or(Err(ToolError::Unknown)),
     })
@@ -254,7 +259,7 @@ fn optional_conversation(arguments: &Value, key: &str) -> Result<Option<String>,
 }
 
 /// An optional string argument: left out, null or blank is `None`.
-fn optional_text(arguments: &Value, key: &str) -> Result<Option<String>, ToolError> {
+pub(crate) fn optional_text(arguments: &Value, key: &str) -> Result<Option<String>, ToolError> {
     match arguments.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(value)) if value.trim().is_empty() => Ok(None),
@@ -264,7 +269,10 @@ fn optional_text(arguments: &Value, key: &str) -> Result<Option<String>, ToolErr
 }
 
 /// An optional list of strings: left out or null is `None`.
-fn optional_texts(arguments: &Value, key: &str) -> Result<Option<Vec<String>>, ToolError> {
+pub(crate) fn optional_texts(
+    arguments: &Value,
+    key: &str,
+) -> Result<Option<Vec<String>>, ToolError> {
     let wrong = || ToolError::Arguments(format!("`{key}` must be a list of strings"));
     match arguments.get(key) {
         None | Some(Value::Null) => Ok(None),
