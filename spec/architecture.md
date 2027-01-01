@@ -222,12 +222,12 @@ In code: `Flow` (`FlowId`, SQLite table `flows`) and `Conversation`
     message through `Core::send_at`, queued behind a running turn or a
     native question. The reply uses literal question numbers inside bullets so
     Markdown cannot renumber partial answers. Multiline notes stay under their
-    question. Unanswered numbers follow the list. The core matches each
-    number, title and selected choice against the current questions.
-    Accepted answers leave the sheet. A failed launch or queue write leaves
-    drafts intact. If saving the remaining questions fails after delivery,
-    Leon warns that the answers already went out. `Intent::SkipQuestions` only closes the
-    sheet the user saw.
+    question. Each unanswered number stays in order, marked “Unanswered”.
+    The core matches each number, title and selected choice against the
+    current questions. Accepted answers leave the sheet. A failed launch
+    or queue write leaves drafts intact. If saving the remaining questions
+    fails after delivery, Leon warns that the answers already went out.
+    `Intent::SkipQuestions` only closes the sheet the user saw.
     For questions in ordinary text (CONV-26), `leon-ui/src/answer_items.rs`
     splits the agent's Markdown at top-level list items and appends the
     chosen item as a quote to the existing draft.

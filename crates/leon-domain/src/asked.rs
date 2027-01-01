@@ -55,25 +55,19 @@ impl QuestionAnswer {
     }
 }
 
-/// The message carrying the `answers` given to `asked`: each answered
-/// question by its number and title, then the numbers still unanswered.
+/// Keep replies in question order, marking gaps where the user did not answer.
 pub fn answers_message(asked: &[AskedQuestion], answers: &[QuestionAnswer]) -> String {
     let answer_of = |q: &AskedQuestion| answers.iter().find(|a| a.answers(q));
     let mut message = String::from("Answers to your questions:");
-    let mut left = String::new();
     for q in asked {
-        let Some(answer) = answer_of(q) else {
-            if !left.is_empty() {
-                left.push_str(", ");
-            }
-            left.push('Q');
-            left.push_str(&q.number.to_string());
-            continue;
-        };
         // Markdown renumbers ordered lists, so keep the ID inside a bullet.
         message.push_str("\n- Q");
         message.push_str(&q.number.to_string());
         message.push_str(". ");
+        let Some(answer) = answer_of(q) else {
+            message.push_str("Unanswered");
+            continue;
+        };
         message.push_str(q.title.trim());
         message.push_str(" → ");
         let words = answer.words.trim();
@@ -90,11 +84,6 @@ pub fn answers_message(asked: &[AskedQuestion], answers: &[QuestionAnswer]) -> S
             }
             message.push_str(line);
         }
-    }
-    if !left.is_empty() {
-        message.push_str("\n\nNot answered yet: ");
-        message.push_str(&left);
-        message.push('.');
     }
     message
 }
@@ -150,15 +139,14 @@ mod tests {
 
     #[test]
     fn markdown_cannot_renumber_partial_answers() {
-        let questions = [
-            asked(1, "Keep the old endpoint?"),
-            asked(2, "Which database?"),
-            asked(3, "Ship today?"),
-        ];
+        // Q2 was answered on a previous turn.
+        let questions = [asked(1, "Keep the old endpoint?"), asked(3, "Ship today?")];
         let answers = [answer(1, Some("Yes"), ""), answer(3, Some("No"), "")];
         let message = answers_message(&questions, &answers);
-        assert!(message.contains("\n- Q1. Keep the old endpoint? → Yes\n- Q3. Ship today? → No\n"));
-        assert!(message.ends_with("Not answered yet: Q2."));
+        assert_eq!(
+            message,
+            "Answers to your questions:\n- Q1. Keep the old endpoint? → Yes\n- Q3. Ship today? → No"
+        );
     }
 
     #[test]
@@ -182,7 +170,7 @@ mod tests {
             // Blank words answer nothing; the rest wait, by number.
             (
                 vec![answer(2, None, "  "), answer(3, None, "Tomorrow")],
-                "Answers to your questions:\n- Q3. Ship today? → Tomorrow\n\nNot answered yet: Q1, Q2, Q5.",
+                "Answers to your questions:\n- Q1. Unanswered\n- Q2. Unanswered\n- Q3. Ship today? → Tomorrow\n- Q5. Unanswered",
             ),
             // An answer to a question no longer asked under its number.
             (
@@ -190,7 +178,7 @@ mod tests {
                     title: "Ship next week?".into(),
                     ..answer(3, None, "Yes")
                 }],
-                "Answers to your questions:\n\nNot answered yet: Q1, Q2, Q3, Q5.",
+                "Answers to your questions:\n- Q1. Unanswered\n- Q2. Unanswered\n- Q3. Unanswered\n- Q5. Unanswered",
             ),
         ];
         for (answers, message) in cases {
