@@ -96,7 +96,7 @@ fn open_with(
     let mut snapshot = one_flow();
     Arc::make_mut(&mut snapshot.conversations)
         .entry(SHOWN)
-        .and_modify(|s| s.asked = asked(count));
+        .and_modify(|s| s.asked = asked(count).into());
     let (core, channel) = detached(snapshot);
     cx.update(|cx| {
         gpui_component::init(cx);
@@ -128,7 +128,8 @@ fn open_with(
 fn focused(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Option<u32> {
     cx.update(|window, cx| {
         let w = view.read(cx);
-        let answer = w.sheets.answers[&SHOWN]
+        let answer = w.sheets[&SHOWN]
+            .answers
             .iter()
             .find(|(_, a)| a.words.focus_handle(cx).is_focused(window))
             .map(|(number, _)| *number);
@@ -142,10 +143,14 @@ fn focused(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Option<u32> 
 
 fn focus(view: &Entity<Workspace>, number: u32, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
-        let words = view.read(cx).sheets.answers[&SHOWN][&number].words.clone();
+        let words = view.read(cx).sheets[&SHOWN].answers[&number].words.clone();
         words.focus_handle(cx).focus(window, cx);
     });
     draw(cx);
+}
+
+fn pick(view: &Entity<Workspace>, number: u32, choice: &str, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| view.update(cx, |w, cx| w.choose(SHOWN, number, choice, window, cx)));
 }
 
 /// The answers sent since the last call.
@@ -167,6 +172,7 @@ fn tab_goes_round_the_answer_boxes_and_the_message_box(cx: &mut TestAppContext) 
         ("shift-tab", Some(2)),
         ("shift-tab", Some(1)),
         ("shift-tab", None),
+        ("tab", Some(1)),
     ];
     for (key, next) in steps {
         cx.simulate_keystrokes(key);
@@ -181,7 +187,7 @@ fn tab_goes_round_the_answer_boxes_and_the_message_box(cx: &mut TestAppContext) 
 fn questions_out_of_sight_are_counted_above_and_below(cx: &mut TestAppContext) {
     let (view, _core, cx) = open_with(cx, 8);
     let fold = |cx: &mut VisualTestContext| {
-        cx.update(|_, cx| out_of_sight(&view.read(cx).sheets.scrolls[&SHOWN], 8))
+        cx.update(|_, cx| out_of_sight(&view.read(cx).sheets[&SHOWN].scroll, 8))
     };
     let (above, below) = fold(cx);
     assert_eq!(above, 0);
@@ -213,7 +219,7 @@ fn each_conversation_s_sheet_scrolls_on_its_own(cx: &mut TestAppContext) {
         conversations.insert(other, s);
     });
     let above = |id, cx: &mut VisualTestContext| {
-        cx.update(|_, cx| out_of_sight(&view.read(cx).sheets.scrolls[&id], 8).0)
+        cx.update(|_, cx| out_of_sight(&view.read(cx).sheets[&id].scroll, 8).0)
     };
     let show = |id, cx: &mut VisualTestContext| {
         view.update(cx, |w, _| {
@@ -238,7 +244,7 @@ fn each_conversation_s_sheet_scrolls_on_its_own(cx: &mut TestAppContext) {
 #[gpui::test]
 fn dragging_the_scrollbar_scrolls_the_questions(cx: &mut TestAppContext) {
     let (view, _core, cx) = open_with(cx, 8);
-    let area = cx.update(|_, cx| view.read(cx).sheets.scrolls[&SHOWN].bounds());
+    let area = cx.update(|_, cx| view.read(cx).sheets[&SHOWN].scroll.bounds());
     // The thumb: 4 in from the bar's right, 12 past the area's.
     let x = area.right() + px(5.);
     let (from, to) = (area.top() + px(10.), area.bottom() - px(2.));
@@ -250,12 +256,32 @@ fn dragging_the_scrollbar_scrolls_the_questions(cx: &mut TestAppContext) {
     draw(cx);
     draw(cx);
     let (shift, (above, below)) = cx.update(|_, cx| {
-        let scroll = &view.read(cx).sheets.scrolls[&SHOWN];
+        let scroll = &view.read(cx).sheets[&SHOWN].scroll;
         (scroll.offset().y, out_of_sight(scroll, 8))
     });
     assert!(shift < px(0.), "the questions scrolled");
     assert!(above > 0, "the first questions left sight above");
     assert_eq!(below, 0);
+}
+
+/// Wrapping the choices or growing the note must not hide the caret.
+#[gpui::test]
+fn a_focused_answer_stays_visible_when_it_grows(cx: &mut TestAppContext) {
+    let (view, _core, cx) = open(cx);
+    focus(&view, 3, cx);
+    cx.simulate_resize(size(px(420.), px(700.)));
+    cx.update(|window, cx| {
+        let input = view.read(cx).sheets[&SHOWN].answers[&3].words.clone();
+        write_in(&input, "A\nB\nC\nD\nE\nF".into(), window, cx);
+    });
+    draw(cx);
+    draw(cx);
+    draw(cx);
+    cx.update(|_, cx| {
+        let scroll = &view.read(cx).sheets[&SHOWN].scroll;
+        let third = scroll.bounds_for_item(2).unwrap();
+        assert!(third.bottom() + scroll.offset().y <= scroll.bounds().bottom() + px(1.));
+    });
 }
 
 /// In a narrow pane, a question with eight long choices (each wrapping in
@@ -266,7 +292,7 @@ fn tab_into_a_tall_question_shows_its_answer_box(cx: &mut TestAppContext) {
     let (view, _core, cx) = open(cx);
     let long = "Keep it for one more minor release, mark it deprecated and warn in the logs";
     change(&view, cx, |s| {
-        s.asked[1].choices = (1..=8).map(|n| format!("{n}. {long}")).collect();
+        Arc::make_mut(&mut s.asked)[1].choices = (1..=8).map(|n| format!("{n}. {long}")).collect();
     });
     cx.simulate_resize(size(px(420.), px(700.)));
     draw(cx);
@@ -275,7 +301,7 @@ fn tab_into_a_tall_question_shows_its_answer_box(cx: &mut TestAppContext) {
     draw(cx);
     draw(cx);
     let (bottom, area, taller) = cx.update(|_, cx| {
-        let scroll = &view.read(cx).sheets.scrolls[&SHOWN];
+        let scroll = &view.read(cx).sheets[&SHOWN].scroll;
         let (area, block) = (scroll.bounds(), scroll.bounds_for_item(1));
         let block = block.unwrap_or_else(|| unreachable!("laid out"));
         (
@@ -291,9 +317,9 @@ fn tab_into_a_tall_question_shows_its_answer_box(cx: &mut TestAppContext) {
 #[gpui::test]
 fn send_answers_sends_what_is_answered_and_keeps_it_until_sent(cx: &mut TestAppContext) {
     let (view, mut core, cx) = open(cx);
-    view.update(cx, |w, _| w.choose(SHOWN, 1, "Yes"));
+    pick(&view, 1, "Yes", cx);
     cx.update(|window, cx| {
-        let words = view.read(cx).sheets.answers[&SHOWN][&2].words.clone();
+        let words = view.read(cx).sheets[&SHOWN].answers[&2].words.clone();
         write_in(&words, "Postgres".into(), window, cx);
     });
     focus(&view, 2, cx);
@@ -322,7 +348,7 @@ fn send_answers_sends_what_is_answered_and_keeps_it_until_sent(cx: &mut TestAppC
     // Until the core says they are sent (its next snapshot), what was
     // typed stays: a save that fails loses nothing.
     let kept = cx.update(|_, cx| {
-        let words = view.read(cx).sheets.answers[&SHOWN][&2].words.clone();
+        let words = view.read(cx).sheets[&SHOWN].answers[&2].words.clone();
         text_of(&words, cx)
     });
     assert_eq!(kept, "Postgres");
@@ -334,12 +360,10 @@ fn send_answers_sends_what_is_answered_and_keeps_it_until_sent(cx: &mut TestAppC
 #[gpui::test]
 fn a_choice_no_longer_offered_is_dropped(cx: &mut TestAppContext) {
     let (view, _core, cx) = open(cx);
-    view.update(cx, |w, _| {
-        w.choose(SHOWN, 1, "Yes");
-        w.choose(SHOWN, 2, leon_domain::NOT_SURE);
-    });
+    pick(&view, 1, "Yes", cx);
+    pick(&view, 2, leon_domain::NOT_SURE, cx);
     change(&view, cx, |s| {
-        for q in &mut s.asked {
+        for q in Arc::make_mut(&mut s.asked) {
             q.choices = vec!["Red".into(), "Blue".into()];
         }
     });
@@ -360,16 +384,14 @@ fn a_choice_no_longer_offered_is_dropped(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_replaced_question_starts_with_an_empty_answer(cx: &mut TestAppContext) {
     let (view, _core, cx) = open(cx);
-    view.update(cx, |w, _| w.choose(SHOWN, 1, "Yes"));
+    pick(&view, 1, "Yes", cx);
     cx.update(|window, cx| {
-        let words = view.read(cx).sheets.answers[&SHOWN][&2].words.clone();
+        let words = view.read(cx).sheets[&SHOWN].answers[&2].words.clone();
         write_in(&words, "Postgres".into(), window, cx);
     });
     let mut replaced = asked(3);
     replaced[0].title = "Rename the endpoint?".into();
-    cx.update(|window, cx| {
-        view.update(cx, |w, cx| w.sync_sheet(SHOWN, &replaced, window, cx));
-    });
+    change(&view, cx, |s| s.asked = replaced.into());
     let answers = cx.update(|_, cx| view.read(cx).sheet_answers(SHOWN, cx));
     assert_eq!(
         answers,
@@ -387,9 +409,9 @@ fn a_replaced_question_starts_with_an_empty_answer(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_question_asked_again_after_its_answer_was_sent_starts_empty(cx: &mut TestAppContext) {
     let (view, _core, cx) = open(cx);
-    view.update(cx, |w, _| w.choose(SHOWN, 1, "Yes"));
-    change(&view, cx, |s| s.asked.clear());
-    change(&view, cx, |s| s.asked = asked(3));
+    pick(&view, 1, "Yes", cx);
+    change(&view, cx, |s| s.asked = Arc::default());
+    change(&view, cx, |s| s.asked = asked(3).into());
     let answers = cx.update(|_, cx| view.read(cx).sheet_answers(SHOWN, cx));
     assert_eq!(answers, []);
 }
@@ -400,7 +422,7 @@ fn a_question_asked_again_after_its_answer_was_sent_starts_empty(cx: &mut TestAp
 fn skip_keeps_what_was_typed_until_the_questions_go(cx: &mut TestAppContext) {
     let (view, mut core, cx) = open(cx);
     cx.update(|window, cx| {
-        let words = view.read(cx).sheets.answers[&SHOWN][&2].words.clone();
+        let words = view.read(cx).sheets[&SHOWN].answers[&2].words.clone();
         write_in(&words, "Postgres".into(), window, cx);
     });
     view.update(cx, |w, cx| w.skip_questions(SHOWN, cx));
@@ -410,7 +432,7 @@ fn skip_keeps_what_was_typed_until_the_questions_go(cx: &mut TestAppContext) {
     assert!(sent.contains(&Intent::SkipQuestions(SHOWN, asked(3))));
     let kept = cx.update(|_, cx| view.read(cx).sheet_answers(SHOWN, cx));
     assert_eq!(kept.len(), 1, "the typed answer stays");
-    change(&view, cx, |s| s.asked.clear());
+    change(&view, cx, |s| s.asked = Arc::default());
     let kept = cx.update(|_, cx| view.read(cx).sheet_answers(SHOWN, cx));
     assert_eq!(kept, []);
 }
@@ -420,7 +442,7 @@ fn skip_keeps_what_was_typed_until_the_questions_go(cx: &mut TestAppContext) {
 #[gpui::test]
 fn an_overlay_keeps_send_answers_from_the_sheet(cx: &mut TestAppContext) {
     let (view, mut core, cx) = open(cx);
-    view.update(cx, |w, _| w.choose(SHOWN, 1, "Yes"));
+    pick(&view, 1, "Yes", cx);
     let overlay = |w: &mut Workspace, open: bool| {
         let pull_request = GhRef {
             kind: GhKind::PullRequest,

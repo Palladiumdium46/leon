@@ -190,7 +190,7 @@ impl Workspace {
             .map(|c| c.flow.project);
         let slash = self.slash_list(&self.composer.clone(), project, cx);
         let ghost = self.argument_ghost(&self.composer, project, cx);
-        let suggestion = (!running && self.rewind.is_none())
+        let suggestion = (!running && !sheet_shown && self.rewind.is_none())
             .then(|| s.suggestions.first().cloned())
             .flatten();
         self.show_suggestion(suggestion.as_deref(), window, cx);
@@ -198,12 +198,16 @@ impl Workspace {
             .then(|| Self::suggestion_tab(&self.composer, suggestion.as_deref(), cx))
             .flatten();
         // Tab: the first `/` command while the list shows, else the
-        // suggestion in an empty box, else a tab. Shift+Tab: back to the
+        // first answer or suggestion in an empty box. Shift+Tab: back to the
         // answer sheet's last answer while it shows (CONV-25).
         let input_box = Self::paste_aware(div(), &self.composer, cx)
             .capture_action(cx.listener(move |this, _: &IndentInline, window, cx| {
                 let composer = this.composer.clone();
-                if this.complete_slash(&composer, project, window, cx) {
+                if this.complete_slash(&composer, project, window, cx)
+                    || (sheet_shown
+                        && composer.read(cx).text().len() == 0
+                        && this.focus_answer(conversation, None, false, window, cx))
+                {
                     cx.stop_propagation();
                 } else if let Some(text) = &suggestion {
                     this.accept_suggestion(text, window, cx);

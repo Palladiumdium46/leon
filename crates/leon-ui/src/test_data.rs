@@ -61,7 +61,7 @@ pub(crate) fn conversation(id: i64, started_by: Option<i64>) -> ConversationView
         waiting_for: Vec::new(),
         name: format!("conversation {id}"),
         folder: None,
-        asked: Vec::new(),
+        asked: std::sync::Arc::default(),
         queued: Vec::new(),
     }
 }

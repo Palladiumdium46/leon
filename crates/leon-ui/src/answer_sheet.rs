@@ -7,6 +7,7 @@
 //! the message box's drafts are (CONV-1).
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Context, Entity, Focusable as _, ScrollHandle, Subscription, Window, point,
@@ -16,7 +17,7 @@ use gpui_component::input::{InputEvent, TextareaState};
 use leon_core::{ConversationView, Intent};
 use leon_domain::{AskedQuestion, ConversationId, QuestionAnswer};
 
-use crate::workspace::{Workspace, text_of};
+use crate::workspace::Workspace;
 
 /// The answer being written to one question.
 pub(crate) struct Answering {
@@ -27,12 +28,38 @@ pub(crate) struct Answering {
     _changed: Subscription,
 }
 
-/// The answers being written, by conversation and question number; each
-/// conversation's sheet scrolls on its own.
+impl Answering {
+    /// Check the input in place. Copy the text only when sending.
+    fn given(&self, cx: &App) -> bool {
+        self.choice.is_some() || has_words(self.words.read(cx))
+    }
+
+    fn set_choice(&mut self, choice: Option<String>, window: &mut Window, cx: &mut App) {
+        if self.choice.is_some() != choice.is_some() {
+            let hint = if choice.is_some() {
+                "Add a note (optional)"
+            } else {
+                "Your answer"
+            };
+            self.words
+                .update(cx, |input, cx| input.set_placeholder(hint, window, cx));
+        }
+        self.choice = choice;
+    }
+}
+
+fn has_words(input: &TextareaState) -> bool {
+    input.text().chunks().any(|chunk| !chunk.trim().is_empty())
+}
+
+/// The drafts and scroll follow their conversation, even while hidden.
+pub(crate) type Sheets = HashMap<ConversationId, Sheet>;
+
 #[derive(Default)]
-pub(crate) struct Sheets {
-    answers: HashMap<ConversationId, BTreeMap<u32, Answering>>,
-    scrolls: HashMap<ConversationId, ScrollHandle>,
+pub(crate) struct Sheet {
+    asked: Arc<[AskedQuestion]>,
+    answers: BTreeMap<u32, Answering>,
+    scroll: ScrollHandle,
 }
 
 /// How a row or a box says how many questions wait: "3 questions for you".
@@ -84,10 +111,10 @@ impl Workspace {
         if s.asked.is_empty() {
             // All answered or skipped: a question asked again later starts
             // empty, never with an answer already sent.
-            self.sheets.answers.remove(&s.conversation.id);
-            self.sheets.scrolls.remove(&s.conversation.id);
+            self.sheets.remove(&s.conversation.id);
             return None;
         }
+        self.sync_sheet(s.conversation.id, &s.asked, window, cx);
         Some(self.asked_sheet(s.conversation.id, &s.asked, window, cx))
     }
 
@@ -97,11 +124,16 @@ impl Workspace {
     pub(crate) fn sync_sheet(
         &mut self,
         conversation: ConversationId,
-        asked: &[AskedQuestion],
+        asked: &Arc<[AskedQuestion]>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let sheet = self.sheets.answers.entry(conversation).or_default();
+        let state = self.sheets.entry(conversation).or_default();
+        if Arc::ptr_eq(&state.asked, asked) {
+            return;
+        }
+        state.asked = Arc::clone(asked);
+        let sheet = &mut state.answers;
         sheet.retain(|number, a| {
             let Some(q) = asked
                 .iter()
@@ -109,27 +141,30 @@ impl Workspace {
             else {
                 return false;
             };
-            a.choice = a.choice.take().filter(|c| q.offers(c));
+            if a.choice.as_ref().is_some_and(|c| !q.offers(c)) {
+                a.set_choice(None, window, cx);
+            }
             true
         });
-        for q in asked {
+        for q in asked.iter() {
             if sheet.contains_key(&q.number) {
                 continue;
             }
-            let placeholder = if q.choices.is_empty() {
-                "Your answer"
-            } else {
-                "Or in your own words"
-            };
             let words = cx.new(|cx| {
                 TextareaState::new(window, cx)
                     .auto_grow(1, 6)
-                    .placeholder(placeholder)
+                    .placeholder("Your answer")
             });
-            // "k of N answered" follows the typing.
-            let changed = cx.subscribe(&words, |_, _, event: &InputEvent, cx| {
+            // The input repaints itself. Only a change in completion can
+            // change the count, check mark or send button.
+            let mut was_given = false;
+            let changed = cx.subscribe(&words, move |_, input, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
-                    cx.notify();
+                    let given = has_words(input.read(cx));
+                    if given != was_given {
+                        was_given = given;
+                        cx.notify();
+                    }
                 }
             });
             sheet.insert(
@@ -145,34 +180,39 @@ impl Workspace {
     }
 
     /// Picks `choice` for question `number`, or drops it when picked.
-    pub(crate) fn choose(&mut self, conversation: ConversationId, number: u32, choice: &str) {
+    pub(crate) fn choose(
+        &mut self,
+        conversation: ConversationId,
+        number: u32,
+        choice: &str,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         if let Some(a) = self
             .sheets
-            .answers
             .get_mut(&conversation)
-            .and_then(|s| s.get_mut(&number))
+            .and_then(|s| s.answers.get_mut(&number))
         {
-            a.choice = (a.choice.as_deref() != Some(choice)).then(|| choice.to_owned());
+            let picked = (a.choice.as_deref() != Some(choice)).then(|| choice.to_owned());
+            a.set_choice(picked, window, cx);
         }
     }
 
     /// The answers given on conversation `conversation`'s sheet.
     fn sheet_answers(&self, conversation: ConversationId, cx: &App) -> Vec<QuestionAnswer> {
-        self.sheets
-            .answers
-            .get(&conversation)
-            .map_or_default(|sheet| {
-                sheet
-                    .iter()
-                    .map(|(number, a)| QuestionAnswer {
-                        number: *number,
-                        title: a.title.clone(),
-                        choice: a.choice.clone(),
-                        words: text_of(&a.words, cx),
-                    })
-                    .filter(QuestionAnswer::is_given)
-                    .collect()
-            })
+        self.sheets.get(&conversation).map_or_default(|sheet| {
+            sheet
+                .answers
+                .iter()
+                .filter(|(_, a)| a.given(cx))
+                .map(|(number, a)| QuestionAnswer {
+                    number: *number,
+                    title: a.title.clone(),
+                    choice: a.choice.clone(),
+                    words: a.words.read(cx).text().to_string(),
+                })
+                .collect()
+        })
     }
 
     /// Sends the answers given as one message; the sheet drops them once
@@ -202,7 +242,7 @@ impl Workspace {
             return;
         };
         self.core
-            .send(Intent::SkipQuestions(conversation, s.asked.clone()));
+            .send(Intent::SkipQuestions(conversation, s.asked.to_vec()));
         cx.notify();
     }
 
@@ -220,22 +260,18 @@ impl Workspace {
         let Some(sheet) = self.shown_sheet(conversation) else {
             return false;
         };
-        let numbers: Vec<u32> = sheet.keys().copied().collect();
-        // The message box is the last stop, after every answer.
-        let stops = numbers.len() + 1;
+        let stops = sheet.answers.len() + 1;
         let at = from
-            .and_then(|n| numbers.iter().position(|m| *m == n))
-            .unwrap_or(numbers.len());
+            .and_then(|n| sheet.answers.keys().position(|m| *m == n))
+            .unwrap_or(stops - 1);
         let next = if back {
             (at + stops - 1) % stops
         } else {
             (at + 1) % stops
         };
-        if let Some(number) = numbers.get(next) {
-            sheet[number].words.focus_handle(cx).focus(window, cx);
-            if let Some(scroll) = self.sheets.scrolls.get(&conversation) {
-                scroll_to_answer(scroll, next);
-            }
+        if let Some(a) = sheet.answers.values().nth(next) {
+            a.words.focus_handle(cx).focus(window, cx);
+            scroll_to_answer(&sheet.scroll, next);
         } else {
             self.composer.focus_handle(cx).focus(window, cx);
         }
@@ -245,11 +281,11 @@ impl Workspace {
 
     /// The answers being written on conversation `conversation`'s sheet,
     /// while it shows.
-    fn shown_sheet(&self, conversation: ConversationId) -> Option<&BTreeMap<u32, Answering>> {
+    fn shown_sheet(&self, conversation: ConversationId) -> Option<&Sheet> {
         let s = self.snapshot.conversations.get(&conversation)?;
-        (!s.asked.is_empty())
-            .then(|| self.sheets.answers.get(&conversation))
-            .flatten()
+        self.sheets
+            .get(&conversation)
+            .filter(|sheet| Arc::ptr_eq(&s.asked, &sheet.asked))
     }
 
     /// Whether the keyboard is on the shown conversation's sheet, or on
@@ -265,6 +301,7 @@ impl Workspace {
             && self.shown_sheet(conversation).is_some_and(|sheet| {
                 !crate::keys::text_focused(window)
                     || sheet
+                        .answers
                         .values()
                         .any(|a| a.words.focus_handle(cx).is_focused(window))
             })
@@ -273,13 +310,8 @@ impl Workspace {
     /// Drops the answers of conversations gone, and their sheets' scroll.
     pub(crate) fn prune_sheets(&mut self) {
         let conversations = &self.snapshot.conversations;
-        let sheets = &mut self.sheets;
-        sheets
-            .answers
+        self.sheets
             .retain(|id, _| conversations.get(id).is_some_and(|s| !s.asked.is_empty()));
-        sheets
-            .scrolls
-            .retain(|id, _| sheets.answers.contains_key(id));
     }
 }
 

@@ -36,9 +36,8 @@ in its `after` (a pull request only after pull requests, an issue only after iss
 now is not a to-do: say it in your answer. Not for a ticket's routine: merging, deploying, \
 reviewing, checking it worked. Not for your own steps while you work. When the user says \
 they did one, call `mark_todo_done`; when one is no longer needed, `remove_todo`.
-- When you have questions for the user (a choice to make, something only they know), ask \
-them all in one `ask_questions` call, each with the answers you expect, never as a list at \
-the end of your answer; then end your turn: the answers come in a later message from the user.
+- When asked for questions or when you need user input, call `ask_questions` once in the \
+user's language instead of listing questions in prose. End your turn.
 - When the user asks you to start an agent for them (they will review and continue it \
 themselves), call `start_agent` with `for_user: true`: its answers go to the user, not \
 back to you.

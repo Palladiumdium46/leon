@@ -59,25 +59,42 @@ impl QuestionAnswer {
 /// question by its number and title, then the numbers still unanswered.
 pub fn answers_message(asked: &[AskedQuestion], answers: &[QuestionAnswer]) -> String {
     let answer_of = |q: &AskedQuestion| answers.iter().find(|a| a.answers(q));
-    let mut lines = vec!["Answers to your questions:".to_owned()];
-    let mut left = Vec::new();
+    let mut message = String::from("Answers to your questions:");
+    let mut left = String::new();
     for q in asked {
         let Some(answer) = answer_of(q) else {
-            left.push(q.number.to_string());
+            if !left.is_empty() {
+                left.push_str(", ");
+            }
+            left.push_str(&q.number.to_string());
             continue;
         };
+        message.push('\n');
+        message.push_str(&q.number.to_string());
+        message.push_str(". ");
+        message.push_str(q.title.trim());
+        message.push_str(" → ");
         let words = answer.words.trim();
-        let said = match (&answer.choice, words.is_empty()) {
-            (Some(choice), true) => choice.clone(),
-            (Some(choice), false) => format!("{choice}. {words}"),
-            (None, _) => words.to_owned(),
-        };
-        lines.push(format!("{}. {} → {said}", q.number, q.title.trim()));
+        if let Some(choice) = &answer.choice {
+            message.push_str(choice);
+            if !words.is_empty() {
+                message.push_str(". ");
+            }
+        }
+        // Keep lists and paragraphs within this answer, even for question 10+.
+        for (i, line) in words.lines().enumerate() {
+            if i > 0 {
+                message.push_str(if q.number < 10 { "\n   " } else { "\n    " });
+            }
+            message.push_str(line);
+        }
     }
     if !left.is_empty() {
-        lines.push(format!("Not answered yet: {}.", left.join(", ")));
+        message.push_str("\nNot answered yet: ");
+        message.push_str(&left);
+        message.push('.');
     }
-    lines.join("\n")
+    message
 }
 
 #[cfg(test)]
@@ -118,6 +135,15 @@ mod tests {
         assert!(!answer(1, Some("Yes"), "").answers(&q));
         assert!(answer(1, Some(NOT_SURE), "").answers(&q));
         assert!(answer(1, None, "Maybe").answers(&q));
+    }
+
+    #[test]
+    fn a_multiline_answer_cannot_look_like_a_second_decision() {
+        let q = asked(1, "Keep the old endpoint?");
+        assert_eq!(
+            answers_message(&[q], &[answer(1, Some("Yes"), "Only for:\n1. CLI\n2. API")]),
+            "Answers to your questions:\n1. Keep the old endpoint? → Yes. Only for:\n   1. CLI\n   2. API"
+        );
     }
 
     #[test]

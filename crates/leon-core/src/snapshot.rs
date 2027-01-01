@@ -252,7 +252,7 @@ pub struct ConversationView {
     pub queued: Vec<(String, Vec<crate::ports::Image>)>,
     /// The questions its agent asked the user, waiting for answers
     /// (CONV-25).
-    pub asked: Vec<leon_domain::AskedQuestion>,
+    pub asked: Arc<[leon_domain::AskedQuestion]>,
 }
 
 /// A question from the CLI, shown as a card (CONV-9).

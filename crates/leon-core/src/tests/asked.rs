@@ -79,14 +79,16 @@ async fn asked_questions_are_kept_and_need_the_user() {
         .unwrap();
     assert_eq!(h.storage.asked.lock().unwrap()[&id], three());
     let s = until(&h.core, "asked", |s| !s.conversations[&id].asked.is_empty()).await;
+    let pending = Arc::clone(&s.conversations[&id].asked);
     // Still in its turn: working until it ends.
     assert_eq!(s.flows[0].status, Status::Running);
     end_turn(&h);
     let s = until(&h.core, "notified", |s| !s.notifications.is_empty()).await;
     assert_eq!(s.notifications[0].title, "planner needs your answers");
+    assert!(Arc::ptr_eq(&pending, &s.conversations[&id].asked));
     assert_eq!(s.flows[0].status, Status::NeedsInput);
     assert_eq!(s.conversations[&id].shown_status(), Status::NeedsInput);
-    assert_eq!(s.conversations[&id].asked, three());
+    assert_eq!(s.conversations[&id].asked.as_ref(), three());
     let empty = call(&h, id, AppToolCall::AskQuestions(Vec::new())).await;
     assert!(empty.is_err());
 }
@@ -113,7 +115,10 @@ async fn answers_go_as_one_message_and_the_rest_wait() {
         )
     );
     let s = until(&h.core, "sent", |s| s.conversations[&id].asked.len() == 1).await;
-    assert_eq!(s.conversations[&id].asked, [question(2, "Which database?")]);
+    assert_eq!(
+        s.conversations[&id].asked.as_ref(),
+        [question(2, "Which database?")]
+    );
     assert_eq!(
         h.storage.asked.lock().unwrap()[&id],
         [question(2, "Which database?")]
@@ -150,7 +155,7 @@ async fn answers_go_as_one_message_and_the_rest_wait() {
             "Answers to your questions:\n2. Which database? → Postgres"
         ]
     );
-    assert_eq!(s.conversations[&id].asked, []);
+    assert_eq!(s.conversations[&id].asked.as_ref(), &[]);
     assert!(h.storage.asked.lock().unwrap().is_empty());
 }
 
@@ -184,7 +189,7 @@ async fn an_answer_to_a_replaced_question_goes_nowhere() {
         )
     );
     let s = until(&h.core, "sent", |s| s.conversations[&id].asked.len() == 1).await;
-    assert_eq!(s.conversations[&id].asked, replaced[..1]);
+    assert_eq!(s.conversations[&id].asked.as_ref(), &replaced[..1]);
 }
 
 /// Answers sent whose questions the store could not then drop: nothing is
@@ -217,14 +222,14 @@ async fn answers_not_saved_stay_on_the_sheet() {
             .1
             .contains("already sent or queued")
     );
-    assert_eq!(s.conversations[&id].asked, three());
+    assert_eq!(s.conversations[&id].asked.as_ref(), three());
     h.core.send(Intent::SkipQuestions(id, three()));
     let s = until(&h.core, "skip flash", |s| {
         s.flash.as_ref().is_some_and(|(n, _)| *n > first)
     })
     .await;
     says_whose_and_why(&s);
-    assert_eq!(s.conversations[&id].asked, three());
+    assert_eq!(s.conversations[&id].asked.as_ref(), three());
 }
 
 /// Answers that could not be queued while the agent works stay on the
@@ -248,7 +253,7 @@ async fn answers_not_queued_stay_on_the_sheet() {
     ));
     let s = until(&h.core, "flash", |s| s.flash.is_some()).await;
     says_whose_and_why(&s);
-    assert_eq!(s.conversations[&id].asked, three());
+    assert_eq!(s.conversations[&id].asked.as_ref(), three());
     assert_eq!(s.conversations[&id].queued, []);
     assert_eq!(h.storage.asked.lock().unwrap()[&id], three());
 }
@@ -284,7 +289,7 @@ async fn answers_a_cli_cannot_take_stay_on_the_sheet() {
             s.conversations[&id].status != Status::Idle
         })
         .await;
-        assert_eq!(s.conversations[&id].asked, three());
+        assert_eq!(s.conversations[&id].asked.as_ref(), three());
         assert_eq!(storage.asked.lock().unwrap()[&id], three());
         assert_eq!(s.conversations[&id].status, Status::Error);
     }
@@ -411,7 +416,7 @@ async fn restarted(backends: Arc<FakeBackends>) -> (CoreHandle, Arc<FakeStorage>
 async fn questions_survive_a_restart() {
     let (core, _, id) = restarted(Arc::new(FakeBackends::default())).await;
     let s = until(&core, "loaded", |s| s.loaded).await;
-    assert_eq!(s.conversations[&id].asked, three());
+    assert_eq!(s.conversations[&id].asked.as_ref(), three());
     assert_eq!(s.flows[0].status, Status::NeedsInput);
 }
 

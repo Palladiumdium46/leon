@@ -14,14 +14,9 @@ pub(crate) const ASK_QUESTIONS: &str = "ask_questions";
 pub(crate) fn tool() -> Value {
     json!({
         "name": ASK_QUESTIONS,
-        "description": "Ask the user your questions. Leon shows them on a sheet: each \
-            question with the answers you expect as choices, plus \"Not sure\" and a box for \
-            the user's own words. Returns at once, without the answers: end your turn after \
-            it, without repeating the questions in your answer. The user answers in a later \
-            message starting `Answers to your questions:`, one line per answered question \
-            (`<number>. <title> → <answer>`), then `Not answered yet:` and the numbers left. \
-            Ask all your questions in one call: a new call replaces the questions still \
-            waiting.",
+        "description": "Ask related questions together. Each call replaces pending questions. \
+            Leon adds Not sure and free text. End the turn without repeating the questions. \
+            Neither missing answers nor Not sure imply consent.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -29,29 +24,24 @@ pub(crate) fn tool() -> Value {
                     "type": "array",
                     "minItems": 1,
                     "maxItems": MAX_QUESTIONS,
-                    "description": "The questions, in the order to answer them; numbered \
-                        from 1 in this order.",
                     "items": {
                         "type": "object",
                         "properties": {
                             "title": {
                                 "type": "string",
                                 "maxLength": MAX_TEXT,
-                                "description": "The question, one short sentence.",
+                                "description": "One self-contained question.",
                             },
                             "context": {
                                 "type": "string",
                                 "maxLength": MAX_TEXT,
-                                "description": "One line the user needs to answer it, if \
-                                    any: what it changes, what you found.",
+                                "description": "Optional trade-off or consequence.",
                             },
                             "choices": {
                                 "type": "array",
                                 "maxItems": MAX_CHOICES,
                                 "items": { "type": "string", "maxLength": MAX_CHOICE },
-                                "description": "The answers you expect, each a few words, \
-                                    the one you recommend first. Leave it out for an open \
-                                    question.",
+                                "description": "Short alternatives, recommended first. Omit for open questions.",
                             },
                         },
                         "required": ["title"],
@@ -96,26 +86,30 @@ pub(crate) fn parse(arguments: &Value) -> Result<AppToolCall, ToolError> {
 /// Question `number`, its texts trimmed and within their limits; "Not
 /// sure", every question's own, and a choice given twice left out.
 fn question(number: u32, item: &Value) -> Result<AskedQuestion, ToolError> {
-    let title = text(item, "title")?.trim().to_owned();
-    let context = optional_text(item, "context")?.map(|c| c.trim().to_owned());
-    let mut choices: Vec<String> = Vec::new();
-    for choice in optional_texts(item, "choices")?.unwrap_or_default() {
-        let choice = choice.trim();
-        let shown = |c: &str| c.eq_ignore_ascii_case(choice);
-        if !choice.is_empty() && !shown(NOT_SURE) && !choices.iter().any(|c| shown(c)) {
-            choices.push(choice.to_owned());
-        }
-    }
-    let long = |text: &str, max: usize| text.chars().count() > max;
+    let title = label(text(item, "title")?);
+    let context = optional_text(item, "context")?.map(label);
+    let long = |text: &str, max: usize| text.len() > max && text.chars().nth(max).is_some();
     if long(&title, MAX_TEXT) || context.as_deref().is_some_and(|c| long(c, MAX_TEXT)) {
         return Err(too(&format!(
             "`title` and `context` at most {MAX_TEXT} characters"
         )));
     }
-    if choices.len() > MAX_CHOICES || choices.iter().any(|c| long(c, MAX_CHOICE)) {
-        return Err(too(&format!(
-            "at most {MAX_CHOICES} `choices` of {MAX_CHOICE} characters"
-        )));
+    let raw = optional_texts(item, "choices")?.unwrap_or_default();
+    let mut choices: Vec<String> = Vec::with_capacity(raw.len().min(MAX_CHOICES));
+    for choice in raw {
+        let choice = label(choice);
+        if choice.is_empty()
+            || choice.eq_ignore_ascii_case(NOT_SURE)
+            || choices.iter().any(|c| c.eq_ignore_ascii_case(&choice))
+        {
+            continue;
+        }
+        if choices.len() == MAX_CHOICES || long(&choice, MAX_CHOICE) {
+            return Err(too(&format!(
+                "at most {MAX_CHOICES} `choices` of {MAX_CHOICE} characters"
+            )));
+        }
+        choices.push(choice);
     }
     Ok(AskedQuestion {
         number,
@@ -123,6 +117,24 @@ fn question(number: u32, item: &Value) -> Result<AskedQuestion, ToolError> {
         context,
         choices,
     })
+}
+
+/// A label never creates a second line in the agent's numbered reply.
+fn label(value: String) -> String {
+    if value.bytes().any(|b| matches!(b, b'\r' | b'\n' | b'\t')) {
+        let mut line = String::with_capacity(value.len());
+        for word in value.split_whitespace() {
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+        line
+    } else if value.len() == value.trim().len() {
+        value
+    } else {
+        value.trim().to_owned()
+    }
 }
 
 fn too(message: &str) -> ToolError {
@@ -137,6 +149,30 @@ mod tests {
 
     use super::parse;
     use crate::tools::ToolError;
+
+    #[test]
+    fn tool_labels_stay_on_one_line() {
+        let input = json!({"questions":[{"title":"  Which\r\nformat? ", "context":"One\tservice\nstill uses YAML.", "choices":["Read\nboth","Read both","  TOML  "]}]});
+        let Ok(AppToolCall::AskQuestions(q)) = parse(&input) else {
+            panic!("valid question")
+        };
+        assert_eq!(q[0].title, "Which format?");
+        assert_eq!(
+            q[0].context.as_deref(),
+            Some("One service still uses YAML.")
+        );
+        assert_eq!(q[0].choices, ["Read both", "TOML"]);
+    }
+
+    #[test]
+    fn limits_count_characters_in_the_users_language() {
+        let title = "選".repeat(300);
+        let choice = "é".repeat(100);
+        let input = json!({"questions":[{"title":title,"choices":[choice]}]});
+        assert!(parse(&input).is_ok());
+        let too_long = json!({"questions":[{"title":format!("{title}?")}]});
+        assert!(matches!(parse(&too_long), Err(ToolError::Arguments(_))));
+    }
 
     #[test]
     fn questions_are_numbered_in_their_order() {

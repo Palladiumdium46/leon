@@ -197,9 +197,9 @@ In code: `Flow` (`FlowId`, SQLite table `flows`) and `Conversation`
 10. `ask_questions(questions)` (CONV-25) uses the same MCP server on all
     three backends. `leon-app-tools/src/ask_tool.rs` accepts up to 20
     questions, each with a title, optional context (300 characters each)
-    and up to eight choices of 100 characters. It removes duplicates and
-    reserves "Not sure" for Leon. An agent working for another agent
-    sends its questions back to that agent (FLOW-1).
+    and up to eight choices of 100 characters. It keeps labels on one line,
+    removes duplicate choices and reserves "Not sure" for Leon. An agent
+    working for another agent sends questions back to it (FLOW-1).
     `leon-core/src/asked.rs` replaces the conversation's pending questions
     in SQLite (`asked_questions`, migration 27) before the call returns.
     The agent ends its turn. Leon loads pending questions on startup and
@@ -212,10 +212,13 @@ In code: `Flow` (`FlowId`, SQLite table `flows`) and `Conversation`
     checked 2027-01-01, ⚠️ not verified in a live session). Claude Code's
     native question and permission cards (CONV-9) stay above the sheet.
 11. `leon-ui/src/answer_sheet.rs` keeps drafts and scroll position per
-    conversation while Leon runs. `Intent::AnswerQuestions` sends one
+    conversation while Leon runs. Snapshots share the same question list
+    until it changes. The sheet reconciles drafts only on a new list and
+    checks for text without copying it. `Intent::AnswerQuestions` sends one
     message through `Core::send_at`, queued behind a running turn or a
-    native question. The core matches each number, title and selected
-    choice against the current questions. Only accepted answers leave the
+    native question. The reply keeps multiline notes under their question
+    and lists unanswered numbers. The core matches each number, title and
+    selected choice against the current questions. Accepted answers leave the
     sheet. A failed launch or queue write leaves drafts intact. If saving
     the remaining questions fails after delivery, Leon warns that the
     answers already went out. `Intent::SkipQuestions` only closes the

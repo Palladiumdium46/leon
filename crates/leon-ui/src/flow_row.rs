@@ -173,17 +173,21 @@ impl Workspace {
             .flow
             .archived
             .map(|at| format!("Archived {}", crate::left::since(at)));
-        // How many of its agents' questions wait (CONV-25).
-        let asked: usize = c
-            .conversations
-            .iter()
-            .filter_map(|id| self.snapshot.conversations.get(id))
-            .map(|s| s.asked.len())
-            .sum();
         let what = match attention {
             Attention::Working => Some("Working…".to_owned()),
-            Attention::NeedsYou if asked > 0 => Some(crate::answer_sheet::questions_for_you(asked)),
-            Attention::NeedsYou => Some("Waiting for your answer".to_owned()),
+            Attention::NeedsYou => {
+                let asked: usize = c
+                    .conversations
+                    .iter()
+                    .filter_map(|id| self.snapshot.conversations.get(id))
+                    .map(|s| s.asked.len())
+                    .sum();
+                Some(if asked == 0 {
+                    "Waiting for your answer".to_owned()
+                } else {
+                    crate::answer_sheet::questions_for_you(asked)
+                })
+            }
             Attention::Failed => Some("Stopped with an error".to_owned()),
             Attention::Review => Some("Done".to_owned()),
             Attention::Nothing => None,

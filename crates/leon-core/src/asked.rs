@@ -36,15 +36,8 @@ impl Core {
         }
         self.set_asked(caller, questions)
             .map_err(|error| error.to_string())?;
-        let asked = if count == 1 {
-            "your question".to_owned()
-        } else {
-            format!("your {count} questions")
-        };
         Ok(format!(
-            "Leon shows {asked} to the user. End your turn now, without asking them again \
-            in your answer: the user answers in a later message, each answer after its \
-            question's number."
+            "Questions shown: {count}. End your turn now. Answers arrive in a later message."
         ))
     }
 
@@ -89,7 +82,7 @@ impl Core {
             .state
             .conversations
             .get(&id)
-            .is_none_or(|s| s.asked != shown)
+            .is_none_or(|s| s.asked.as_ref() != shown)
         {
             return;
         }
@@ -119,7 +112,7 @@ impl Core {
         let storage = Arc::clone(&self.ports.storage);
         blocking(|| storage.save_asked(id, &asked))?;
         if let Some(s) = self.state.conversations.get_mut(&id) {
-            s.asked = asked;
+            s.asked = asked.into();
         }
         Ok(())
     }
@@ -130,7 +123,7 @@ impl Core {
         let saved = Self::report(blocking(|| storage.asked())).unwrap_or_default();
         for (id, asked) in saved {
             if let Some(s) = self.state.conversations.get_mut(&id) {
-                s.asked = asked;
+                s.asked = asked.into();
             }
         }
     }

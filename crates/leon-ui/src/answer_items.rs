@@ -5,7 +5,7 @@
 use gpui::{AnyElement, Context, ElementId, SharedString, WeakEntity, Window, div, prelude::*};
 use leon_domain::ConversationId;
 
-use crate::markdown::{closes, fence, markdown};
+use crate::markdown::{closes, fence, markdown, markdown_shared};
 use crate::theme;
 use crate::workspace::{Workspace, text_of};
 
@@ -90,17 +90,18 @@ pub(crate) fn blocks(text: &str) -> Vec<Block<'_>> {
 
 /// `item` quoted, each line after `> `, its number or bullet kept.
 pub(crate) fn quote(item: &str) -> String {
-    item.trim_end()
-        .lines()
-        .map(|line| {
-            if line.trim().is_empty() {
-                ">".to_owned()
-            } else {
-                format!("> {line}")
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    let mut quoted = String::with_capacity(item.len() + 2);
+    for line in item.trim_end().lines() {
+        if !quoted.is_empty() {
+            quoted.push('\n');
+        }
+        quoted.push('>');
+        if !line.trim().is_empty() {
+            quoted.push(' ');
+            quoted.push_str(line);
+        }
+    }
+    quoted
 }
 
 /// What goes at the end of a message box holding `written` to add
@@ -161,7 +162,8 @@ fn item_view(
 ) -> AnyElement {
     let group = SharedString::from(format!("{part}-item"));
     // Quoted on the click only: the item is drawn every frame.
-    let (view, item) = (view.clone(), piece.to_owned());
+    let text = SharedString::from(piece.trim_end().to_owned());
+    let (view, item) = (view.clone(), text.clone());
     let answer = crate::widgets::text_action(
         ElementId::Name(format!("{part}-answer").into()),
         "Answer",
@@ -180,7 +182,7 @@ fn item_view(
             div()
                 .flex_1()
                 .min_w_0()
-                .child(markdown(part.clone(), piece.trim_end())),
+                .child(markdown_shared(part.clone(), text)),
         )
         .child(answer.opacity(0.).group_hover(group, |s| s.opacity(1.)))
         .into_any_element()
