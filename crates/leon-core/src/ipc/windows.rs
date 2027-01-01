@@ -24,12 +24,17 @@
 
 use std::fmt::Write as _;
 use std::io;
+use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use tokio::net::windows::named_pipe::{
     ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions,
 };
+use windows_permissions::Sid;
+use windows_permissions::constants::{SeObjectType, SecurityInformation};
+use windows_permissions::utilities::current_process_sid;
+use windows_permissions::wrappers::{GetSecurityDescriptorOwner, GetSecurityInfo};
 
 /// `ERROR_PIPE_BUSY`: every instance of the pipe is connected.
 const PIPE_BUSY: i32 = 231;
@@ -123,6 +128,24 @@ fn pipe(path: &Path) -> io::Result<String> {
     }
 }
 
+/// Check the open handle before any bytes go to the server. A pipe name
+/// left by a crashed holder can now belong to another account. Checking
+/// the name before opening would also race a replacement.
+pub(super) fn verified<H: AsRawHandle>(handle: H, expected: &Sid) -> io::Result<H> {
+    let descriptor = GetSecurityInfo(
+        &handle,
+        SeObjectType::SE_FILE_OBJECT,
+        SecurityInformation::Owner,
+    )?;
+    if GetSecurityDescriptorOwner(&descriptor)? != Some(expected) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Leon pipe owner does not match the current Windows user",
+        ));
+    }
+    Ok(handle)
+}
+
 /// Whether `error` is a busy pipe (between two connections) that is still
 /// worth waiting for.
 fn busy(error: &io::Error, started: Instant) -> bool {
@@ -137,7 +160,7 @@ pub async fn connect(path: &Path) -> io::Result<Connected> {
     loop {
         match ClientOptions::new().open(&pipe) {
             Err(error) if busy(&error, started) => tokio::time::sleep(BUSY_RETRY).await,
-            opened => return opened,
+            opened => return verified(opened?, &*current_process_sid()?),
         }
     }
 }
@@ -155,19 +178,14 @@ pub fn connect_blocking(path: &Path) -> io::Result<Blocking> {
         .open(&pipe)
         {
             Err(error) if busy(&error, started) => std::thread::sleep(BUSY_RETRY),
-            opened => return opened,
+            opened => return verified(opened?, &*current_process_sid()?),
         }
     }
 }
 
-// shortcut: after a holder crash its `sock` file stays, and a pipe another
-// account made under that name counts as the holder, so Leon would send it
-// the conversation's lines; ruling it out means checking the pipe server's
-// owner (`GetNamedPipeServerProcessId`), which needs windows-sys and unsafe
-// code: do it once that is decided.
-/// Whether something listens at `path`: the pipe named there is in
-/// Windows' list of pipes. Connects to nothing (opening a pipe, even for
-/// its attributes, would take its waiting instance).
+/// Looks for the saved name in Windows' list of pipes without taking a
+/// waiting instance. This is only a hint. Both clients verify the owner
+/// on the connected handle before use.
 pub fn exists(path: &Path) -> bool {
     let Ok(pipe) = pipe(path) else {
         return false;

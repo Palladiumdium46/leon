@@ -19,8 +19,13 @@ How the code is organised. Owned by agents; must follow
   Windows clients allow identification only. Both listeners drop clients
   silent for five seconds (`ipc::FIRST_LINE`) because the default pipe
   permissions allow other accounts to open a read-only connection.
-  A crashed holder can leave its pipe name behind. Reconnection trusts
-  that name even if another local account has since claimed it.
+  A crashed holder can leave its pipe name behind. The name is only a
+  discovery hint. Before writing even a greeting, both Windows clients
+  use `windows-permissions` to read the owner SID from the connected
+  handle (`GetSecurityInfo`) and compare it with Leon's process user SID.
+  A mismatch, missing owner or lookup error closes the connection.
+  This check distinguishes Windows accounts. Other processes running as
+  the same user remain trusted.
 - Each CLI starts `leon mcp` (the app's own binary) as a stdio MCP server; that
   bridge only pipes bytes between its stdio and the socket, after one line
   naming its conversation (`LEON_SESSION`, `LEON_SOCKET` in its environment).

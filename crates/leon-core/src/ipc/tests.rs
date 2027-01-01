@@ -184,3 +184,29 @@ async fn a_dropped_side_reads_as_the_end() {
     drop(listener.accept().await.unwrap());
     assert_eq!(client.read(&mut [0; 8]).await.unwrap(), 0);
 }
+
+/// Simulate a different caller without creating a second Windows account.
+/// Both kinds of client must drop the connected handle before writing.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_pipe_owned_by_another_user_receives_nothing() {
+    use super::windows::verified;
+    use tokio::io::AsyncReadExt as _;
+    use windows_permissions::{LocalBox, Sid};
+
+    let other: LocalBox<Sid> = "S-1-0-0".parse().unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sock");
+    let mut listener = Listener::bind(&path).unwrap();
+    let client = connect(&path).await.unwrap();
+    let mut server = listener.accept().await.unwrap();
+    let error = verified(client, &other).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    assert_eq!(server.read(&mut [0]).await.unwrap(), 0);
+
+    let client = connect_blocking(&path).unwrap();
+    let mut server = listener.accept().await.unwrap();
+    let error = verified(client, &other).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    assert_eq!(server.read(&mut [0]).await.unwrap(), 0);
+}

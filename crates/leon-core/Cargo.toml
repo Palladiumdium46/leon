@@ -16,6 +16,7 @@ tracing.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 getrandom.workspace = true
+windows-permissions = "0.2.4"
 
 [dev-dependencies]
 tempfile.workspace = true
