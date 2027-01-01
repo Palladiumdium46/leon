@@ -3669,6 +3669,7 @@ version = "1.0.12"
 dependencies = [
  "anyhow",
  "dirs 7.0.0",
+ "embed-resource",
  "leon-app-tools",
  "leon-backends",
  "leon-catalog",
@@ -3739,7 +3740,9 @@ dependencies = [
 name = "leon-core"
 version = "1.0.12"
 dependencies = [
+ "getrandom 0.3.4",
  "leon-domain",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
