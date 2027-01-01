@@ -62,12 +62,21 @@ pub(crate) struct Sheet {
     scroll: ScrollHandle,
 }
 
-/// How a row or a box says how many questions wait: "3 questions for you".
-pub(crate) fn questions_for_you(n: usize) -> String {
-    if n == 1 {
-        "1 question for you".to_owned()
-    } else {
-        format!("{n} questions for you")
+/// The row and each agent box count all visible questions when a sheet
+/// is present. Native cards alone retain their usual "Needs you" label.
+pub(crate) fn questions_for_you<'a>(
+    agents: impl IntoIterator<Item = &'a ConversationView>,
+) -> Option<String> {
+    let (mut sheet, mut native) = (0, 0);
+    for agent in agents {
+        sheet += agent.asked.len();
+        native += usize::from(agent.question.is_some());
+    }
+    let count = sheet + native;
+    match (sheet, count) {
+        (0, _) => None,
+        (_, 1) => Some("1 question for you".to_owned()),
+        _ => Some(format!("{count} questions for you")),
     }
 }
 

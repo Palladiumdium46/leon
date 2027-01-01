@@ -176,17 +176,14 @@ impl Workspace {
         let what = match attention {
             Attention::Working => Some("Working…".to_owned()),
             Attention::NeedsYou => {
-                let asked: usize = c
+                let agents = c
                     .conversations
                     .iter()
-                    .filter_map(|id| self.snapshot.conversations.get(id))
-                    .map(|s| s.asked.len())
-                    .sum();
-                Some(if asked == 0 {
-                    "Waiting for your answer".to_owned()
-                } else {
-                    crate::answer_sheet::questions_for_you(asked)
-                })
+                    .filter_map(|id| self.snapshot.conversations.get(id));
+                Some(
+                    crate::answer_sheet::questions_for_you(agents)
+                        .unwrap_or_else(|| "Waiting for your answer".to_owned()),
+                )
             }
             Attention::Failed => Some("Stopped with an error".to_owned()),
             Attention::Review => Some("Done".to_owned()),

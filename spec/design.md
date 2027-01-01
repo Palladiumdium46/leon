@@ -190,7 +190,7 @@ One vocabulary for an agent, a flow and a check:
 | State | Mark | Colour | Flow box outline | Pill / text |
 |---|---|---|---|---|
 | Working | the jumping square (loader) | accent | — | "Working…" |
-| Needs you | message icon; filled square | warn | amber | "Needs you" |
+| Needs you | message icon in the flow row, Leon looking up on the agent tab and box | warn | amber | "Needs you" |
 | To review | square check | ok | green | "To review" |
 | Error | square cross; filled square | err | red | "Stopped with an error" |
 | Idle | outlined square, faint | fg_faint | — | when it was last active |
@@ -208,6 +208,8 @@ One vocabulary for an agent, a flow and a check:
 - Usage bars: accent, amber from 75 %, red from 90 %.
 - While an agent waits for answers (CONV-25), the flow row and the
   conversation box show the number of questions, e.g. "6 questions for you".
+  The total includes any native card shown with the sheet. The amber arrow
+  from the agent to You lists its open questions, native card first.
 
 ## Components
 
@@ -265,7 +267,7 @@ Use these; do not restyle them in place.
 | Selection menu (CONV-22) | `quote_menu` | the menu's box (`overlay`, `border_strong`, radius lg, `shadow_lg`, 4 inside) in a row: "Comment" (`Chat`) and "Copy" (`Copy`), each an icon button with its label; 12 under where the mouse let go, centred on it |
 | Message box markdown (CONV-23) | `draft_markdown` | a quote `fg_muted` italic; a heading and bold bold; code on `surface_2`; the marks `fg_faint`; the caret's line, while focused, unstyled |
 | Flash | `flash.rs` | an action's result, top right under the header, 4 s, once |
-| Agent tab | `Workspace::tab_button`, `flow_pane::close_tab` | the flow's tab row under its title: its status mark, its name, then a cross (`x` 12, faint, padding 2, radius 4, hover `surface_2`) on the tab shown and on a hovered one, its room kept on the others; the tab shown underlined in `accent`. The Flow tab has no cross |
+| Agent tab | `Workspace::tab_button`, `flow_pane::close_tab` | the flow's tab row under its title: its status mark, its name, then a cross (`x` 12, faint, padding 2, radius 4, hover `surface_2`) on the tab shown and on a hovered one, its room kept on the others; the tab shown underlined in `accent`. The Flow tab has no cross. A waiting agent’s name is semibold in `warn` beside the little amber square with eyes (11 in the usual 12) |
 | Undo note | `todo_undo.rs` | the flash's box (`flash::toast`) at the window's bottom right, 6 s: "To-do done" or "To-do removed", then "Undo" (12.5, accent); a newer tick or removal takes its place |
 | Icon button | `widgets::icon_button` | an icon 13 muted, its words 11.5 muted after it when given, 3 around, radius 4, hover `surface_2`: the copy button (`clipboard::copy_button`: a code block, the right pane's branch), "Open in Zed" on the right pane's worktree line |
 | Flow box | `flow_card::Card` | 250 × 82, `surface`, radius 10, a 1 `border_strong` edge: a band 27 high in the agent's colour at 13 % (the agent 11 semibold in its colour, "You" as an `ok` pill when the user wrote to it, the model 11 muted at the right), then, 12 in and in the middle of the room left (9 above and below, 7 between its two lines): the name 12.5 semibold and the status pill (`widgets::pill`, its state's colour, "Done" muted, at most 60 % of the line), then the folder icon, the repository in `fg`, "·", the branch icon and the branch mono, 11.5 muted. What needs the user outlines the whole box (1.5) in its colour, in place of the edge |
@@ -292,10 +294,17 @@ Use these; do not restyle them in place.
 
 ## Motion
 
-Only what shows work going on moves:
+Only work in progress, a new request for input and direct interaction move:
 
 - **Loader**: a square that drops, squashes and turns a quarter turn over
   its shadow, every 0.5 s (`spinner.rs`), in the working blue.
+- **Waiting for input** (FLOW-3, FLOW-4, CONV-9, CONV-25). Amber Leon
+  perches above the agent box beside a raised question mark, 16 from the
+  left, 22 diagram units square up to 20 px. Click or drag either as part
+  of the box. On the box, tab and waiting line he hops once, blinks on
+  landing and looks up with an 8° tilt. The greeting lasts 800 ms and
+  requests at most 30 frames per second. Reduced motion shows the final
+  pose immediately. The label and the box stay in place.
 - **Dragged project**: its line leans with the mouse's speed and swings
   back once into place when the mouse stops.
 - **Flow box**: a working agent's colour goes round its box's border.

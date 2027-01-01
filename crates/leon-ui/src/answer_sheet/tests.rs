@@ -41,6 +41,9 @@ struct Composer(Entity<Workspace>);
 impl Render for Composer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.0.update(cx, |w, cx| {
+            if w.tabs.get(&FlowId(1)) == Some(&Tab::Flow) {
+                return w.render_flow(FlowId(1), window, cx);
+            }
             let shown = w.current_conversation().unwrap_or(SHOWN);
             w.render_composer(shown, None, window, cx)
         })
@@ -158,6 +161,27 @@ fn answers_sent(core: &mut Detached) -> Vec<Intent> {
     std::iter::from_fn(|| core.intents.try_recv().ok().map(|(_, intent)| intent))
         .filter(|i| matches!(i, Intent::AnswerQuestions(..)))
         .collect()
+}
+
+/// The mark above the card opens that agent, even without animation.
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn clicking_the_question_mark_opens_the_asking_agent(cx: &mut TestAppContext) {
+    let (view, _core, cx) = open(cx);
+    view.update(cx, |w, cx| {
+        cx.set_reduce_motion(true);
+        w.tabs.insert(FlowId(1), Tab::Flow);
+        cx.notify();
+    });
+    draw(cx);
+    draw(cx);
+    let mark = cx.debug_bounds("flow-question").unwrap();
+    cx.simulate_click(mark.center(), Modifiers::default());
+    draw(cx);
+    assert_eq!(
+        cx.update(|_, cx| view.read(cx).current_conversation()),
+        Some(SHOWN)
+    );
 }
 
 #[gpui::test]
