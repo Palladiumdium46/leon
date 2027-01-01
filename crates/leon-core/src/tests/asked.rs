@@ -110,7 +110,7 @@ async fn answers_go_as_one_message_and_the_rest_wait() {
     assert_eq!(
         next_command(&h, 0).await,
         BackendCommand::Send(
-            "Answers to your questions:\n1. Keep the old endpoint? → Yes. for a month\n3. Ship today? → Not sure\nNot answered yet: 2."
+            "Answers to your questions:\n- Q1. Keep the old endpoint? → Yes. for a month\n- Q3. Ship today? → Not sure\n\nNot answered yet: Q2."
                 .into()
         )
     );
@@ -152,7 +152,7 @@ async fn answers_go_as_one_message_and_the_rest_wait() {
         queued,
         [
             "Also keep the logs",
-            "Answers to your questions:\n2. Which database? → Postgres"
+            "Answers to your questions:\n- Q2. Which database? → Postgres"
         ]
     );
     assert_eq!(s.conversations[&id].asked.as_ref(), &[]);
@@ -184,7 +184,7 @@ async fn an_answer_to_a_replaced_question_goes_nowhere() {
     assert_eq!(
         next_command(&h, 0).await,
         BackendCommand::Send(
-            "Answers to your questions:\n2. Which database? → Postgres\nNot answered yet: 1."
+            "Answers to your questions:\n- Q2. Which database? → Postgres\n\nNot answered yet: Q1."
                 .into()
         )
     );
@@ -209,7 +209,7 @@ async fn answers_not_saved_stay_on_the_sheet() {
     assert_eq!(
         next_command(&h, 0).await,
         BackendCommand::Send(
-            "Answers to your questions:\n1. Keep the old endpoint? → Yes\nNot answered yet: 2, 3."
+            "Answers to your questions:\n- Q1. Keep the old endpoint? → Yes\n\nNot answered yet: Q2, Q3."
                 .into()
         )
     );

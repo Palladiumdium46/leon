@@ -66,10 +66,12 @@ pub fn answers_message(asked: &[AskedQuestion], answers: &[QuestionAnswer]) -> S
             if !left.is_empty() {
                 left.push_str(", ");
             }
+            left.push('Q');
             left.push_str(&q.number.to_string());
             continue;
         };
-        message.push('\n');
+        // Markdown renumbers ordered lists, so keep the ID inside a bullet.
+        message.push_str("\n- Q");
         message.push_str(&q.number.to_string());
         message.push_str(". ");
         message.push_str(q.title.trim());
@@ -81,16 +83,16 @@ pub fn answers_message(asked: &[AskedQuestion], answers: &[QuestionAnswer]) -> S
                 message.push_str(". ");
             }
         }
-        // Keep lists and paragraphs within this answer, even for question 10+.
+        // Indent continuations under the bullet, including nested lists.
         for (i, line) in words.lines().enumerate() {
             if i > 0 {
-                message.push_str(if q.number < 10 { "\n   " } else { "\n    " });
+                message.push_str("\n  ");
             }
             message.push_str(line);
         }
     }
     if !left.is_empty() {
-        message.push_str("\nNot answered yet: ");
+        message.push_str("\n\nNot answered yet: ");
         message.push_str(&left);
         message.push('.');
     }
@@ -142,8 +144,21 @@ mod tests {
         let q = asked(1, "Keep the old endpoint?");
         assert_eq!(
             answers_message(&[q], &[answer(1, Some("Yes"), "Only for:\n1. CLI\n2. API")]),
-            "Answers to your questions:\n1. Keep the old endpoint? → Yes. Only for:\n   1. CLI\n   2. API"
+            "Answers to your questions:\n- Q1. Keep the old endpoint? → Yes. Only for:\n  1. CLI\n  2. API"
         );
+    }
+
+    #[test]
+    fn markdown_cannot_renumber_partial_answers() {
+        let questions = [
+            asked(1, "Keep the old endpoint?"),
+            asked(2, "Which database?"),
+            asked(3, "Ship today?"),
+        ];
+        let answers = [answer(1, Some("Yes"), ""), answer(3, Some("No"), "")];
+        let message = answers_message(&questions, &answers);
+        assert!(message.contains("\n- Q1. Keep the old endpoint? → Yes\n- Q3. Ship today? → No\n"));
+        assert!(message.ends_with("Not answered yet: Q2."));
     }
 
     #[test]
@@ -162,12 +177,12 @@ mod tests {
                     answer(5, None, "Ana"),
                     answer(3, Some(NOT_SURE), ""),
                 ],
-                "Answers to your questions:\n1. Keep the old endpoint? → Yes\n2. Which database? → No. Postgres, as in prod.\n3. Ship today? → Not sure\n5. Who reviews? → Ana",
+                "Answers to your questions:\n- Q1. Keep the old endpoint? → Yes\n- Q2. Which database? → No. Postgres, as in prod.\n- Q3. Ship today? → Not sure\n- Q5. Who reviews? → Ana",
             ),
             // Blank words answer nothing; the rest wait, by number.
             (
                 vec![answer(2, None, "  "), answer(3, None, "Tomorrow")],
-                "Answers to your questions:\n3. Ship today? → Tomorrow\nNot answered yet: 1, 2, 5.",
+                "Answers to your questions:\n- Q3. Ship today? → Tomorrow\n\nNot answered yet: Q1, Q2, Q5.",
             ),
             // An answer to a question no longer asked under its number.
             (
@@ -175,7 +190,7 @@ mod tests {
                     title: "Ship next week?".into(),
                     ..answer(3, None, "Yes")
                 }],
-                "Answers to your questions:\nNot answered yet: 1, 2, 3, 5.",
+                "Answers to your questions:\n\nNot answered yet: Q1, Q2, Q3, Q5.",
             ),
         ];
         for (answers, message) in cases {
