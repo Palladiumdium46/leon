@@ -61,6 +61,8 @@ pub(crate) fn ask<T>(
     if answer.is_none() {
         tracing::debug!(program, "a CLI did not answer");
     }
+    #[cfg(windows)]
+    crate::process::stop_tree(&mut child);
     if let Err(error) = child.kill() {
         tracing::debug!(%error, program, "stopping a CLI");
     }

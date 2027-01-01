@@ -28,11 +28,14 @@ use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+use super::tests::current_process_sid;
 use tokio::net::windows::named_pipe::{
     ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions,
 };
 use windows_permissions::Sid;
 use windows_permissions::constants::{SeObjectType, SecurityInformation};
+#[cfg(not(test))]
 use windows_permissions::utilities::current_process_sid;
 use windows_permissions::wrappers::{GetSecurityDescriptorOwner, GetSecurityInfo};
 
@@ -131,7 +134,7 @@ fn pipe(path: &Path) -> io::Result<String> {
 /// Check the open handle before any bytes go to the server. A pipe name
 /// left by a crashed holder can now belong to another account. Checking
 /// the name before opening would also race a replacement.
-pub(super) fn verified<H: AsRawHandle>(handle: H, expected: &Sid) -> io::Result<H> {
+fn verified<H: AsRawHandle>(handle: H, expected: &Sid) -> io::Result<H> {
     let descriptor = GetSecurityInfo(
         &handle,
         SeObjectType::SE_FILE_OBJECT,

@@ -45,14 +45,18 @@ How the code is organised. Owned by agents; must follow
   The holder keeps the
   CLI's stdin open, appends its stdout to `out` and stderr to `err`, takes
   the app's lines at `sock` (`>line` to stdin, `!stop`). On Windows Leon
-  greets a holder with `!leon` upon connecting. Stop ends the CLI's
+  binds the pipe and publishes its name before launching the CLI. A failed
+  bind leaves a diagnostic in `err` and an `exit` mark. Leon greets the
+  holder with `!leon` upon connecting. Stop ends the CLI's
   process tree with `%SystemRoot%\System32\taskkill.exe /PID <pid> /T /F`
-  because an npm `.cmd` runs `node` under `cmd.exe`. A test with a
+  because an npm `.cmd` runs `node` under `cmd.exe`. One-off command
+  timeouts and completed or timed-out CLI queries use the same tree
+  termination on Windows. A test with a
   `.cmd` and a child process verified the stop on 2027-01-01
   (`conn::tests::stopping_a_cmd_cli_ends_what_it_started`).
   The holder writes `exit` once the CLI has ended and its
-  output is whole; a CLI that cannot start leaves why in `err` and `exit`
-  at once (on Windows, an npm `.cmd` given Claude Code's multi-line
+  output is whole. On Windows a CLI that cannot start leaves why in `err` and `exit`
+  at once (an npm `.cmd` given Claude Code's multi-line
   instructions: "installed with npm, it can't start conversations…", the
   same words as the Doctor's warning on that install, both from
   `process::NPM_CMD`). The app
@@ -83,7 +87,9 @@ How the code is organised. Owned by agents; must follow
   returns a missing program error before launch if lookup fails.
 - On Windows, agent requests naming a working directory are checked
   before any filesystem access. Network paths must lie inside a registered
-  project. A worker checks the folder and reports `Internal::FolderChecked`
+  project. The same rule filters backend-reported changed files before
+  Git searches for their working trees. A worker checks the requested
+  folder and reports `Internal::FolderChecked`
   so the core can process other conversations while the check runs.
 - On Windows a release build is a GUI program (`windows_subsystem`): no
   console opens next to Leon, so what goes to stderr elsewhere goes to the

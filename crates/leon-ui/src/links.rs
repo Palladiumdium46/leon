@@ -9,6 +9,8 @@ use crate::markdown::Core;
 /// agent made: the browser). Windows only passes web links to the browser.
 pub(crate) fn open_link(url: &str, cx: &mut gpui::App) {
     if let Some(path) = local_path(url) {
+        #[cfg(windows)]
+        let path = path.as_path();
         cx.open_with_system(path);
         return;
     }
@@ -42,22 +44,24 @@ fn is_web(url: &str) -> bool {
 #[cfg(windows)]
 /// The document a link names by its absolute path on this machine, or by a
 /// `file:` URL without a host; never a network path (`//host`, `\\host`).
-fn local_path(url: &str) -> Option<&Path> {
+fn local_path(url: &str) -> Option<std::path::PathBuf> {
     const DOCUMENTS: [&str; 8] = ["html", "htm", "pdf", "svg", "png", "jpg", "md", "txt"];
     let path = match url.strip_prefix("file://") {
         // A file URL's path has a `/` before its drive: `file:///C:/x`.
-        Some(rest) => rest.strip_prefix('/')?,
-        None => url,
+        Some(rest) => percent_encoding::percent_decode_str(rest.strip_prefix('/')?)
+            .decode_utf8()
+            .ok()?,
+        None => std::borrow::Cow::Borrowed(url),
     };
-    if path.chars().take(2).all(|c| c == '/' || c == '\\') {
+    if path.chars().any(char::is_control) || path.chars().take(2).all(|c| c == '/' || c == '\\') {
         return None;
     }
-    let path = Path::new(path);
+    let path = Path::new(path.as_ref());
     let document = path
         .extension()
         .and_then(std::ffi::OsStr::to_str)
         .is_some_and(|ext| DOCUMENTS.iter().any(|d| d.eq_ignore_ascii_case(ext)));
-    (path.is_absolute() && document).then_some(path)
+    (path.is_absolute() && document).then(|| path.to_owned())
 }
 
 #[cfg(test)]
@@ -72,12 +76,18 @@ mod tests {
         for (url, expected) in [
             (r"C:\src\flow.html", Some(r"C:\src\flow.html")),
             ("file:///C:/src/report.PDF", Some("C:/src/report.PDF")),
+            ("file:///C:/My%20Report.pdf", Some("C:/My Report.pdf")),
+            ("file:///C:/caf%C3%A9.txt", Some("C:/caf\u{e9}.txt")),
+            ("C:/literal%20name.txt", Some("C:/literal%20name.txt")),
+            ("file:///%5C%5Chost/share/doc.txt", None),
+            ("file:///C:/app.cmd%00.txt", None),
+            ("file:///C:/bad%FF.txt", None),
             ("C:report.html", None),
             ("file:///C:/src/start.cmd", None),
             (r"\\host\share\flow.html", None),
             ("file://host/share/flow.html", None),
         ] {
-            assert_eq!(local_path(url), expected.map(Path::new), "{url}");
+            assert_eq!(local_path(url).as_deref(), expected.map(Path::new), "{url}");
             assert!(!super::is_web(url));
         }
         assert!(super::is_web("https://example.com"));

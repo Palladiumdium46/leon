@@ -162,6 +162,7 @@ async fn discarding_waits_for_the_holder_to_end() {
     assert!(!dir.exists());
 }
 
+#[cfg(windows)]
 /// A CLI that cannot start says why at once, not after Leon's wait for a
 /// holder to listen.
 #[tokio::test(flavor = "multi_thread")]
@@ -255,16 +256,30 @@ fn child_writes_ticks() {
     for i in 0..TICK_COUNT {
         writeln!(ticks, "tick {i}").unwrap();
         ticks.flush().unwrap();
+        if i == 0 {
+            let _ = writeln!(std::io::stdout(), "true");
+        }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }
 
 #[cfg(windows)]
-#[tokio::test(flavor = "multi_thread")]
-async fn stopping_a_cmd_cli_ends_what_it_started() {
-    use std::time::Duration;
+#[tokio::test]
+async fn a_failed_pipe_bind_marks_the_holder_exited() {
     let data = tempfile::tempdir().unwrap();
-    let holders = holders(data.path());
+    let dir = data.path();
+    std::fs::create_dir(dir.join(crate::holder::SOCK)).unwrap();
+    let (cli, ticks) = ticking_cli(&data);
+    assert!(hold(dir, &[cli.display().to_string()]).await.is_err());
+    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+    assert!(!ticks.exists());
+    assert!(dir.join(EXIT).exists());
+    let error = std::fs::read_to_string(dir.join(crate::holder::ERR)).unwrap();
+    assert!(error.contains("listener"), "{error}");
+}
+
+#[cfg(windows)]
+fn ticking_cli(data: &tempfile::TempDir) -> (std::path::PathBuf, std::path::PathBuf) {
     let ticks = data.path().join("ticks");
     // The CLI starts another cmd.exe, which runs the tick writer.
     let tick = data.path().join("tick.cmd");
@@ -283,6 +298,54 @@ async fn stopping_a_cmd_cli_ends_what_it_started() {
         format!("@echo off\r\ncmd /c \"{}\"\r\n", tick.display()),
     )
     .unwrap();
+    (cli, ticks)
+}
+
+#[cfg(windows)]
+#[test]
+fn timed_out_command_stops_its_descendants() {
+    use crate::process::{RunError, run};
+    use std::time::Duration;
+    let data = tempfile::tempdir().unwrap();
+    let (cli, ticks) = ticking_cli(&data);
+    assert_eq!(
+        run(None, cli.to_str().unwrap(), &[], Duration::from_secs(1)),
+        Err(RunError::TimedOut)
+    );
+    assert_ticks_stopped(&ticks);
+}
+
+#[cfg(windows)]
+#[test]
+fn answered_command_stops_its_descendants() {
+    let data = tempfile::tempdir().unwrap();
+    let (cli, ticks) = ticking_cli(&data);
+    let answer = crate::ask::ask(
+        None,
+        cli.to_str().unwrap(),
+        &[],
+        &serde_json::Value::Null,
+        |v, _| v.as_bool(),
+    );
+    assert_eq!(answer, Some(true));
+    assert_ticks_stopped(&ticks);
+}
+
+#[cfg(windows)]
+fn assert_ticks_stopped(ticks: &Path) {
+    let before = std::fs::read_to_string(ticks).unwrap();
+    assert!(!before.is_empty() && before.lines().count() < TICK_COUNT);
+    std::thread::sleep(std::time::Duration::from_millis(350));
+    assert_eq!(std::fs::read_to_string(ticks).unwrap(), before);
+}
+
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_a_cmd_cli_ends_what_it_started() {
+    use std::time::Duration;
+    let data = tempfile::tempdir().unwrap();
+    let holders = holders(data.path());
+    let (cli, ticks) = ticking_cli(&data);
     let mut holder = Some(holding(&holders, "7", &cli.display().to_string()));
     let (mut input, _output) = match tokio::time::timeout(
         Duration::from_secs(5),

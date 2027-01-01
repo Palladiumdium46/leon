@@ -85,6 +85,33 @@ pub(crate) fn spawn(
     cmd.spawn()
 }
 
+/// A Windows batch launcher and all the processes it started.
+#[cfg(windows)]
+pub(crate) fn taskkill(pid: u32) -> std::process::Command {
+    use std::path::PathBuf;
+    let system =
+        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    let mut taskkill = std::process::Command::new(system.join(r"System32\taskkill.exe"));
+    leon_core::programs::hide_console(&mut taskkill);
+    taskkill
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    taskkill
+}
+
+/// Stop descendants before the caller reaps the launcher.
+#[cfg(windows)]
+pub(crate) fn stop_tree(child: &mut std::process::Child) {
+    if matches!(child.try_wait(), Ok(None)) {
+        match taskkill(child.id()).status() {
+            Ok(status) if status.success() => {}
+            result => tracing::debug!(?result, "ending a CLI's processes"),
+        }
+    }
+}
+
 /// Why a one-off command gave no output.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RunError {
@@ -155,6 +182,8 @@ pub(crate) fn run(
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
             Ok(None) => {
+                #[cfg(windows)]
+                stop_tree(&mut child);
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(RunError::TimedOut);

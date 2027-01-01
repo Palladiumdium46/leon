@@ -185,28 +185,37 @@ async fn a_dropped_side_reads_as_the_end() {
     assert_eq!(client.read(&mut [0; 8]).await.unwrap(), 0);
 }
 
-/// Simulate a different caller without creating a second Windows account.
-/// Both kinds of client must drop the connected handle before writing.
+#[cfg(windows)]
+thread_local! {
+    static OTHER_ACCOUNT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(windows)]
+pub(super) fn current_process_sid()
+-> std::io::Result<windows_permissions::LocalBox<windows_permissions::Sid>> {
+    if OTHER_ACCOUNT.get() {
+        return Ok("S-1-0-0".parse().unwrap());
+    }
+    windows_permissions::utilities::current_process_sid()
+}
+
+/// Simulate another account only on this test's current-thread runtime.
 #[cfg(windows)]
 #[tokio::test]
 async fn a_pipe_owned_by_another_user_receives_nothing() {
-    use super::windows::verified;
     use tokio::io::AsyncReadExt as _;
-    use windows_permissions::{LocalBox, Sid};
-
-    let other: LocalBox<Sid> = "S-1-0-0".parse().unwrap();
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sock");
     let mut listener = Listener::bind(&path).unwrap();
-    let client = connect(&path).await.unwrap();
-    let mut server = listener.accept().await.unwrap();
-    let error = verified(client, &other).unwrap_err();
+    OTHER_ACCOUNT.set(true);
+    let error = connect(&path).await.unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    let mut server = listener.accept().await.unwrap();
     assert_eq!(server.read(&mut [0]).await.unwrap(), 0);
 
-    let client = connect_blocking(&path).unwrap();
-    let mut server = listener.accept().await.unwrap();
-    let error = verified(client, &other).unwrap_err();
+    let error = connect_blocking(&path).unwrap_err();
+    OTHER_ACCOUNT.set(false);
     assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    let mut server = listener.accept().await.unwrap();
     assert_eq!(server.read(&mut [0]).await.unwrap(), 0);
 }

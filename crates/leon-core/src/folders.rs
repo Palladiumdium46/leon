@@ -31,16 +31,12 @@ impl Core {
             return;
         };
         let flow = s.conversation.flow;
-        let mut dirs: Vec<PathBuf> = paths
-            .iter()
-            .filter_map(|p| {
-                normalize(&s.conversation.working_dir.join(p))
-                    .parent()
-                    .map(Path::to_path_buf)
-            })
-            .collect();
-        dirs.sort();
-        dirs.dedup();
+        let dirs = changed_dirs(
+            &s.conversation.working_dir,
+            paths,
+            #[cfg(windows)]
+            &self.state.projects,
+        );
         for dir in dirs {
             match self.working_trees.get(&dir).cloned() {
                 Some(root) => {
@@ -143,6 +139,22 @@ impl Core {
             self.refresh_folder(folder);
         }
     }
+}
+
+fn changed_dirs(
+    cwd: &Path,
+    paths: &[PathBuf],
+    #[cfg(windows)] projects: &[leon_domain::Project],
+) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = paths
+        .iter()
+        .filter_map(|p| normalize(&cwd.join(p)).parent().map(Path::to_path_buf))
+        .collect();
+    dirs.sort();
+    dirs.dedup();
+    #[cfg(windows)]
+    dirs.retain(|dir| allowed_folder(dir, projects).is_ok());
+    dirs
 }
 
 /// `path` with its `.` and `..` parts resolved without reading the disk: a
@@ -253,6 +265,20 @@ mod windows {
                 path: PathBuf::from(r"\\wsl.localhost\Ubuntu\home\me\repo"),
                 collapsed: false,
             }];
+            let changed = super::super::changed_dirs(
+                Path::new(r"C:\src"),
+                &[
+                    "local.txt".into(),
+                    r"\\wsl.localhost\Ubuntu\home\me\repo\web\doc.txt".into(),
+                    r"\\wsl.localhost\Ubuntu\home\me\repo\..\other\doc.txt".into(),
+                    r"\\host\share\doc.txt".into(),
+                    r"\\?\UNC\host\share\doc.txt".into(),
+                ],
+                &projects,
+            );
+            assert!(changed.contains(&PathBuf::from(r"C:\src")));
+            assert!(changed.contains(&projects[0].path.join("web")));
+            assert_eq!(changed.len(), 2, "{changed:?}");
             for (dir, allowed) in [
                 (r"C:\src\repo", true),
                 (r"\\?\C:\src\repo", true),

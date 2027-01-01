@@ -3799,6 +3799,7 @@ dependencies = [
  "image",
  "leon-core",
  "leon-domain",
+ "percent-encoding",
  "ropey",
  "serde_json",
  "tracing",
