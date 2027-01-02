@@ -461,10 +461,9 @@ fn skip_keeps_what_was_typed_until_the_questions_go(cx: &mut TestAppContext) {
     assert_eq!(kept, []);
 }
 
-/// A dialog or drawer open above the sheet keeps Send answers for itself:
-/// the answers underneath go only once it is closed.
+/// A drawer covers both the sheet and the agent's list items.
 #[gpui::test]
-fn an_overlay_keeps_send_answers_from_the_sheet(cx: &mut TestAppContext) {
+fn a_drawer_blocks_sheet_and_list_answers(cx: &mut TestAppContext) {
     let (view, mut core, cx) = open(cx);
     pick(&view, 1, "Yes", cx);
     let overlay = |w: &mut Workspace, open: bool| {
@@ -477,6 +476,12 @@ fn an_overlay_keeps_send_answers_from_the_sheet(cx: &mut TestAppContext) {
             open.then(|| Detail::Failed(pull_request, "Not found".into()));
     };
     view.update(cx, |w, _| overlay(w, true));
+    cx.update(|window, cx| {
+        view.update(cx, |w, cx| {
+            w.quote_list_item(SHOWN, "1. Keep the endpoint?", window, cx);
+            assert_eq!(text_of(&w.composer, cx), "");
+        });
+    });
     cx.simulate_keystrokes(Shortcut::SendAnswers.default_key());
     draw(cx);
     assert_eq!(answers_sent(&mut core), []);
@@ -492,7 +497,10 @@ fn an_answered_list_item_is_quoted_at_the_end_of_the_box(cx: &mut TestAppContext
     cx.update(|window, cx| {
         view.update(cx, |w, cx| {
             write_in(&w.composer, "Thanks.".into(), window, cx);
-            w.quote_in_message_box(SHOWN, "> 2. Which database?", window, cx);
+            let item = "2. Which database?\n\n   - Postgres\n   - SQLite\n\n";
+            w.quote_list_item(ConversationId(4), item, window, cx);
+            assert_eq!(text_of(&w.composer, cx), "Thanks.", "stale conversation");
+            w.quote_list_item(SHOWN, item, window, cx);
         });
     });
     let (text, caret, box_focused) = cx.update(|window, cx| {
@@ -503,7 +511,10 @@ fn an_answered_list_item_is_quoted_at_the_end_of_the_box(cx: &mut TestAppContext
             composer.focus_handle(cx).is_focused(window),
         )
     });
-    assert_eq!(text, "Thanks.\n\n> 2. Which database?\n\n");
+    assert_eq!(
+        text,
+        "Thanks.\n\n> 2. Which database?\n>\n>    - Postgres\n>    - SQLite\n"
+    );
     assert_eq!(caret, text.len(), "the caret after the quote");
     assert!(box_focused);
 }

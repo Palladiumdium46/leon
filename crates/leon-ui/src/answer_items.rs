@@ -2,12 +2,12 @@
 //! agent wrote as text, the item hovered shows the action; clicked, it is
 //! quoted at the end of the message box, the caret after it.
 
-use gpui::{AnyElement, Context, ElementId, SharedString, WeakEntity, Window, div, prelude::*};
+use gpui::{AnyElement, ElementId, SharedString, WeakEntity, div, prelude::*};
 use leon_domain::ConversationId;
 
 use crate::markdown::{closes, fence, markdown, markdown_shared};
 use crate::theme;
-use crate::workspace::{Workspace, text_of};
+use crate::workspace::Workspace;
 
 /// A piece of an answer: markdown between lists, or one top-level list
 /// item with its continuation (nested items, indented lines).
@@ -88,35 +88,6 @@ pub(crate) fn blocks(text: &str) -> Vec<Block<'_>> {
     out
 }
 
-/// `item` quoted, each line after `> `, its number or bullet kept.
-pub(crate) fn quote(item: &str) -> String {
-    let mut quoted = String::with_capacity(item.len() + 2);
-    for line in item.trim_end().lines() {
-        if !quoted.is_empty() {
-            quoted.push('\n');
-        }
-        quoted.push('>');
-        if !line.trim().is_empty() {
-            quoted.push(' ');
-            quoted.push_str(line);
-        }
-    }
-    quoted
-}
-
-/// What goes at the end of a message box holding `written` to add
-/// `quoted`: a blank line before it unless the box is empty, one after.
-pub(crate) fn appended(written: &str, quoted: &str) -> String {
-    let before = if written.trim().is_empty() || written.ends_with("\n\n") {
-        ""
-    } else if written.ends_with('\n') {
-        "\n"
-    } else {
-        "\n\n"
-    };
-    format!("{before}{quoted}\n\n")
-}
-
 /// An agent's answer: markdown, each top-level list item with "Answer" at
 /// its right on hover.
 pub(crate) fn agent_answer(
@@ -169,7 +140,7 @@ fn item_view(
         "Answer",
         move |_, window, cx| {
             let _ = view.update(cx, |this, cx| {
-                this.quote_in_message_box(conversation, &quote(&item), window, cx);
+                this.quote_list_item(conversation, &item, window, cx);
             });
         },
     );
@@ -188,34 +159,9 @@ fn item_view(
         .into_any_element()
 }
 
-impl Workspace {
-    /// Puts `quoted` at the end of conversation `conversation`'s message
-    /// box, a blank line after it, the caret there, the box focused.
-    pub(crate) fn quote_in_message_box(
-        &mut self,
-        conversation: ConversationId,
-        quoted: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        // Its transcript shows: its message box is the one shown.
-        if self.current_conversation() != Some(conversation) {
-            return;
-        }
-        let written = text_of(&self.composer, cx);
-        let added = appended(&written, quoted);
-        self.composer.update(cx, |state, cx| {
-            state.set_selected_range(written.len()..written.len(), cx);
-            state.insert(added, window, cx);
-        });
-        gpui::Focusable::focus_handle(self.composer.read(cx), cx).focus(window, cx);
-        cx.notify();
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Block, appended, blocks, quote};
+    use super::{Block, blocks};
 
     #[test]
     fn thematic_breaks_are_not_questions_or_part_of_the_previous_item() {
@@ -279,21 +225,5 @@ mod tests {
             blocks(&text),
             [Block::Item(item), Block::Text("```\n- code\n```\n")]
         );
-    }
-
-    #[test]
-    fn an_item_is_quoted_with_its_number_at_the_end_of_the_box() {
-        let quoted = quote("3. Which database?\n\n   Prod runs Postgres.\n\n");
-        assert_eq!(quoted, "> 3. Which database?\n>\n>    Prod runs Postgres.");
-        let cases = [
-            ("", "> q\n\n"),
-            ("  ", "> q\n\n"),
-            ("Thanks.", "\n\n> q\n\n"),
-            ("Thanks.\n", "\n> q\n\n"),
-            ("Thanks.\n\n", "> q\n\n"),
-        ];
-        for (written, added) in cases {
-            assert_eq!(appended(written, "> q"), added, "{written:?}");
-        }
     }
 }

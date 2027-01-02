@@ -229,8 +229,10 @@ In code: `Flow` (`FlowId`, SQLite table `flows`) and `Conversation`
     fails after delivery, Leon warns that the answers already went out.
     `Intent::SkipQuestions` only closes the sheet the user saw.
     For questions in ordinary text (CONV-26), `leon-ui/src/answer_items.rs`
-    splits the agent's Markdown at top-level list items and appends the
-    chosen item as a quote to the existing draft.
+    splits the agent's Markdown at top-level list items. “Answer” passes
+    the item to the same `quote_menu.rs` and `message_end.rs` code as
+    “Comment” (CONV-22), which appends the quote and scrolls the caret
+    into view on the next line.
 
 ## Events (sketch, shaped like ACP session updates — P2)
 
